@@ -1,0 +1,220 @@
+import { SoundFX } from '../audio/sound-fx';
+import { getTargetEnemy, state } from '../engine/state';
+import { getEnemySVG } from '../graphics/enemy-sprites';
+
+export function renderTopHUD(totalEncounters: number): void {
+  const banner = document.getElementById('stage-banner-text');
+  if (banner) {
+    banner.textContent = `STAGE 1 • ENCOUNTER ${state.encounter} / ${totalEncounters}`;
+  }
+
+  const pips = document.getElementById('encounter-pips');
+  if (pips) {
+    pips.innerHTML = Array.from({ length: totalEncounters }, (_, i) => {
+      const n = i + 1;
+      let cls = 'bg-[#2a170c] border-[#1a110b]';
+      if (n < state.encounter) cls = 'bg-amber-400 border-[#1a110b] shadow-[0_0_6px_#fbbf24]';
+      else if (n === state.encounter) cls = 'bg-yellow-200 border-[#1a110b] scale-125 shadow-[0_0_8px_#fef08a]';
+      return `<div class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border-2 transition ${cls}"></div>`;
+    }).join('');
+  }
+}
+
+export function updateTurnBadges(): void {
+  const pBadge = document.getElementById('player-ap-badge');
+  const eBadge = document.getElementById('enemy-ap-badge');
+  const pNum = document.getElementById('player-ap-num');
+  const eNum = document.getElementById('enemy-ap-num');
+  const aura = document.getElementById('hero-aura') as HTMLElement | null;
+  const tag = document.getElementById('hero-turn-tag');
+
+  if (state.turn === 'player') {
+    pBadge?.classList.remove('opacity-55');
+    eBadge?.classList.add('opacity-55');
+    if (pNum) pNum.textContent = String(state.ap);
+    if (eNum) eNum.textContent = '0';
+    if (aura) aura.style.opacity = '0.95';
+    if (tag) {
+      tag.textContent = 'YOUR TURN';
+      tag.className = 'text-[10px] uppercase tracking-wider px-1.5 rounded bg-sky-700/90 border border-sky-300/60 text-white';
+    }
+  } else {
+    pBadge?.classList.add('opacity-55');
+    eBadge?.classList.remove('opacity-55');
+    if (pNum) pNum.textContent = '0';
+    if (eNum) eNum.textContent = String(state.ap);
+    if (aura) aura.style.opacity = '0.2';
+    if (tag) {
+      tag.textContent = 'ENEMY TURN';
+      tag.className = 'text-[10px] uppercase tracking-wider px-1.5 rounded bg-rose-800/90 border border-rose-400/60 text-white';
+    }
+  }
+
+  const renderPips = (activeCount: number, colorCls: string) =>
+    Array.from(
+      { length: 4 },
+      (_, i) =>
+        `<div class="w-2.5 h-2.5 rotate-45 border border-[#1a110b] ${i < activeCount ? colorCls : 'bg-slate-800'}"></div>`,
+    ).join('');
+
+  const pPips = document.getElementById('player-ap-pips');
+  const ePips = document.getElementById('enemy-ap-pips');
+  if (pPips) {
+    pPips.innerHTML = renderPips(
+      state.turn === 'player' ? state.ap : 0,
+      'bg-sky-400 shadow-[0_0_5px_#38bdf8]',
+    );
+  }
+  if (ePips) {
+    ePips.innerHTML = renderPips(
+      state.turn === 'enemy' ? state.ap : 0,
+      'bg-rose-500 shadow-[0_0_5px_#f43f5e]',
+    );
+  }
+}
+
+export function renderHeroHUD(): void {
+  const h = state.hero;
+  const pct = Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100));
+  const lvEl = document.getElementById('hero-lv');
+  const hpFill = document.getElementById('hero-hp-fill');
+  const hpText = document.getElementById('hero-hp-text');
+  const atkVal = document.getElementById('hero-atk-val');
+
+  if (lvEl) lvEl.textContent = String(h.lv);
+  if (hpFill) hpFill.style.width = `${pct}%`;
+  if (hpText) hpText.textContent = `${h.hp} / ${h.maxHp}`;
+  if (atkVal) atkVal.textContent = String(h.atk);
+
+  const sBadge = document.getElementById('hero-shield-badge');
+  const sVal = document.getElementById('hero-shield-val');
+  if (sBadge) {
+    if (h.shield > 0) {
+      sBadge.classList.remove('hidden');
+      sBadge.classList.add('flex');
+      if (sVal) sVal.textContent = String(h.shield);
+    } else {
+      sBadge.classList.add('hidden');
+      sBadge.classList.remove('flex');
+    }
+  }
+}
+
+export function renderAbilityTray(): void {
+  const tray = document.getElementById('ability-tray');
+  if (!tray) return;
+  tray.innerHTML = state.hero.abilities
+    .map((ab) => {
+      const pct = Math.min(100, (ab.current / ab.max) * 100);
+      return `
+        <div id="ability-card-${ab.id}" class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
+          <div class="text-[10px] font-bold text-white comic-stroke-sm leading-none">${ab.current}/${ab.max}</div>
+          <div class="text-[9px] sm:text-[10px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</div>
+          <div class="my-1 flex items-center justify-center">${ab.icon}</div>
+          <div class="w-full h-2 bg-[#1e120a] rounded-full border border-[#1a110b] overflow-hidden">
+            <div class="h-full ${ab.barClass} transition-all duration-300" style="width:${pct}%"></div>
+          </div>
+          <div class="card-tooltip">
+            <div class="font-western text-xs text-amber-300 mb-0.5">${ab.name} (${ab.max})</div>
+            <div class="text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+export function renderEnemies(): void {
+  const stage = document.getElementById('enemy-stage');
+  if (!stage) return;
+
+  const target = getTargetEnemy();
+  const livingCount = state.enemies.filter((e) => e.hp > 0).length;
+
+  stage.innerHTML = state.enemies
+    .map((e) => {
+      const dead = e.hp <= 0;
+      const isTarget = target && e.id === target.id;
+      const pct = Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100));
+      const widthCls = e.isBoss
+        ? 'w-[185px] sm:w-[215px]'
+        : state.enemies.length === 1
+          ? 'w-[175px]'
+          : 'w-[115px] sm:w-[135px]';
+
+      return `
+        <div id="enemy-wrap-${e.id}"
+             data-enemy-id="${e.id}"
+             class="relative flex flex-col items-center justify-end transition-all cursor-pointer ${widthCls} ${dead ? 'opacity-25 grayscale pointer-events-none' : isTarget ? 'scale-105 z-20' : 'opacity-85 hover:opacity-100 z-10'}">
+          ${
+            isTarget && !dead
+              ? `<div class="absolute -top-6 px-2 py-0.5 rounded bg-rose-600 border-2 border-[#1a110b] text-[10px] font-bold text-white shadow animate-bounce">
+                  🎯 TARGET
+                </div>`
+              : ''
+          }
+          ${getEnemySVG(e.sprite)}
+          <div class="w-[82%] h-2.5 bg-[#1a110b] rounded-full border border-[#1a110b] overflow-hidden -mt-2 z-10">
+            <div class="h-full bg-red-500 transition-all duration-300" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  stage.querySelectorAll<HTMLElement>('[data-enemy-id]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.enemyId;
+      if (!id) return;
+      const enemy = state.enemies.find((x) => x.id === id && x.hp > 0);
+      if (!enemy) return;
+      state.targetEnemyId = id;
+      SoundFX.select();
+      renderEnemies();
+    });
+  });
+
+  const abRow = document.getElementById('enemy-ability-row');
+  if (abRow) {
+    if (target) {
+      abRow.innerHTML = target.abilities
+        .map((ab) => {
+          const pct = Math.min(100, (ab.current / ab.max) * 100);
+          return `
+            <div class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b from-emerald-600 to-green-900 p-1 flex flex-col items-center shadow-md">
+              <div class="text-[9px] font-bold text-white comic-stroke-sm">${ab.current}/${ab.max}</div>
+              <div class="text-lg leading-none my-0.5">${ab.icon}</div>
+              <div class="w-full h-1.5 bg-[#1a110b] rounded-full overflow-hidden">
+                <div class="h-full bg-lime-400 transition-all duration-300" style="width:${pct}%"></div>
+              </div>
+              <div class="card-tooltip">
+                <div class="font-western text-xs text-rose-300 mb-0.5">${ab.name}</div>
+                <div class="text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const tPct = Math.max(0, Math.min(100, (target.hp / target.maxHp) * 100));
+      const eName = document.getElementById('enemy-name');
+      const eAtk = document.getElementById('enemy-atk-val');
+      const eFill = document.getElementById('enemy-hp-fill');
+      const eText = document.getElementById('enemy-hp-text');
+      const eLv = document.getElementById('enemy-lv');
+
+      if (eName) eName.textContent = target.name;
+      if (eAtk) eAtk.textContent = String(target.atk);
+      if (eFill) eFill.style.width = `${tPct}%`;
+      if (eText) eText.textContent = `${target.hp} / ${target.maxHp}`;
+      if (eLv) eLv.textContent = String(target.lv);
+    } else {
+      abRow.innerHTML = '';
+    }
+  }
+
+  const countLabel = document.getElementById('enemy-count-label');
+  if (countLabel) {
+    countLabel.textContent = `${livingCount} ${livingCount === 1 ? 'Outlaw' : 'Outlaws'} Left`;
+  }
+}
