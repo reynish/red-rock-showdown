@@ -1,16 +1,32 @@
 export const COLS = 8;
 export const ROWS = 7;
+export const TOTAL_LEVELS = 15;
+export const MAX_HERO_POWERS = 3;
+export const POWER_UNLOCK_INTERVAL = 5;
 
 export const TILE_TYPES = ['skull', 'dynamite', 'gold', 'star', 'tonic', 'cactus'] as const;
 export type TileType = (typeof TILE_TYPES)[number];
 export type AbilityColor = Exclude<TileType, 'skull'>;
+export type AbilityTier = 1 | 2 | 3;
 export type TurnSide = 'player' | 'enemy';
-export type EnemySpriteType = 'outlaw' | 'rattler' | 'dynakid' | 'hunter' | 'brute' | 'boss';
+export type GamePhase = 'combat' | 'bounty_draft' | 'power_draft' | 'victory' | 'defeat';
+
+export type EnemySpriteType =
+  | 'drifter'
+  | 'rustler'
+  | 'brawler'
+  | 'outlaw'
+  | 'rattler'
+  | 'dynakid'
+  | 'hunter'
+  | 'brute'
+  | 'boss';
 
 export interface HeroAbility {
   id: string;
   name: string;
   color: AbilityColor;
+  tier: AbilityTier;
   current: number;
   max: number;
   bgClass: string;
@@ -53,6 +69,7 @@ export interface Enemy {
 }
 
 export interface BountyReward {
+  id: string;
   title: string;
   icon: string;
   desc: string;
@@ -88,10 +105,13 @@ export interface DragStartState extends BoardCoord {
 
 export interface GameState {
   encounter: number;
+  stage: number;
+  phase: GamePhase;
   turn: TurnSide;
   ap: number;
   pendingExtraTurn: boolean;
   isBusy: boolean;
+  instantMode: boolean;
   speedMult: 1 | 2;
   board: (TileType | null)[][];
   selected: BoardCoord | null;
@@ -99,4 +119,6 @@ export interface GameState {
   hero: Hero;
   enemies: Enemy[];
   targetEnemyId: string | null;
+  pendingBounties: BountyReward[];
+  pendingPowers: HeroAbility[];
 }

@@ -2,6 +2,7 @@ import type { Enemy } from '../types';
 import { wait } from '../engine/state';
 
 export function triggerHeroShootAnim(): void {
+  if (typeof document === 'undefined') return;
   const wrap = document.getElementById('hero-sprite-wrap');
   const flash = document.getElementById('hero-muzzle-flash');
   if (wrap) {
@@ -16,6 +17,7 @@ export function triggerHeroShootAnim(): void {
 }
 
 export async function triggerHeroCast(abilityId: string, label: string): Promise<void> {
+  if (typeof document === 'undefined') return;
   const card = document.getElementById(`ability-card-${abilityId}`);
   if (card) {
     card.classList.remove('card-fire-glow');
@@ -27,6 +29,7 @@ export async function triggerHeroCast(abilityId: string, label: string): Promise
 }
 
 export async function triggerEnemyCast(enemy: Enemy, label: string): Promise<void> {
+  if (typeof document === 'undefined') return;
   const wrap = document.getElementById(`enemy-wrap-${enemy.id}`);
   if (wrap) {
     wrap.classList.remove('char-recoil-left');
@@ -42,6 +45,7 @@ export function showCallout(
   colorClass = 'text-amber-300',
   withRevolvers = false,
 ): void {
+  if (typeof document === 'undefined') return;
   const layer = document.getElementById('callout-layer');
   if (!layer) return;
   const el = document.createElement('div');
@@ -58,6 +62,7 @@ export function showCallout(
 }
 
 export function spawnFloatText(containerId: string, text: string, colorClass: string): void {
+  if (typeof document === 'undefined') return;
   const host = document.getElementById(containerId);
   if (!host) return;
   const el = document.createElement('div');

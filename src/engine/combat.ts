@@ -1,7 +1,8 @@
 import { SoundFX } from '../audio/sound-fx';
-import { createHeroAbilities } from '../data/abilities';
+import { createStarterAbilities, rollPowerDraftChoices } from '../data/abilities';
+import { rollBountyChoices } from '../data/bounties';
 import { ENCOUNTERS, makeEnemy } from '../data/enemies';
-import type { TileType } from '../types';
+import { MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type TileType } from '../types';
 import { renderBoard } from '../ui/board-view';
 import { showCallout } from '../ui/fx';
 import {
@@ -11,7 +12,7 @@ import {
   renderTopHUD,
   updateTurnBadges,
 } from '../ui/hud';
-import { showBountyModal, showEndModal } from '../ui/modals';
+import { hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
 import { dealDamageToEnemy, dealDamageToHero } from './actions';
 import { pickBestEnemyMove } from './ai';
 import {
@@ -28,14 +29,25 @@ function checkEncounterEnd(): boolean {
     state.isBusy = true;
     SoundFX.victory();
     if (state.encounter >= ENCOUNTERS.length) {
+      state.phase = 'victory';
       showEndModal(true, ENCOUNTERS.length, startNewGame);
+    } else if (
+      state.encounter % POWER_UNLOCK_INTERVAL === 0 &&
+      state.hero.abilities.length < MAX_HERO_POWERS
+    ) {
+      state.phase = 'power_draft';
+      state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
+      showPowerDraftModal(state.pendingPowers, choosePower);
     } else {
-      showBountyModal(startEncounter);
+      state.phase = 'bounty_draft';
+      state.pendingBounties = rollBountyChoices(3);
+      showBountyModal(state.pendingBounties, chooseBounty);
     }
     return true;
   }
   if (state.hero.hp <= 0) {
     state.isBusy = true;
+    state.phase = 'defeat';
     SoundFX.defeat();
     showEndModal(false, ENCOUNTERS.length, startNewGame);
     return true;
@@ -81,10 +93,12 @@ async function runEnemyAI(): Promise<void> {
 
   const best = pickBestEnemyMove(moves);
 
-  const el1 = document.getElementById(`tile-${best.r1}-${best.c1}`);
-  const el2 = document.getElementById(`tile-${best.r2}-${best.c2}`);
-  el1?.classList.add('tile-ai-hint');
-  el2?.classList.add('tile-ai-hint');
+  if (typeof document !== 'undefined') {
+    const el1 = document.getElementById(`tile-${best.r1}-${best.c1}`);
+    const el2 = document.getElementById(`tile-${best.r2}-${best.c2}`);
+    el1?.classList.add('tile-ai-hint');
+    el2?.classList.add('tile-ai-hint');
+  }
   await wait(520);
 
   swapCells(state.board, best.r1, best.c1, best.r2, best.c2);
@@ -105,9 +119,11 @@ async function resolveCascades(): Promise<void> {
     combo++;
     if (res.hasExtraTurn) earnedExtraTurn = true;
 
-    res.matchedList.forEach(({ r, c }) => {
-      document.getElementById(`tile-${r}-${c}`)?.classList.add('tile-matched');
-    });
+    if (typeof document !== 'undefined') {
+      res.matchedList.forEach(({ r, c }) => {
+        document.getElementById(`tile-${r}-${c}`)?.classList.add('tile-matched');
+      });
+    }
 
     const counts: Partial<Record<TileType, number>> = {};
     res.matchedList.forEach(({ type }) => {
@@ -209,7 +225,7 @@ export async function attemptSwap(
   r2: number,
   c2: number,
 ): Promise<void> {
-  if (state.isBusy || state.turn !== 'player') return;
+  if (state.isBusy || state.turn !== 'player' || state.phase !== 'combat') return;
   state.isBusy = true;
   state.selected = null;
   SoundFX.swap();
@@ -220,8 +236,10 @@ export async function attemptSwap(
   const check = findMatches(state.board);
   if (check.matchedList.length === 0) {
     SoundFX.invalid();
-    document.getElementById(`tile-${r1}-${c1}`)?.classList.add('tile-invalid');
-    document.getElementById(`tile-${r2}-${c2}`)?.classList.add('tile-invalid');
+    if (typeof document !== 'undefined') {
+      document.getElementById(`tile-${r1}-${c1}`)?.classList.add('tile-invalid');
+      document.getElementById(`tile-${r2}-${c2}`)?.classList.add('tile-invalid');
+    }
     await wait(240);
     swapCells(state.board, r1, c1, r2, c2);
     renderBoard();
@@ -232,13 +250,57 @@ export async function attemptSwap(
   await resolveCascades();
 }
 
+export function selectTargetEnemy(id: string): boolean {
+  const target = state.enemies.find((e) => e.id === id && e.hp > 0);
+  if (!target) return false;
+  state.targetEnemyId = target.id;
+  renderEnemies();
+  return true;
+}
+
+export function choosePower(index: number): void {
+  if (state.phase !== 'power_draft') return;
+  const picked = state.pendingPowers[index];
+  if (!picked) return;
+
+  if (state.hero.abilities.length < MAX_HERO_POWERS) {
+    state.hero.abilities.push({ ...picked, current: 0 });
+  }
+  state.hero.hp = Math.min(
+    state.hero.maxHp,
+    state.hero.hp + Math.round(state.hero.maxHp * 0.2),
+  );
+  state.hero.lv++;
+  SoundFX.extraTurn();
+  state.pendingPowers = [];
+  hideModal();
+  startEncounter(state.encounter + 1);
+}
+
+export function chooseBounty(index: number): void {
+  if (state.phase !== 'bounty_draft') return;
+  const picked = state.pendingBounties[index];
+  if (!picked) return;
+
+  picked.apply();
+  state.hero.lv++;
+  SoundFX.heal();
+  state.pendingBounties = [];
+  hideModal();
+  startEncounter(state.encounter + 1);
+}
+
 export function startEncounter(num: number): void {
   state.encounter = num;
+  state.stage = Math.ceil(num / POWER_UNLOCK_INTERVAL);
+  state.phase = 'combat';
   state.turn = 'player';
   state.ap = 1;
   state.pendingExtraTurn = false;
   state.isBusy = false;
   state.selected = null;
+  state.pendingBounties = [];
+  state.pendingPowers = [];
   state.hero.shield = 0;
   state.hero.abilities.forEach((a) => {
     a.current = 0;
@@ -265,7 +327,9 @@ export function startNewGame(): void {
     atk: 18,
     shield: 0,
     abilityMult: 1,
-    abilities: createHeroAbilities(),
+    abilities: createStarterAbilities(),
   };
+  state.pendingBounties = [];
+  state.pendingPowers = [];
   startEncounter(1);
 }

@@ -27,16 +27,16 @@
       </button>
     </div>
 
-    <!-- Top-Center: Riveted Wooden Encounter Banner + 10-Pip Track -->
+    <!-- Top-Center: Riveted Wooden Stage Banner + 15-Pip Track -->
     <div class="wood-panel rounded-lg px-4 sm:px-7 py-1.5 flex flex-col items-center">
       <span class="rivet top-1.5 left-1.5"></span>
       <span class="rivet top-1.5 right-1.5"></span>
       <span class="rivet bottom-1.5 left-1.5"></span>
       <span class="rivet bottom-1.5 right-1.5"></span>
       <div id="stage-banner-text" class="font-western text-xs sm:text-base tracking-wider text-amber-100 comic-stroke-sm leading-tight">
-        STAGE 1 • ENCOUNTER 1 / 10
+        STAGE 1 • LEVEL 1 / 15
       </div>
-      <div id="encounter-pips" class="flex items-center gap-1.5 mt-1"></div>
+      <div id="encounter-pips" class="flex items-center gap-1 sm:gap-1.5 mt-1"></div>
     </div>
 
     <!-- Top-Right: 2x Speed Toggle & Field Guide -->
@@ -94,7 +94,7 @@
       </div>
     </section>
 
-    <!-- Center Column: 8x7 Board + 5 Ability Cards -->
+    <!-- Center Column: 8x7 Board + 3 Ability Slots -->
     <section class="col-span-6 h-full flex flex-col items-center justify-between gap-1.5 min-h-0">
       <div class="relative w-full flex-1 flex items-center justify-center min-h-0 pt-2">
         <div class="board-frame p-2 relative flex items-center justify-center" style="width: min(100%, 540px); height: min(100%, 465px); aspect-ratio: 8 / 7;">
@@ -124,7 +124,7 @@
         </div>
       </div>
 
-      <div id="ability-tray" class="w-full max-w-[560px] grid grid-cols-5 gap-1.5 sm:gap-2 pb-1 shrink-0"></div>
+      <div id="ability-tray" class="w-full max-w-[480px] grid grid-cols-3 gap-2 sm:gap-3 pb-1 shrink-0"></div>
     </section>
 
     <!-- Right Column: Enemies (1 to 3) + Enemy HUD -->
@@ -170,7 +170,7 @@
 
   <!-- Modal Overlay -->
   <div id="modal-overlay" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
-    <div id="modal-card" class="wood-panel rounded-2xl max-w-2xl w-full p-5 sm:p-6 text-amber-100">
+    <div id="modal-card" class="wood-panel rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 text-amber-100">
       <span class="rivet top-2.5 left-2.5"></span>
       <span class="rivet top-2.5 right-2.5"></span>
       <span class="rivet bottom-2.5 left-2.5"></span>

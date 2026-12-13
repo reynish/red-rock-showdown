@@ -3,6 +3,7 @@ import type { BountyReward } from '../types';
 
 export const BOUNTY_REWARDS: BountyReward[] = [
   {
+    id: 'iron_sights',
     title: 'IRON SIGHTS',
     icon: '🔫',
     desc: '+4 ATK permanently and restore 20% HP.',
@@ -15,6 +16,7 @@ export const BOUNTY_REWARDS: BountyReward[] = [
     },
   },
   {
+    id: 'saloon_tonic',
     title: 'SALOON TONIC',
     icon: '🧪',
     desc: '+30 Max HP and heal 35% of your Max HP.',
@@ -27,16 +29,18 @@ export const BOUNTY_REWARDS: BountyReward[] = [
     },
   },
   {
+    id: 'quick_holster',
     title: 'QUICK HOLSTER',
     icon: '⚡',
-    desc: 'Reduce max energy cost of ALL abilities by 1 (min 6).',
+    desc: 'Reduce max gem cost of ALL equipped powers by 1 (min 5).',
     apply: () => {
       state.hero.abilities.forEach((a) => {
-        a.max = Math.max(6, a.max - 1);
+        a.max = Math.max(5, a.max - 1);
       });
     },
   },
   {
+    id: 'hollow_points',
     title: 'HOLLOW POINTS',
     icon: '💥',
     desc: '+25% Ability Damage & Healing permanently.',
@@ -44,4 +48,29 @@ export const BOUNTY_REWARDS: BountyReward[] = [
       state.hero.abilityMult = +(state.hero.abilityMult + 0.25).toFixed(2);
     },
   },
+  {
+    id: 'bandolier_charge',
+    title: 'BANDOLIER CHARGE',
+    icon: '🎖️',
+    desc: '+2 ATK, +15% Ability Power, and restore 25% HP.',
+    apply: () => {
+      state.hero.atk += 2;
+      state.hero.abilityMult = +(state.hero.abilityMult + 0.15).toFixed(2);
+      state.hero.hp = Math.min(
+        state.hero.maxHp,
+        state.hero.hp + Math.round(state.hero.maxHp * 0.25),
+      );
+    },
+  },
 ];
+
+export function rollBountyChoices(count = 3): BountyReward[] {
+  const pool = [...BOUNTY_REWARDS];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return pool.slice(0, count);
+}

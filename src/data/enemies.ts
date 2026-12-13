@@ -15,6 +15,30 @@ interface EnemyDef {
 }
 
 const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
+  // Stage 1 (Levels 1–5): No special powers
+  drifter: {
+    name: 'DUST DRIFTER',
+    sprite: 'drifter',
+    hp: 68,
+    atk: 10,
+    abilities: [],
+  },
+  rustler: {
+    name: 'CATTLE RUSTLER',
+    sprite: 'rustler',
+    hp: 82,
+    atk: 11,
+    abilities: [],
+  },
+  brawler: {
+    name: 'SALOON BRAWLER',
+    sprite: 'brawler',
+    hp: 112,
+    atk: 13,
+    abilities: [],
+  },
+
+  // Stage 2 (Levels 6–10): 1 special power
   outlaw: {
     name: 'DUST OUTLAW',
     sprite: 'outlaw',
@@ -75,10 +99,36 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
       },
     ],
   },
+  brute: {
+    name: 'CANYON BRUTE',
+    sprite: 'brute',
+    hp: 138,
+    atk: 14,
+    abilities: [
+      {
+        name: 'HEAVY BLAST',
+        color: 'gold',
+        max: 10,
+        icon: '💢',
+        desc: 'Blasts for 28 damage & steals 2 energy.',
+        execute: async (e) => {
+          await triggerEnemyCast(e, 'HEAVY BLAST!');
+          SoundFX.boom();
+          dealDamageToHero(28);
+          state.hero.abilities.forEach((a) => {
+            a.current = Math.max(0, a.current - 2);
+          });
+          renderAbilityTray();
+        },
+      },
+    ],
+  },
+
+  // Stage 3 (Levels 11–15): Multi-power elites & Boss
   hunter: {
     name: 'BOUNTY HUNTER',
     sprite: 'hunter',
-    hp: 118,
+    hp: 114,
     atk: 14,
     abilities: [
       {
@@ -107,35 +157,11 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
       },
     ],
   },
-  brute: {
-    name: 'CANYON BRUTE',
-    sprite: 'brute',
-    hp: 148,
-    atk: 15,
-    abilities: [
-      {
-        name: 'HEAVY BLAST',
-        color: 'gold',
-        max: 10,
-        icon: '💢',
-        desc: 'Blasts for 28 damage & steals 2 energy.',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'HEAVY BLAST!');
-          SoundFX.boom();
-          dealDamageToHero(28);
-          state.hero.abilities.forEach((a) => {
-            a.current = Math.max(0, a.current - 2);
-          });
-          renderAbilityTray();
-        },
-      },
-    ],
-  },
   boss: {
     name: 'EL DIABLO - BANDIT BOSS',
     sprite: 'boss',
-    hp: 320,
-    atk: 20,
+    hp: 265,
+    atk: 18,
     isBoss: true,
     abilities: [
       {
@@ -168,31 +194,43 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
 };
 
 export const ENCOUNTERS: EnemySpriteType[][] = [
-  ['outlaw'],
-  ['outlaw', 'rattler'],
-  ['rattler', 'dynakid'],
+  // Stage 1 (Levels 1–5): Basic outlaws without special powers
+  ['drifter'],
+  ['rustler'],
+  ['drifter', 'drifter'],
+  ['rustler', 'drifter'],
+  ['brawler', 'rustler'],
+
+  // Stage 2 (Levels 6–10): Outlaws introduce 1 special power
+  ['outlaw', 'drifter'],
+  ['rattler', 'outlaw'],
+  ['dynakid', 'outlaw'],
+  ['dynakid', 'rattler'],
+  ['brute', 'rattler'],
+
+  // Stage 3 (Levels 11–15): Multi-power elites & Boss showdown
   ['hunter', 'outlaw'],
   ['brute', 'dynakid'],
   ['hunter', 'rattler', 'outlaw'],
   ['brute', 'hunter', 'dynakid'],
-  ['brute', 'dynakid', 'rattler'],
-  ['brute', 'hunter', 'hunter'],
   ['boss', 'dynakid', 'rattler'],
 ];
 
 export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
-  const id = `enemy-${state.encounter}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = `enemy-${level}-${Math.random().toString(36).slice(2, 6)}`;
   const d = ENEMY_DEFS[key];
-  const scale = 1 + (level - 1) * 0.08;
+  const hpScale = 1 + (level - 1) * 0.065;
+  const atkScale = 1 + (level - 1) * 0.045;
+  const scaledHp = Math.round(d.hp * hpScale);
   return {
     id,
     name: d.name,
     sprite: d.sprite,
     isBoss: Boolean(d.isBoss),
     lv: level,
-    hp: Math.round(d.hp * scale),
-    maxHp: Math.round(d.hp * scale),
-    atk: Math.round(d.atk * (1 + (level - 1) * 0.05)),
+    hp: scaledHp,
+    maxHp: scaledHp,
+    atk: Math.round(d.atk * atkScale),
     abilities: d.abilities.map((a) => ({ ...a, current: 0 })),
   };
 }

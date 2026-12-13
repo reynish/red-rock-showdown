@@ -8,6 +8,7 @@ type SwapHandler = (r1: number, c1: number, r2: number, c2: number) => void;
 let onSwapRequest: SwapHandler | null = null;
 
 export function renderBoard(spawnedSet: Set<string> | null = null): void {
+  if (typeof document === 'undefined') return;
   const grid = document.getElementById('board-grid');
   if (!grid) return;
   grid.innerHTML = '';
@@ -61,6 +62,7 @@ function onTileClick(r: number, c: number): void {
 
 export function initBoardInput(swapHandler: SwapHandler): void {
   onSwapRequest = swapHandler;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   window.addEventListener('pointerup', (e) => {
     if (!state.dragStart || state.isBusy || state.turn !== 'player') {

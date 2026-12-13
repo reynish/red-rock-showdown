@@ -2,10 +2,13 @@ import type { Enemy, GameState } from '../types';
 
 export const state: GameState = {
   encounter: 1,
+  stage: 1,
+  phase: 'combat',
   turn: 'player',
   ap: 1,
   pendingExtraTurn: false,
   isBusy: false,
+  instantMode: false,
   speedMult: 1,
   board: [],
   selected: null,
@@ -21,9 +24,14 @@ export const state: GameState = {
   },
   enemies: [],
   targetEnemyId: null,
+  pendingBounties: [],
+  pendingPowers: [],
 };
 
 export function wait(ms: number): Promise<void> {
+  if (state.instantMode) {
+    return Promise.resolve();
+  }
   return new Promise((resolve) => {
     setTimeout(resolve, Math.round(ms / state.speedMult));
   });

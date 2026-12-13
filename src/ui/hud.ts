@@ -1,26 +1,57 @@
 import { SoundFX } from '../audio/sound-fx';
 import { getTargetEnemy, state } from '../engine/state';
 import { getEnemySVG } from '../graphics/enemy-sprites';
+import { MAX_HERO_POWERS, type AbilityTier } from '../types';
+
+const TIER_ROMAN: Record<AbilityTier, string> = {
+  1: 'TIER I',
+  2: 'TIER II',
+  3: 'TIER III',
+};
+
+const TIER_BADGE_CLASS: Record<AbilityTier, string> = {
+  1: 'bg-amber-950/90 text-amber-200 border-amber-400/60',
+  2: 'bg-sky-950/90 text-sky-200 border-sky-300/75',
+  3: 'bg-purple-950/95 text-yellow-200 border-amber-300/90',
+};
 
 export function renderTopHUD(totalEncounters: number): void {
+  if (typeof document === 'undefined') return;
+
   const banner = document.getElementById('stage-banner-text');
   if (banner) {
-    banner.textContent = `STAGE 1 • ENCOUNTER ${state.encounter} / ${totalEncounters}`;
+    banner.textContent = `STAGE ${state.stage} • LEVEL ${state.encounter} / ${totalEncounters}`;
   }
 
   const pips = document.getElementById('encounter-pips');
   if (pips) {
     pips.innerHTML = Array.from({ length: totalEncounters }, (_, i) => {
       const n = i + 1;
-      let cls = 'bg-[#2a170c] border-[#1a110b]';
-      if (n < state.encounter) cls = 'bg-amber-400 border-[#1a110b] shadow-[0_0_6px_#fbbf24]';
-      else if (n === state.encounter) cls = 'bg-yellow-200 border-[#1a110b] scale-125 shadow-[0_0_8px_#fef08a]';
-      return `<div class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border-2 transition ${cls}"></div>`;
+      const isMilestone = n % 5 === 0;
+      const shapeCls = isMilestone ? 'rotate-45 rounded-[2px]' : 'rounded-full';
+      let colorCls = isMilestone
+        ? 'bg-[#3b2010] border-amber-500/75'
+        : 'bg-[#2a170c] border-[#1a110b]';
+
+      if (n < state.encounter) {
+        colorCls = 'bg-amber-400 border-[#1a110b] shadow-[0_0_6px_#fbbf24]';
+      } else if (n === state.encounter) {
+        colorCls = 'bg-yellow-200 border-[#1a110b] scale-125 shadow-[0_0_8px_#fef08a]';
+      }
+
+      const pipHtml = `<div class="w-2 h-2 sm:w-2.5 sm:h-2.5 border-2 transition ${shapeCls} ${colorCls}" title="Level ${n}"></div>`;
+      const dividerHtml =
+        isMilestone && n < totalEncounters
+          ? `<span class="w-1 h-1 rounded-full bg-amber-300/65 mx-0.5"></span>`
+          : '';
+      return pipHtml + dividerHtml;
     }).join('');
   }
 }
 
 export function updateTurnBadges(): void {
+  if (typeof document === 'undefined') return;
+
   const pBadge = document.getElementById('player-ap-badge');
   const eBadge = document.getElementById('enemy-ap-badge');
   const pNum = document.getElementById('player-ap-num');
@@ -36,7 +67,8 @@ export function updateTurnBadges(): void {
     if (aura) aura.style.opacity = '0.95';
     if (tag) {
       tag.textContent = 'YOUR TURN';
-      tag.className = 'text-[10px] uppercase tracking-wider px-1.5 rounded bg-sky-700/90 border border-sky-300/60 text-white';
+      tag.className =
+        'text-[10px] uppercase tracking-wider px-1.5 rounded bg-sky-700/90 border border-sky-300/60 text-white';
     }
   } else {
     pBadge?.classList.add('opacity-55');
@@ -46,7 +78,8 @@ export function updateTurnBadges(): void {
     if (aura) aura.style.opacity = '0.2';
     if (tag) {
       tag.textContent = 'ENEMY TURN';
-      tag.className = 'text-[10px] uppercase tracking-wider px-1.5 rounded bg-rose-800/90 border border-rose-400/60 text-white';
+      tag.className =
+        'text-[10px] uppercase tracking-wider px-1.5 rounded bg-rose-800/90 border border-rose-400/60 text-white';
     }
   }
 
@@ -74,6 +107,8 @@ export function updateTurnBadges(): void {
 }
 
 export function renderHeroHUD(): void {
+  if (typeof document === 'undefined') return;
+
   const h = state.hero;
   const pct = Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100));
   const lvEl = document.getElementById('hero-lv');
@@ -101,30 +136,62 @@ export function renderHeroHUD(): void {
 }
 
 export function renderAbilityTray(): void {
+  if (typeof document === 'undefined') return;
+
   const tray = document.getElementById('ability-tray');
   if (!tray) return;
-  tray.innerHTML = state.hero.abilities
-    .map((ab) => {
-      const pct = Math.min(100, (ab.current / ab.max) * 100);
+
+  tray.innerHTML = Array.from({ length: MAX_HERO_POWERS }, (_, slotIdx) => {
+    const ab = state.hero.abilities[slotIdx];
+    if (!ab) {
+      const unlockAfterLv = slotIdx === 1 ? 5 : 10;
+      const unlockAtLv = slotIdx === 1 ? 6 : 11;
       return `
-        <div id="ability-card-${ab.id}" class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
-          <div class="text-[10px] font-bold text-white comic-stroke-sm leading-none">${ab.current}/${ab.max}</div>
-          <div class="text-[9px] sm:text-[10px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</div>
-          <div class="my-1 flex items-center justify-center">${ab.icon}</div>
-          <div class="w-full h-2 bg-[#1e120a] rounded-full border border-[#1a110b] overflow-hidden">
-            <div class="h-full ${ab.barClass} transition-all duration-300" style="width:${pct}%"></div>
+        <div class="rounded-lg border-2 border-dashed border-amber-900/70 bg-[#22130a]/80 opacity-70 p-2 flex flex-col items-center justify-center gap-1 min-h-[84px] shadow-inner">
+          <div class="text-sm leading-none text-amber-400/80">🔒 ★</div>
+          <div class="font-western text-[9px] sm:text-[10px] tracking-wider text-amber-200/85 text-center leading-tight">
+            UNLOCKS AFTER LV ${unlockAfterLv}
           </div>
-          <div class="card-tooltip">
-            <div class="font-western text-xs text-amber-300 mb-0.5">${ab.name} (${ab.max})</div>
-            <div class="text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</div>
+          <div class="text-[8px] font-bold uppercase tracking-widest text-amber-400/65">
+            UNLOCKS LV ${unlockAtLv}
           </div>
         </div>
       `;
-    })
-    .join('');
+    }
+
+    const pct = Math.min(100, (ab.current / ab.max) * 100);
+    const tierLabel = TIER_ROMAN[ab.tier];
+    const tierCls = TIER_BADGE_CLASS[ab.tier];
+
+    return `
+      <div id="ability-card-${ab.id}" class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
+        <div class="w-full flex items-center justify-between gap-1 px-0.5">
+          <span class="text-[8px] font-extrabold tracking-wider px-1.5 py-0.5 rounded border leading-none ${tierCls}">${tierLabel}</span>
+          <span class="text-[10px] font-bold text-white comic-stroke-sm leading-none">${ab.current}/${ab.max}</span>
+        </div>
+        <div class="text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</div>
+        <div class="my-1 flex items-center justify-center">${ab.icon}</div>
+        <div class="w-full h-2 bg-[#1e120a] rounded-full border border-[#1a110b] overflow-hidden">
+          <div class="h-full ${ab.barClass} transition-all duration-300" style="width:${pct}%"></div>
+        </div>
+        <div class="card-tooltip">
+          <div class="flex items-center justify-between gap-1 mb-1">
+            <span class="font-western text-xs text-amber-300">${ab.name}</span>
+            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${tierCls}">${tierLabel}</span>
+          </div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-amber-200/90 mb-1">
+            ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
+          </div>
+          <div class="text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 export function renderEnemies(): void {
+  if (typeof document === 'undefined') return;
+
   const stage = document.getElementById('enemy-stage');
   if (!stage) return;
 
@@ -177,24 +244,29 @@ export function renderEnemies(): void {
   const abRow = document.getElementById('enemy-ability-row');
   if (abRow) {
     if (target) {
-      abRow.innerHTML = target.abilities
-        .map((ab) => {
-          const pct = Math.min(100, (ab.current / ab.max) * 100);
-          return `
-            <div class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b from-emerald-600 to-green-900 p-1 flex flex-col items-center shadow-md">
-              <div class="text-[9px] font-bold text-white comic-stroke-sm">${ab.current}/${ab.max}</div>
-              <div class="text-lg leading-none my-0.5">${ab.icon}</div>
-              <div class="w-full h-1.5 bg-[#1a110b] rounded-full overflow-hidden">
-                <div class="h-full bg-lime-400 transition-all duration-300" style="width:${pct}%"></div>
+      if (target.abilities.length === 0) {
+        abRow.innerHTML = `<div class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#24130a]/85 border border-amber-900/60 text-amber-200/75">Skull Attacks Only • No Powers</div>`;
+      } else {
+        abRow.innerHTML = target.abilities
+          .map((ab) => {
+            const pct = Math.min(100, (ab.current / ab.max) * 100);
+            return `
+              <div class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b from-emerald-600 to-green-900 p-1 flex flex-col items-center shadow-md">
+                <div class="text-[9px] font-bold text-white comic-stroke-sm">${ab.current}/${ab.max}</div>
+                <div class="text-lg leading-none my-0.5">${ab.icon}</div>
+                <div class="w-full h-1.5 bg-[#1a110b] rounded-full overflow-hidden">
+                  <div class="h-full bg-lime-400 transition-all duration-300" style="width:${pct}%"></div>
+                </div>
+                <div class="card-tooltip">
+                  <div class="font-western text-xs text-rose-300 mb-0.5">${ab.name}</div>
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-amber-200/85 mb-0.5">⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS</div>
+                  <div class="text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</div>
+                </div>
               </div>
-              <div class="card-tooltip">
-                <div class="font-western text-xs text-rose-300 mb-0.5">${ab.name}</div>
-                <div class="text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</div>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
+            `;
+          })
+          .join('');
+      }
 
       const tPct = Math.max(0, Math.min(100, (target.hp / target.maxHp) * 100));
       const eName = document.getElementById('enemy-name');

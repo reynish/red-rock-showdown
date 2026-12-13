@@ -11,11 +11,13 @@ export function dealDamageToEnemy(enemy: Enemy | null, amount: number): void {
   enemy.hp = Math.max(0, enemy.hp - dmg);
   triggerHeroShootAnim();
   spawnFloatText(`enemy-wrap-${enemy.id}`, `-${dmg}`, 'text-amber-300');
-  const wrap = document.getElementById(`enemy-wrap-${enemy.id}`);
-  if (wrap) {
-    wrap.classList.remove('char-hit');
-    void wrap.offsetWidth;
-    wrap.classList.add('char-hit');
+  if (typeof document !== 'undefined') {
+    const wrap = document.getElementById(`enemy-wrap-${enemy.id}`);
+    if (wrap) {
+      wrap.classList.remove('char-hit');
+      void wrap.offsetWidth;
+      wrap.classList.add('char-hit');
+    }
   }
   if (enemy.hp === 0 && enemy.id === state.targetEnemyId) {
     getTargetEnemy();
@@ -35,11 +37,13 @@ export function dealDamageToHero(amount: number): void {
   if (dmg > 0) {
     state.hero.hp = Math.max(0, state.hero.hp - dmg);
     spawnFloatText('hero-stage', `-${dmg}`, 'text-rose-400');
-    const wrap = document.getElementById('hero-sprite-wrap');
-    if (wrap) {
-      wrap.classList.remove('char-hit');
-      void wrap.offsetWidth;
-      wrap.classList.add('char-hit');
+    if (typeof document !== 'undefined') {
+      const wrap = document.getElementById('hero-sprite-wrap');
+      if (wrap) {
+        wrap.classList.remove('char-hit');
+        void wrap.offsetWidth;
+        wrap.classList.add('char-hit');
+      }
     }
   }
   renderHeroHUD();
@@ -52,22 +56,28 @@ export function healEnemy(enemy: Enemy | null, amount: number): void {
   renderEnemies();
 }
 
-export async function destroyRandom3x3(): Promise<void> {
-  const cr = 1 + Math.floor(Math.random() * (ROWS - 2));
-  const cc = 1 + Math.floor(Math.random() * (COLS - 2));
-  for (let r = cr - 1; r <= cr + 1; r++) {
-    for (let c = cc - 1; c <= cc + 1; c++) {
-      const el = document.getElementById(`tile-${r}-${c}`);
-      if (el) el.classList.add('tile-matched');
+export async function destroyRandomArea(size: 2 | 3): Promise<void> {
+  const r0 = Math.floor(Math.random() * (ROWS - size + 1));
+  const c0 = Math.floor(Math.random() * (COLS - size + 1));
+  if (typeof document !== 'undefined') {
+    for (let r = r0; r < r0 + size; r++) {
+      for (let c = c0; c < c0 + size; c++) {
+        const el = document.getElementById(`tile-${r}-${c}`);
+        if (el) el.classList.add('tile-matched');
+      }
     }
   }
   await wait(240);
-  for (let r = cr - 1; r <= cr + 1; r++) {
-    for (let c = cc - 1; c <= cc + 1; c++) {
+  for (let r = r0; r < r0 + size; r++) {
+    for (let c = c0; c < c0 + size; c++) {
       state.board[r][c] = null;
     }
   }
   const spawned = applyGravityAndRefill();
   renderBoard(spawned);
   await wait(220);
+}
+
+export async function destroyRandom3x3(): Promise<void> {
+  return destroyRandomArea(3);
 }

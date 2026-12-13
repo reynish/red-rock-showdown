@@ -8,6 +8,9 @@ interface OutlawPalette {
 }
 
 const OUTLAW_PALETTES: Record<Exclude<EnemySpriteType, 'boss'>, OutlawPalette> = {
+  drifter: { coat: '#a68966', hat: '#785f41', scarf: '#c28e5c', skin: '#e5b892' },
+  rustler: { coat: '#5c5338', hat: '#423925', scarf: '#854d0e', skin: '#dca880' },
+  brawler: { coat: '#374151', hat: '#1f2937', scarf: '#881337', skin: '#d69e76' },
   outlaw:  { coat: '#6b4730', hat: '#4d301d', scarf: '#b91c1c', skin: '#e2ad84' },
   rattler: { coat: '#3f6212', hat: '#365314', scarf: '#eab308', skin: '#d9a47c' },
   dynakid: { coat: '#991b1b', hat: '#5c2818', scarf: '#f97316', skin: '#e8b690' },

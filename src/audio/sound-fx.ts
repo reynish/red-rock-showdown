@@ -6,6 +6,7 @@ let ctx: AudioContext | null = null;
 let muted = false;
 
 function getCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
   if (muted) return null;
   if (!ctx) {
     const AC = window.AudioContext || (window as WebkitWindow).webkitAudioContext;

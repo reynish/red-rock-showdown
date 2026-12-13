@@ -10,16 +10,17 @@ Wild West Match-3 Tactical RPG (`Deadeye Duel`) — Vite, TypeScript, Tailwind C
 
 ## Structure (`src/`)
 
-- `types.ts` — shared types and board constants (`8x7`, 6 tile types)
-- `engine/` — `state.ts` (store + speed-scaled `wait`), `board.ts` (grid/match/gravity), `actions.ts` (damage/heal/board blast), `combat.ts` (turn/cascade loop), `ai.ts` (enemy move scoring)
-- `data/` — `abilities.ts`, `enemies.ts` (outlaws + 10 encounter waves), `bounties.ts`
-- `ui/` — `hud.ts`, `board-view.ts` (click/drag swap input), `fx.ts` (animations/callouts), `modals.ts`
-- `graphics/` — inline SVG art (`backdrop.ts`, `hero-sprites.ts`, `enemy-sprites.ts`, `tiles.ts`)
-- `audio/sound-fx.ts` — Web Audio API synthesizer
+- `types.ts` — shared types and constants (`8x7` board, 6 tile types, `15` levels across 3 stages, `3` hero power slots, `AbilityTier` 1–3)
+- `engine/` — `state.ts` (store + speed-scaled/instant `wait`), `board.ts` (grid/match/gravity), `actions.ts` (damage/heal/board blast), `combat.ts` (turn/cascade loop + Lv 5/10 power drafts & bounty progression), `ai.ts` (enemy move scoring)
+- `data/` — `abilities.ts` (Tier I–III hero powers), `enemies.ts` (Stage 1 0-power drifters -> Stage 2 1-power outlaws -> Stage 3 elites & El Diablo across 15 waves), `bounties.ts`
+- `ui/` — `hud.ts` (15-pip 3-stage banner + 3-slot tiered ability tray), `board-view.ts` (click/drag swap input), `fx.ts` (animations/callouts), `modals.ts` (bounty & power draft modals) — all guarded with headless DOM/window checks
+- `graphics/` — inline SVG art (`backdrop.ts`, `hero-sprites.ts`, `enemy-sprites.ts` with 9 palettes, `tiles.ts`)
+- `audio/sound-fx.ts` — Web Audio API synthesizer (window-guarded for headless Node runs)
 - `styles/main.css` — `@import "tailwindcss";` + western wood/comic theme
 
 ## Conventions
 
 - Keep module imports acyclic: `types -> state -> board/ui -> actions -> data -> modals -> combat -> main`.
+- Preserve `typeof document === 'undefined'` / `typeof window === 'undefined'` guards in `ui/` and `audio/` so `engine/` runs headlessly in Node.
 - Keep `base: './'` in `vite.config.ts` for GitHub Pages asset paths.
 - Run `npm run build` before committing; pushes to `main` auto-deploy `dist/` via `.github/workflows/deploy-pages.yml`.
