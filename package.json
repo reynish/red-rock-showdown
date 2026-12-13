@@ -6,11 +6,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "playtest:sim": "tsx playtest/cli.ts sim",
+    "playtest:repl": "tsx playtest/cli.ts repl"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
     "tailwindcss": "^4.1.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.8.0",
     "vite": "^6.2.0"
   }

@@ -7,6 +7,8 @@ Wild West Match-3 Tactical RPG (`Deadeye Duel`) — Vite, TypeScript, Tailwind C
 - `npm run dev` — local Vite dev server
 - `npm run build` — `tsc --noEmit && vite build` (outputs to `dist/`)
 - `npm run preview` — serve production `dist/`
+- `npm run playtest:sim` — run fast headless Monte Carlo balance simulations
+- `npm run playtest:repl` — headless playtest REPL (`--json` for agent harnesses; see `playtest/README.md` & `.pi/extensions/playtest.ts`)
 
 ## Structure (`src/`)
 
