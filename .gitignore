@@ -4,3 +4,8 @@ dist/
 *.local
 __pycache__/
 *.py[cod]
+
+# Local API keys for playtest harness (never commit)
+.env
+.env.*
+!.env.example
