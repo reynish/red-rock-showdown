@@ -1,10 +1,15 @@
 {
-  "generatedAt": "2026-12-14T07:38:31Z",
+  "generatedAt": "2026-12-14T20:59:04Z",
   "config": {
     "model": "deepseek-flash",
     "baseUrl": "https://api.deepseek.com/v1",
     "dryRun": false,
     "games": 15,
+    "agents": [
+      "dps",
+      "tank",
+      "balanced"
+    ],
     "maxLevel": 15,
     "concurrency": 5,
     "maxSteps": 400,
@@ -13,29 +18,29 @@
   },
   "aggregate": {
     "games": 15,
-    "clears": 0,
-    "defeats": 15,
-    "stopped": 0,
+    "clears": 3,
+    "defeats": 10,
+    "stopped": 2,
     "errors": 0,
-    "winRate": 0.0,
-    "avgLevelReached": 10.53,
+    "winRate": 0.2,
+    "avgLevelReached": 11.2,
     "medianLevelReached": 10.0,
     "maxLevelReached": 15,
-    "avgSwapsPerGame": 113.93,
-    "avgExtraTurnsPerGame": 32.13,
-    "avgDamageDealt": 2153.5,
-    "avgDamageTaken": 505.2,
-    "totalDecisions": 1852,
-    "totalLlmCalls": 1852,
+    "avgSwapsPerGame": 184.0,
+    "avgExtraTurnsPerGame": 52.13,
+    "avgDamageDealt": 2817.9,
+    "avgDamageTaken": 946.9,
+    "totalDecisions": 2913,
+    "totalLlmCalls": 2913,
     "totalFallbacks": 0,
     "usage": {
-      "promptTokens": 1385159,
-      "cachedTokens": 480000,
-      "cacheHitPct": 34.65,
-      "completionTokens": 15240,
-      "totalTokens": 1400399,
-      "avgPromptTokensPerDecision": 747.9,
-      "avgCompletionTokensPerDecision": 8.2
+      "promptTokens": 2590333,
+      "cachedTokens": 1120000,
+      "cacheHitPct": 43.24,
+      "completionTokens": 20570,
+      "totalTokens": 2610903,
+      "avgPromptTokensPerDecision": 889.2,
+      "avgCompletionTokensPerDecision": 7.1
     },
     "deathsByLevel": {
       "1": 0,
@@ -44,13 +49,13 @@
       "4": 0,
       "5": 0,
       "6": 0,
-      "7": 0,
-      "8": 2,
-      "9": 2,
-      "10": 6,
+      "7": 2,
+      "8": 3,
+      "9": 1,
+      "10": 2,
       "11": 1,
-      "12": 1,
-      "13": 2,
+      "12": 0,
+      "13": 0,
       "14": 0,
       "15": 1
     },
@@ -69,7 +74,7 @@
       "12": 0,
       "13": 0,
       "14": 0,
-      "15": 0
+      "15": 2
     },
     "survivalRateByLevel": {
       "1": 1.0,
@@ -78,828 +83,119 @@
       "4": 1.0,
       "5": 1.0,
       "6": 1.0,
-      "7": 1.0,
-      "8": 0.8667,
-      "9": 0.7333,
-      "10": 0.3333,
-      "11": 0.2667,
-      "12": 0.2,
-      "13": 0.0667,
-      "14": 0.0667,
-      "15": 0.0
+      "7": 0.8667,
+      "8": 0.6667,
+      "9": 0.6,
+      "10": 0.4667,
+      "11": 0.4,
+      "12": 0.4,
+      "13": 0.4,
+      "14": 0.4,
+      "15": 0.2
     },
     "powerPickCounts": {
-      "dynamite_toss": 8,
-      "quickdraw": 4,
-      "buckshot": 3,
-      "spur_jab": 2,
       "gatling_volley": 1,
-      "firecracker": 2
+      "quickdraw": 6,
+      "cover": 3,
+      "spur_jab": 2,
+      "sawed_off": 1,
+      "dynamite_toss": 1,
+      "fan_hammer": 2,
+      "desperado": 1,
+      "dust_cloak": 3,
+      "ironclad_grit": 1
     },
-    "powerClearCounts": {},
+    "powerClearCounts": {
+      "quickdraw": 2,
+      "cover": 1,
+      "dust_cloak": 2,
+      "fan_hammer": 1
+    },
     "bountyPickCounts": {
-      "iron_sights": 62,
-      "bandolier_charge": 46,
-      "saloon_tonic": 11,
-      "hollow_points": 4
+      "iron_sights": 39,
+      "bandolier_charge": 43,
+      "saloon_tonic": 43,
+      "hollow_points": 3,
+      "quick_holster": 3
     },
-    "elapsedWallSeconds": 309.6
+    "byAgent": {
+      "dps": {
+        "label": "GUNSLINGER",
+        "games": 5,
+        "clears": 0,
+        "defeats": 5,
+        "stopped": 0,
+        "errors": 0,
+        "winRate": 0.0,
+        "avgLevelReached": 7.8,
+        "maxLevelReached": 9,
+        "avgDamageDealt": 1246.8,
+        "avgDamageTaken": 374.0,
+        "totalTokens": 389231
+      },
+      "tank": {
+        "label": "BULWARK",
+        "games": 5,
+        "clears": 0,
+        "defeats": 3,
+        "stopped": 2,
+        "errors": 0,
+        "winRate": 0.0,
+        "avgLevelReached": 13.2,
+        "maxLevelReached": 15,
+        "avgDamageDealt": 3556.4,
+        "avgDamageTaken": 1374.8,
+        "totalTokens": 1299404
+      },
+      "balanced": {
+        "label": "DEPUTY",
+        "games": 5,
+        "clears": 3,
+        "defeats": 2,
+        "stopped": 0,
+        "errors": 0,
+        "winRate": 0.6,
+        "avgLevelReached": 12.6,
+        "maxLevelReached": 15,
+        "avgDamageDealt": 3650.4,
+        "avgDamageTaken": 1091.8,
+        "totalTokens": 922268
+      }
+    },
+    "elapsedWallSeconds": 339.69
   },
   "games": [
     {
       "gameId": 1,
-      "traceFile": "game-01.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 10",
-      "levelReached": 10,
-      "stageReached": 2,
-      "steps": 121,
-      "fallbacks": 0,
-      "elapsedSeconds": 92.57,
-      "usage": {
-        "prompt_tokens": 91915,
-        "cached_tokens": 30848,
-        "cache_hit_pct": 33.6,
-        "completion_tokens": 985,
-        "total_tokens": 92900
+      "persona": {
+        "id": "dps",
+        "label": "GUNSLINGER",
+        "role": "DPS"
       },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 10,
-        "stageReached": 2,
-        "totalPlayerSwaps": 112,
-        "extraTurnsEarned": 30,
-        "totalDamageDealt": 1953,
-        "totalDamageTaken": 549,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "dynamite_toss",
-            "name": "DYNAMITE TOSS",
-            "tier": 2,
-            "color": "dynamite",
-            "max": 11
-          }
-        ],
-        "powersDrafted": [
-          "dynamite_toss"
-        ],
-        "bountiesPicked": [
-          "iron_sights",
-          "bandolier_charge",
-          "iron_sights",
-          "bandolier_charge",
-          "iron_sights",
-          "iron_sights",
-          "saloon_tonic",
-          "saloon_tonic"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 180,
-          "3": 180,
-          "4": 135,
-          "5": 144,
-          "6": 114,
-          "7": 61,
-          "8": 62,
-          "9": 86,
-          "10": 95
-        },
-        "turnsPerLevel": {
-          "1": 3,
-          "2": 9,
-          "3": 17,
-          "4": 10,
-          "5": 12,
-          "6": 12,
-          "7": 10,
-          "8": 10,
-          "9": 16,
-          "10": 13
-        }
-      }
-    },
-    {
-      "gameId": 2,
-      "traceFile": "game-02.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 10",
-      "levelReached": 10,
-      "stageReached": 2,
-      "steps": 110,
-      "fallbacks": 0,
-      "elapsedSeconds": 77.79,
-      "usage": {
-        "prompt_tokens": 81708,
-        "cached_tokens": 28032,
-        "cache_hit_pct": 34.3,
-        "completion_tokens": 890,
-        "total_tokens": 82598
-      },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 10,
-        "stageReached": 2,
-        "totalPlayerSwaps": 101,
-        "extraTurnsEarned": 30,
-        "totalDamageDealt": 1731,
-        "totalDamageTaken": 508,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "dynamite_toss",
-            "name": "DYNAMITE TOSS",
-            "tier": 2,
-            "color": "dynamite",
-            "max": 11
-          }
-        ],
-        "powersDrafted": [
-          "dynamite_toss"
-        ],
-        "bountiesPicked": [
-          "bandolier_charge",
-          "iron_sights",
-          "iron_sights",
-          "saloon_tonic",
-          "bandolier_charge",
-          "bandolier_charge",
-          "iron_sights",
-          "iron_sights"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 180,
-          "3": 180,
-          "4": 180,
-          "5": 135,
-          "6": 130,
-          "7": 183,
-          "8": 210,
-          "9": 130,
-          "10": 70
-        },
-        "turnsPerLevel": {
-          "1": 3,
-          "2": 13,
-          "3": 6,
-          "4": 12,
-          "5": 21,
-          "6": 5,
-          "7": 10,
-          "8": 12,
-          "9": 14,
-          "10": 5
-        }
-      }
-    },
-    {
-      "gameId": 3,
-      "traceFile": "game-03.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 10",
-      "levelReached": 10,
-      "stageReached": 2,
-      "steps": 153,
-      "fallbacks": 0,
-      "elapsedSeconds": 111.99,
-      "usage": {
-        "prompt_tokens": 111029,
-        "cached_tokens": 39040,
-        "cache_hit_pct": 35.2,
-        "completion_tokens": 1281,
-        "total_tokens": 112310
-      },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 10,
-        "stageReached": 2,
-        "totalPlayerSwaps": 144,
-        "extraTurnsEarned": 42,
-        "totalDamageDealt": 1807,
-        "totalDamageTaken": 595,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "dynamite_toss",
-            "name": "DYNAMITE TOSS",
-            "tier": 2,
-            "color": "dynamite",
-            "max": 11
-          }
-        ],
-        "powersDrafted": [
-          "dynamite_toss"
-        ],
-        "bountiesPicked": [
-          "saloon_tonic",
-          "iron_sights",
-          "saloon_tonic",
-          "iron_sights",
-          "bandolier_charge",
-          "bandolier_charge",
-          "iron_sights",
-          "iron_sights"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 210,
-          "3": 210,
-          "4": 240,
-          "5": 216,
-          "6": 188,
-          "7": 228,
-          "8": 240,
-          "9": 183,
-          "10": 154
-        },
-        "turnsPerLevel": {
-          "1": 8,
-          "2": 13,
-          "3": 14,
-          "4": 14,
-          "5": 21,
-          "6": 14,
-          "7": 14,
-          "8": 20,
-          "9": 14,
-          "10": 12
-        }
-      }
-    },
-    {
-      "gameId": 4,
-      "traceFile": "game-04.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 15",
-      "levelReached": 15,
-      "stageReached": 3,
-      "steps": 185,
-      "fallbacks": 0,
-      "elapsedSeconds": 134.68,
-      "usage": {
-        "prompt_tokens": 139849,
-        "cached_tokens": 47360,
-        "cache_hit_pct": 33.9,
-        "completion_tokens": 1541,
-        "total_tokens": 141390
-      },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 15,
-        "stageReached": 3,
-        "totalPlayerSwaps": 171,
-        "extraTurnsEarned": 40,
-        "totalDamageDealt": 4036,
-        "totalDamageTaken": 674,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "dynamite_toss",
-            "name": "DYNAMITE TOSS",
-            "tier": 2,
-            "color": "dynamite",
-            "max": 11
-          },
-          {
-            "id": "quickdraw",
-            "name": "QUICK DRAW",
-            "tier": 2,
-            "color": "star",
-            "max": 10
-          }
-        ],
-        "powersDrafted": [
-          "dynamite_toss",
-          "quickdraw"
-        ],
-        "bountiesPicked": [
-          "bandolier_charge",
-          "iron_sights",
-          "bandolier_charge",
-          "bandolier_charge",
-          "bandolier_charge",
-          "iron_sights",
-          "iron_sights",
-          "bandolier_charge",
-          "bandolier_charge",
-          "iron_sights",
-          "bandolier_charge",
-          "bandolier_charge"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 180,
-          "3": 180,
-          "4": 180,
-          "5": 169,
-          "6": 180,
-          "7": 173,
-          "8": 149,
-          "9": 134,
-          "10": 107,
-          "11": 105,
-          "12": 131,
-          "13": 105,
-          "14": 90,
-          "15": 47
-        },
-        "turnsPerLevel": {
-          "1": 12,
-          "2": 6,
-          "3": 11,
-          "4": 20,
-          "5": 16,
-          "6": 14,
-          "7": 15,
-          "8": 11,
-          "9": 10,
-          "10": 10,
-          "11": 6,
-          "12": 9,
-          "13": 12,
-          "14": 16,
-          "15": 3
-        }
-      }
-    },
-    {
-      "gameId": 5,
-      "traceFile": "game-05.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 11",
-      "levelReached": 11,
-      "stageReached": 3,
-      "steps": 122,
-      "fallbacks": 0,
-      "elapsedSeconds": 86.07,
-      "usage": {
-        "prompt_tokens": 92883,
-        "cached_tokens": 31104,
-        "cache_hit_pct": 33.5,
-        "completion_tokens": 1014,
-        "total_tokens": 93897
-      },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 11,
-        "stageReached": 3,
-        "totalPlayerSwaps": 112,
-        "extraTurnsEarned": 35,
-        "totalDamageDealt": 2236,
-        "totalDamageTaken": 506,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "quickdraw",
-            "name": "QUICK DRAW",
-            "tier": 2,
-            "color": "star",
-            "max": 10
-          },
-          {
-            "id": "dynamite_toss",
-            "name": "DYNAMITE TOSS",
-            "tier": 2,
-            "color": "dynamite",
-            "max": 11
-          }
-        ],
-        "powersDrafted": [
-          "quickdraw",
-          "dynamite_toss"
-        ],
-        "bountiesPicked": [
-          "iron_sights",
-          "bandolier_charge",
-          "iron_sights",
-          "iron_sights",
-          "iron_sights",
-          "bandolier_charge",
-          "saloon_tonic",
-          "iron_sights"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 180,
-          "3": 180,
-          "4": 168,
-          "5": 180,
-          "6": 180,
-          "7": 180,
-          "8": 136,
-          "9": 145,
-          "10": 121,
-          "11": 51
-        },
-        "turnsPerLevel": {
-          "1": 7,
-          "2": 6,
-          "3": 10,
-          "4": 9,
-          "5": 13,
-          "6": 8,
-          "7": 10,
-          "8": 14,
-          "9": 11,
-          "10": 17,
-          "11": 7
-        }
-      }
-    },
-    {
-      "gameId": 6,
-      "traceFile": "game-06.md",
+      "traceFile": "game-01-dps.md",
       "outcome": "defeat",
       "outcomeBadge": "DEFEAT @ LV 8",
       "levelReached": 8,
       "stageReached": 2,
-      "steps": 88,
+      "steps": 98,
       "fallbacks": 0,
-      "elapsedSeconds": 66.74,
+      "elapsedSeconds": 51.15,
       "usage": {
-        "prompt_tokens": 64539,
-        "cached_tokens": 22784,
-        "cache_hit_pct": 35.3,
-        "completion_tokens": 736,
-        "total_tokens": 65275
+        "prompt_tokens": 85689,
+        "cached_tokens": 37632,
+        "cache_hit_pct": 43.9,
+        "completion_tokens": 690,
+        "total_tokens": 86379
       },
       "telemetry": {
         "outcome": "defeat",
         "maxLevel": 15,
         "levelReached": 8,
         "stageReached": 2,
-        "totalPlayerSwaps": 81,
-        "extraTurnsEarned": 21,
-        "totalDamageDealt": 1305,
-        "totalDamageTaken": 377,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "buckshot",
-            "name": "BUCKSHOT",
-            "tier": 2,
-            "color": "tonic",
-            "max": 11
-          }
-        ],
-        "powersDrafted": [
-          "buckshot"
-        ],
-        "bountiesPicked": [
-          "bandolier_charge",
-          "bandolier_charge",
-          "bandolier_charge",
-          "iron_sights",
-          "bandolier_charge",
-          "iron_sights"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 180,
-          "3": 180,
-          "4": 180,
-          "5": 142,
-          "6": 133,
-          "7": 118,
-          "8": 111
-        },
-        "turnsPerLevel": {
-          "1": 2,
-          "2": 7,
-          "3": 12,
-          "4": 19,
-          "5": 14,
-          "6": 11,
-          "7": 7,
-          "8": 9
-        }
-      }
-    },
-    {
-      "gameId": 7,
-      "traceFile": "game-07.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 13",
-      "levelReached": 13,
-      "stageReached": 3,
-      "steps": 187,
-      "fallbacks": 0,
-      "elapsedSeconds": 137.46,
-      "usage": {
-        "prompt_tokens": 139904,
-        "cached_tokens": 48128,
-        "cache_hit_pct": 34.4,
-        "completion_tokens": 1559,
-        "total_tokens": 141463
-      },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 13,
-        "stageReached": 3,
-        "totalPlayerSwaps": 175,
-        "extraTurnsEarned": 46,
-        "totalDamageDealt": 3005,
-        "totalDamageTaken": 727,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "quickdraw",
-            "name": "QUICK DRAW",
-            "tier": 2,
-            "color": "star",
-            "max": 10
-          },
-          {
-            "id": "dynamite_toss",
-            "name": "DYNAMITE TOSS",
-            "tier": 2,
-            "color": "dynamite",
-            "max": 11
-          }
-        ],
-        "powersDrafted": [
-          "quickdraw",
-          "dynamite_toss"
-        ],
-        "bountiesPicked": [
-          "bandolier_charge",
-          "saloon_tonic",
-          "iron_sights",
-          "bandolier_charge",
-          "iron_sights",
-          "saloon_tonic",
-          "iron_sights",
-          "iron_sights",
-          "iron_sights",
-          "bandolier_charge"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 180,
-          "3": 210,
-          "4": 206,
-          "5": 201,
-          "6": 210,
-          "7": 210,
-          "8": 229,
-          "9": 240,
-          "10": 240,
-          "11": 108,
-          "12": 136,
-          "13": 175
-        },
-        "turnsPerLevel": {
-          "1": 10,
-          "2": 11,
-          "3": 14,
-          "4": 12,
-          "5": 21,
-          "6": 18,
-          "7": 13,
-          "8": 8,
-          "9": 12,
-          "10": 19,
-          "11": 14,
-          "12": 12,
-          "13": 11
-        }
-      }
-    },
-    {
-      "gameId": 8,
-      "traceFile": "game-08.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 10",
-      "levelReached": 10,
-      "stageReached": 2,
-      "steps": 116,
-      "fallbacks": 0,
-      "elapsedSeconds": 84.73,
-      "usage": {
-        "prompt_tokens": 87310,
-        "cached_tokens": 30208,
-        "cache_hit_pct": 34.6,
-        "completion_tokens": 932,
-        "total_tokens": 88242
-      },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 10,
-        "stageReached": 2,
-        "totalPlayerSwaps": 107,
-        "extraTurnsEarned": 42,
-        "totalDamageDealt": 1877,
-        "totalDamageTaken": 499,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "spur_jab",
-            "name": "SPUR JAB",
-            "tier": 1,
-            "color": "star",
-            "max": 7
-          }
-        ],
-        "powersDrafted": [
-          "spur_jab"
-        ],
-        "bountiesPicked": [
-          "bandolier_charge",
-          "bandolier_charge",
-          "iron_sights",
-          "bandolier_charge",
-          "bandolier_charge",
-          "saloon_tonic",
-          "iron_sights",
-          "iron_sights"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 180,
-          "3": 180,
-          "4": 180,
-          "5": 122,
-          "6": 143,
-          "7": 116,
-          "8": 155,
-          "9": 128,
-          "10": 105
-        },
-        "turnsPerLevel": {
-          "1": 5,
-          "2": 5,
-          "3": 10,
-          "4": 13,
-          "5": 14,
-          "6": 15,
-          "7": 9,
-          "8": 14,
-          "9": 14,
-          "10": 8
-        }
-      }
-    },
-    {
-      "gameId": 9,
-      "traceFile": "game-09.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 9",
-      "levelReached": 9,
-      "stageReached": 2,
-      "steps": 107,
-      "fallbacks": 0,
-      "elapsedSeconds": 77.17,
-      "usage": {
-        "prompt_tokens": 78655,
-        "cached_tokens": 27776,
-        "cache_hit_pct": 35.3,
-        "completion_tokens": 891,
-        "total_tokens": 79546
-      },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 9,
-        "stageReached": 2,
-        "totalPlayerSwaps": 99,
-        "extraTurnsEarned": 32,
-        "totalDamageDealt": 1688,
-        "totalDamageTaken": 388,
-        "equippedPowers": [
-          {
-            "id": "snap_shot",
-            "name": "SNAP SHOT",
-            "tier": 1,
-            "color": "gold",
-            "max": 6
-          },
-          {
-            "id": "dynamite_toss",
-            "name": "DYNAMITE TOSS",
-            "tier": 2,
-            "color": "dynamite",
-            "max": 11
-          }
-        ],
-        "powersDrafted": [
-          "dynamite_toss"
-        ],
-        "bountiesPicked": [
-          "iron_sights",
-          "iron_sights",
-          "hollow_points",
-          "iron_sights",
-          "bandolier_charge",
-          "iron_sights",
-          "bandolier_charge"
-        ],
-        "hpByLevelStart": {
-          "1": 180,
-          "2": 180,
-          "3": 180,
-          "4": 169,
-          "5": 148,
-          "6": 81,
-          "7": 88,
-          "8": 81,
-          "9": 74
-        },
-        "turnsPerLevel": {
-          "1": 9,
-          "2": 5,
-          "3": 6,
-          "4": 24,
-          "5": 15,
-          "6": 10,
-          "7": 11,
-          "8": 8,
-          "9": 11
-        }
-      }
-    },
-    {
-      "gameId": 10,
-      "traceFile": "game-10.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 10",
-      "levelReached": 10,
-      "stageReached": 2,
-      "steps": 110,
-      "fallbacks": 0,
-      "elapsedSeconds": 81.12,
-      "usage": {
-        "prompt_tokens": 82268,
-        "cached_tokens": 28928,
-        "cache_hit_pct": 35.2,
-        "completion_tokens": 906,
-        "total_tokens": 83174
-      },
-      "telemetry": {
-        "outcome": "defeat",
-        "maxLevel": 15,
-        "levelReached": 10,
-        "stageReached": 2,
-        "totalPlayerSwaps": 101,
-        "extraTurnsEarned": 24,
-        "totalDamageDealt": 1877,
-        "totalDamageTaken": 432,
+        "totalPlayerSwaps": 91,
+        "extraTurnsEarned": 23,
+        "totalDamageDealt": 1441,
+        "totalDamageTaken": 412,
         "equippedPowers": [
           {
             "id": "snap_shot",
@@ -921,10 +217,8 @@
         ],
         "bountiesPicked": [
           "iron_sights",
+          "bandolier_charge",
           "iron_sights",
-          "iron_sights",
-          "iron_sights",
-          "hollow_points",
           "iron_sights",
           "bandolier_charge",
           "iron_sights"
@@ -933,54 +227,55 @@
           "1": 180,
           "2": 180,
           "3": 180,
-          "4": 180,
-          "5": 141,
+          "4": 128,
+          "5": 128,
           "6": 103,
-          "7": 68,
-          "8": 71,
-          "9": 56,
-          "10": 44
+          "7": 136,
+          "8": 122
         },
         "turnsPerLevel": {
-          "1": 8,
-          "2": 9,
-          "3": 7,
-          "4": 6,
+          "1": 7,
+          "2": 7,
+          "3": 23,
+          "4": 13,
           "5": 15,
           "6": 8,
-          "7": 14,
-          "8": 15,
-          "9": 11,
-          "10": 8
+          "7": 6,
+          "8": 12
         }
       }
     },
     {
-      "gameId": 11,
-      "traceFile": "game-11.md",
+      "gameId": 2,
+      "persona": {
+        "id": "tank",
+        "label": "BULWARK",
+        "role": "Tank"
+      },
+      "traceFile": "game-02-tank.md",
       "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 9",
-      "levelReached": 9,
-      "stageReached": 2,
-      "steps": 92,
+      "outcomeBadge": "DEFEAT @ LV 15",
+      "levelReached": 15,
+      "stageReached": 3,
+      "steps": 266,
       "fallbacks": 0,
-      "elapsedSeconds": 66.38,
+      "elapsedSeconds": 136.08,
       "usage": {
-        "prompt_tokens": 66858,
-        "cached_tokens": 23808,
-        "cache_hit_pct": 35.6,
-        "completion_tokens": 764,
-        "total_tokens": 67622
+        "prompt_tokens": 246058,
+        "cached_tokens": 101760,
+        "cache_hit_pct": 41.4,
+        "completion_tokens": 1734,
+        "total_tokens": 247792
       },
       "telemetry": {
         "outcome": "defeat",
         "maxLevel": 15,
-        "levelReached": 9,
-        "stageReached": 2,
-        "totalPlayerSwaps": 84,
-        "extraTurnsEarned": 19,
-        "totalDamageDealt": 1700,
-        "totalDamageTaken": 376,
+        "levelReached": 15,
+        "stageReached": 3,
+        "totalPlayerSwaps": 252,
+        "extraTurnsEarned": 79,
+        "totalDamageDealt": 4564,
+        "totalDamageTaken": 1412,
         "equippedPowers": [
           {
             "id": "snap_shot",
@@ -990,75 +285,105 @@
             "max": 6
           },
           {
-            "id": "firecracker",
-            "name": "FIRECRACKER",
-            "tier": 1,
-            "color": "dynamite",
-            "max": 7
+            "id": "cover",
+            "name": "TAKE COVER",
+            "tier": 2,
+            "color": "cactus",
+            "max": 10
+          },
+          {
+            "id": "quickdraw",
+            "name": "QUICK DRAW",
+            "tier": 2,
+            "color": "star",
+            "max": 10
           }
         ],
         "powersDrafted": [
-          "firecracker"
+          "cover",
+          "quickdraw"
         ],
         "bountiesPicked": [
-          "iron_sights",
-          "iron_sights",
-          "hollow_points",
           "bandolier_charge",
           "iron_sights",
+          "saloon_tonic",
+          "saloon_tonic",
           "iron_sights",
+          "saloon_tonic",
+          "bandolier_charge",
+          "bandolier_charge",
+          "bandolier_charge",
+          "bandolier_charge",
+          "saloon_tonic",
           "bandolier_charge"
         ],
         "hpByLevelStart": {
           "1": 180,
-          "2": 179,
+          "2": 155,
           "3": 180,
-          "4": 180,
-          "5": 180,
-          "6": 180,
-          "7": 153,
-          "8": 180,
-          "9": 103
+          "4": 210,
+          "5": 240,
+          "6": 198,
+          "7": 240,
+          "8": 192,
+          "9": 270,
+          "10": 270,
+          "11": 270,
+          "12": 270,
+          "13": 270,
+          "14": 300,
+          "15": 300
         },
         "turnsPerLevel": {
-          "1": 8,
+          "1": 15,
           "2": 5,
-          "3": 6,
-          "4": 11,
-          "5": 10,
-          "6": 11,
-          "7": 10,
-          "8": 13,
-          "9": 10
+          "3": 10,
+          "4": 13,
+          "5": 17,
+          "6": 28,
+          "7": 19,
+          "8": 20,
+          "9": 21,
+          "10": 26,
+          "11": 14,
+          "12": 10,
+          "13": 9,
+          "14": 31,
+          "15": 14
         }
       }
     },
     {
-      "gameId": 12,
-      "traceFile": "game-12.md",
-      "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 12",
-      "levelReached": 12,
+      "gameId": 3,
+      "persona": {
+        "id": "balanced",
+        "label": "DEPUTY",
+        "role": "Balanced"
+      },
+      "traceFile": "game-03-balanced.md",
+      "outcome": "victory",
+      "outcomeBadge": "CLEARED LV 15",
+      "levelReached": 15,
       "stageReached": 3,
-      "steps": 142,
+      "steps": 268,
       "fallbacks": 0,
-      "elapsedSeconds": 103.81,
+      "elapsedSeconds": 137.15,
       "usage": {
-        "prompt_tokens": 107964,
-        "cached_tokens": 36864,
-        "cache_hit_pct": 34.1,
-        "completion_tokens": 1162,
-        "total_tokens": 109126
+        "prompt_tokens": 236967,
+        "cached_tokens": 102528,
+        "cache_hit_pct": 43.3,
+        "completion_tokens": 2064,
+        "total_tokens": 239031
       },
       "telemetry": {
-        "outcome": "defeat",
+        "outcome": "victory",
         "maxLevel": 15,
-        "levelReached": 12,
+        "levelReached": 15,
         "stageReached": 3,
-        "totalPlayerSwaps": 131,
-        "extraTurnsEarned": 36,
-        "totalDamageDealt": 2798,
-        "totalDamageTaken": 549,
+        "totalPlayerSwaps": 254,
+        "extraTurnsEarned": 75,
+        "totalDamageDealt": 4939,
+        "totalDamageTaken": 1565,
         "equippedPowers": [
           {
             "id": "snap_shot",
@@ -1068,91 +393,105 @@
             "max": 6
           },
           {
-            "id": "spur_jab",
-            "name": "SPUR JAB",
-            "tier": 1,
-            "color": "star",
-            "max": 7
+            "id": "cover",
+            "name": "TAKE COVER",
+            "tier": 2,
+            "color": "cactus",
+            "max": 10
           },
           {
-            "id": "buckshot",
-            "name": "BUCKSHOT",
+            "id": "quickdraw",
+            "name": "QUICK DRAW",
             "tier": 2,
-            "color": "tonic",
-            "max": 11
+            "color": "star",
+            "max": 10
           }
         ],
         "powersDrafted": [
-          "spur_jab",
-          "buckshot"
+          "cover",
+          "quickdraw"
         ],
         "bountiesPicked": [
+          "saloon_tonic",
+          "iron_sights",
           "bandolier_charge",
+          "saloon_tonic",
           "bandolier_charge",
           "iron_sights",
-          "hollow_points",
-          "bandolier_charge",
-          "bandolier_charge",
-          "bandolier_charge",
           "iron_sights",
-          "saloon_tonic"
+          "saloon_tonic",
+          "iron_sights",
+          "saloon_tonic",
+          "bandolier_charge",
+          "bandolier_charge"
         ],
         "hpByLevelStart": {
           "1": 180,
-          "2": 180,
-          "3": 176,
+          "2": 190,
+          "3": 173,
           "4": 180,
-          "5": 121,
-          "6": 143,
-          "7": 174,
-          "8": 174,
-          "9": 180,
-          "10": 151,
-          "11": 65,
-          "12": 85
+          "5": 240,
+          "6": 163,
+          "7": 203,
+          "8": 171,
+          "9": 210,
+          "10": 240,
+          "11": 270,
+          "12": 270,
+          "13": 300,
+          "14": 300,
+          "15": 300
         },
         "turnsPerLevel": {
-          "1": 7,
-          "2": 11,
+          "1": 5,
+          "2": 6,
           "3": 11,
-          "4": 7,
-          "5": 19,
-          "6": 7,
-          "7": 8,
-          "8": 6,
-          "9": 11,
+          "4": 13,
+          "5": 21,
+          "6": 13,
+          "7": 11,
+          "8": 20,
+          "9": 14,
           "10": 24,
-          "11": 10,
-          "12": 10
+          "11": 13,
+          "12": 14,
+          "13": 26,
+          "14": 30,
+          "15": 33
         }
       }
     },
     {
-      "gameId": 13,
-      "traceFile": "game-13.md",
+      "gameId": 4,
+      "persona": {
+        "id": "dps",
+        "label": "GUNSLINGER",
+        "role": "DPS"
+      },
+      "traceFile": "game-04-dps.md",
       "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 10",
-      "levelReached": 10,
+      "outcomeBadge": "DEFEAT @ LV 8",
+      "levelReached": 8,
       "stageReached": 2,
-      "steps": 91,
+      "steps": 85,
       "fallbacks": 0,
-      "elapsedSeconds": 67.24,
+      "elapsedSeconds": 43.53,
       "usage": {
-        "prompt_tokens": 69461,
-        "cached_tokens": 24192,
-        "cache_hit_pct": 34.8,
-        "completion_tokens": 735,
-        "total_tokens": 70196
+        "prompt_tokens": 72326,
+        "cached_tokens": 32256,
+        "cache_hit_pct": 44.6,
+        "completion_tokens": 621,
+        "total_tokens": 72947
       },
       "telemetry": {
         "outcome": "defeat",
         "maxLevel": 15,
-        "levelReached": 10,
+        "levelReached": 8,
         "stageReached": 2,
-        "totalPlayerSwaps": 82,
-        "extraTurnsEarned": 25,
-        "totalDamageDealt": 1877,
-        "totalDamageTaken": 421,
+        "totalPlayerSwaps": 78,
+        "extraTurnsEarned": 13,
+        "totalDamageDealt": 1181,
+        "totalDamageTaken": 333,
         "equippedPowers": [
           {
             "id": "snap_shot",
@@ -1173,67 +512,415 @@
           "quickdraw"
         ],
         "bountiesPicked": [
-          "bandolier_charge",
-          "iron_sights",
-          "iron_sights",
-          "iron_sights",
           "iron_sights",
           "bandolier_charge",
           "iron_sights",
-          "bandolier_charge"
+          "bandolier_charge",
+          "iron_sights",
+          "hollow_points"
         ],
         "hpByLevelStart": {
           "1": 180,
           "2": 180,
           "3": 180,
-          "4": 180,
-          "5": 180,
-          "6": 119,
-          "7": 71,
-          "8": 71,
-          "9": 65,
-          "10": 63
+          "4": 170,
+          "5": 174,
+          "6": 129,
+          "7": 137,
+          "8": 46
         },
         "turnsPerLevel": {
-          "1": 7,
-          "2": 5,
-          "3": 6,
-          "4": 6,
-          "5": 10,
-          "6": 7,
-          "7": 13,
-          "8": 7,
-          "9": 12,
-          "10": 9
+          "1": 5,
+          "2": 6,
+          "3": 17,
+          "4": 8,
+          "5": 15,
+          "6": 11,
+          "7": 10,
+          "8": 6
         }
       }
     },
     {
-      "gameId": 14,
-      "traceFile": "game-14.md",
+      "gameId": 5,
+      "persona": {
+        "id": "tank",
+        "label": "BULWARK",
+        "role": "Tank"
+      },
+      "traceFile": "game-05-tank.md",
+      "outcome": "defeat",
+      "outcomeBadge": "DEFEAT @ LV 10",
+      "levelReached": 10,
+      "stageReached": 2,
+      "steps": 168,
+      "fallbacks": 0,
+      "elapsedSeconds": 85.33,
+      "usage": {
+        "prompt_tokens": 150165,
+        "cached_tokens": 64128,
+        "cache_hit_pct": 42.7,
+        "completion_tokens": 1068,
+        "total_tokens": 151233
+      },
+      "telemetry": {
+        "outcome": "defeat",
+        "maxLevel": 15,
+        "levelReached": 10,
+        "stageReached": 2,
+        "totalPlayerSwaps": 159,
+        "extraTurnsEarned": 49,
+        "totalDamageDealt": 1809,
+        "totalDamageTaken": 733,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 5
+          },
+          {
+            "id": "spur_jab",
+            "name": "SPUR JAB",
+            "tier": 1,
+            "color": "star",
+            "max": 5
+          }
+        ],
+        "powersDrafted": [
+          "spur_jab"
+        ],
+        "bountiesPicked": [
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "bandolier_charge",
+          "saloon_tonic",
+          "quick_holster",
+          "quick_holster",
+          "saloon_tonic"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 209,
+          "3": 240,
+          "4": 261,
+          "5": 200,
+          "6": 221,
+          "7": 298,
+          "8": 160,
+          "9": 34,
+          "10": 131
+        },
+        "turnsPerLevel": {
+          "1": 14,
+          "2": 9,
+          "3": 17,
+          "4": 23,
+          "5": 21,
+          "6": 18,
+          "7": 16,
+          "8": 17,
+          "9": 17,
+          "10": 7
+        }
+      }
+    },
+    {
+      "gameId": 6,
+      "persona": {
+        "id": "balanced",
+        "label": "DEPUTY",
+        "role": "Balanced"
+      },
+      "traceFile": "game-06-balanced.md",
+      "outcome": "defeat",
+      "outcomeBadge": "DEFEAT @ LV 10",
+      "levelReached": 10,
+      "stageReached": 2,
+      "steps": 156,
+      "fallbacks": 0,
+      "elapsedSeconds": 77.85,
+      "usage": {
+        "prompt_tokens": 132530,
+        "cached_tokens": 60032,
+        "cache_hit_pct": 45.3,
+        "completion_tokens": 1192,
+        "total_tokens": 133722
+      },
+      "telemetry": {
+        "outcome": "defeat",
+        "maxLevel": 15,
+        "levelReached": 10,
+        "stageReached": 2,
+        "totalPlayerSwaps": 147,
+        "extraTurnsEarned": 50,
+        "totalDamageDealt": 2022,
+        "totalDamageTaken": 846,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 6
+          },
+          {
+            "id": "spur_jab",
+            "name": "SPUR JAB",
+            "tier": 1,
+            "color": "star",
+            "max": 7
+          }
+        ],
+        "powersDrafted": [
+          "spur_jab"
+        ],
+        "bountiesPicked": [
+          "saloon_tonic",
+          "iron_sights",
+          "bandolier_charge",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 210,
+          "3": 208,
+          "4": 207,
+          "5": 240,
+          "6": 240,
+          "7": 270,
+          "8": 229,
+          "9": 180,
+          "10": 258
+        },
+        "turnsPerLevel": {
+          "1": 8,
+          "2": 12,
+          "3": 9,
+          "4": 19,
+          "5": 15,
+          "6": 10,
+          "7": 19,
+          "8": 20,
+          "9": 15,
+          "10": 20
+        }
+      }
+    },
+    {
+      "gameId": 7,
+      "persona": {
+        "id": "dps",
+        "label": "GUNSLINGER",
+        "role": "DPS"
+      },
+      "traceFile": "game-07-dps.md",
+      "outcome": "defeat",
+      "outcomeBadge": "DEFEAT @ LV 7",
+      "levelReached": 7,
+      "stageReached": 2,
+      "steps": 65,
+      "fallbacks": 0,
+      "elapsedSeconds": 32.34,
+      "usage": {
+        "prompt_tokens": 56392,
+        "cached_tokens": 25216,
+        "cache_hit_pct": 44.7,
+        "completion_tokens": 469,
+        "total_tokens": 56861
+      },
+      "telemetry": {
+        "outcome": "defeat",
+        "maxLevel": 15,
+        "levelReached": 7,
+        "stageReached": 2,
+        "totalPlayerSwaps": 59,
+        "extraTurnsEarned": 14,
+        "totalDamageDealt": 1018,
+        "totalDamageTaken": 320,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 6
+          },
+          {
+            "id": "sawed_off",
+            "name": "SAWED-OFF",
+            "tier": 1,
+            "color": "tonic",
+            "max": 7
+          }
+        ],
+        "powersDrafted": [
+          "sawed_off"
+        ],
+        "bountiesPicked": [
+          "iron_sights",
+          "iron_sights",
+          "iron_sights",
+          "hollow_points",
+          "iron_sights"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 180,
+          "3": 180,
+          "4": 139,
+          "5": 139,
+          "6": 74,
+          "7": 98
+        },
+        "turnsPerLevel": {
+          "1": 4,
+          "2": 6,
+          "3": 9,
+          "4": 11,
+          "5": 16,
+          "6": 8,
+          "7": 5
+        }
+      }
+    },
+    {
+      "gameId": 8,
+      "persona": {
+        "id": "tank",
+        "label": "BULWARK",
+        "role": "Tank"
+      },
+      "traceFile": "game-08-tank.md",
+      "outcome": "stopped",
+      "outcomeBadge": "STOPPED @ LV 15 (CAP 400)",
+      "levelReached": 15,
+      "stageReached": 3,
+      "steps": 400,
+      "fallbacks": 0,
+      "elapsedSeconds": 205.68,
+      "usage": {
+        "prompt_tokens": 362896,
+        "cached_tokens": 154496,
+        "cache_hit_pct": 42.6,
+        "completion_tokens": 2705,
+        "total_tokens": 365601
+      },
+      "telemetry": {
+        "outcome": "in_progress",
+        "maxLevel": 15,
+        "levelReached": 15,
+        "stageReached": 3,
+        "totalPlayerSwaps": 386,
+        "extraTurnsEarned": 104,
+        "totalDamageDealt": 4444,
+        "totalDamageTaken": 1932,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 6
+          },
+          {
+            "id": "cover",
+            "name": "TAKE COVER",
+            "tier": 2,
+            "color": "cactus",
+            "max": 10
+          }
+        ],
+        "powersDrafted": [
+          "cover"
+        ],
+        "bountiesPicked": [
+          "saloon_tonic",
+          "saloon_tonic",
+          "bandolier_charge",
+          "bandolier_charge",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "bandolier_charge",
+          "iron_sights",
+          "bandolier_charge",
+          "saloon_tonic",
+          "saloon_tonic"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 210,
+          "3": 240,
+          "4": 240,
+          "5": 240,
+          "6": 201,
+          "7": 270,
+          "8": 300,
+          "9": 330,
+          "10": 330,
+          "11": 330,
+          "12": 330,
+          "13": 330,
+          "14": 360,
+          "15": 390
+        },
+        "turnsPerLevel": {
+          "1": 10,
+          "2": 10,
+          "3": 15,
+          "4": 17,
+          "5": 28,
+          "6": 26,
+          "7": 21,
+          "8": 26,
+          "9": 20,
+          "10": 46,
+          "11": 25,
+          "12": 25,
+          "13": 34,
+          "14": 42,
+          "15": 41
+        }
+      }
+    },
+    {
+      "gameId": 9,
+      "persona": {
+        "id": "balanced",
+        "label": "DEPUTY",
+        "role": "Balanced"
+      },
+      "traceFile": "game-09-balanced.md",
       "outcome": "defeat",
       "outcomeBadge": "DEFEAT @ LV 8",
       "levelReached": 8,
       "stageReached": 2,
-      "steps": 99,
+      "steps": 118,
       "fallbacks": 0,
-      "elapsedSeconds": 70.43,
+      "elapsedSeconds": 59.73,
       "usage": {
-        "prompt_tokens": 73120,
-        "cached_tokens": 26368,
-        "cache_hit_pct": 36.1,
-        "completion_tokens": 783,
-        "total_tokens": 73903
+        "prompt_tokens": 100165,
+        "cached_tokens": 45312,
+        "cache_hit_pct": 45.2,
+        "completion_tokens": 870,
+        "total_tokens": 101035
       },
       "telemetry": {
         "outcome": "defeat",
         "maxLevel": 15,
         "levelReached": 8,
         "stageReached": 2,
-        "totalPlayerSwaps": 92,
+        "totalPlayerSwaps": 111,
         "extraTurnsEarned": 31,
-        "totalDamageDealt": 1321,
-        "totalDamageTaken": 368,
+        "totalDamageDealt": 1389,
+        "totalDamageTaken": 435,
         "equippedPowers": [
           {
             "id": "snap_shot",
@@ -1255,60 +942,65 @@
         ],
         "bountiesPicked": [
           "bandolier_charge",
-          "iron_sights",
           "bandolier_charge",
           "iron_sights",
+          "bandolier_charge",
           "bandolier_charge",
           "iron_sights"
         ],
         "hpByLevelStart": {
           "1": 180,
           "2": 180,
-          "3": 180,
-          "4": 180,
-          "5": 160,
-          "6": 146,
-          "7": 167,
-          "8": 173
+          "3": 152,
+          "4": 131,
+          "5": 165,
+          "6": 133,
+          "7": 149,
+          "8": 152
         },
         "turnsPerLevel": {
           "1": 7,
-          "2": 13,
-          "3": 10,
-          "4": 17,
-          "5": 15,
-          "6": 10,
-          "7": 9,
-          "8": 11
+          "2": 12,
+          "3": 17,
+          "4": 9,
+          "5": 26,
+          "6": 8,
+          "7": 14,
+          "8": 18
         }
       }
     },
     {
-      "gameId": 15,
-      "traceFile": "game-15.md",
+      "gameId": 10,
+      "persona": {
+        "id": "dps",
+        "label": "GUNSLINGER",
+        "role": "DPS"
+      },
+      "traceFile": "game-10-dps.md",
       "outcome": "defeat",
-      "outcomeBadge": "DEFEAT @ LV 13",
-      "levelReached": 13,
-      "stageReached": 3,
-      "steps": 129,
+      "outcomeBadge": "DEFEAT @ LV 7",
+      "levelReached": 7,
+      "stageReached": 2,
+      "steps": 92,
       "fallbacks": 0,
-      "elapsedSeconds": 93.8,
+      "elapsedSeconds": 46.75,
       "usage": {
-        "prompt_tokens": 97696,
-        "cached_tokens": 34560,
-        "cache_hit_pct": 35.4,
-        "completion_tokens": 1061,
-        "total_tokens": 98757
+        "prompt_tokens": 78569,
+        "cached_tokens": 35840,
+        "cache_hit_pct": 45.6,
+        "completion_tokens": 652,
+        "total_tokens": 79221
       },
       "telemetry": {
         "outcome": "defeat",
         "maxLevel": 15,
-        "levelReached": 13,
-        "stageReached": 3,
-        "totalPlayerSwaps": 117,
-        "extraTurnsEarned": 29,
-        "totalDamageDealt": 3091,
-        "totalDamageTaken": 609,
+        "levelReached": 7,
+        "stageReached": 2,
+        "totalPlayerSwaps": 86,
+        "extraTurnsEarned": 22,
+        "totalDamageDealt": 1003,
+        "totalDamageTaken": 377,
         "equippedPowers": [
           {
             "id": "snap_shot",
@@ -1318,32 +1010,19 @@
             "max": 6
           },
           {
-            "id": "firecracker",
-            "name": "FIRECRACKER",
-            "tier": 1,
+            "id": "fan_hammer",
+            "name": "FAN HAMMER",
+            "tier": 3,
             "color": "dynamite",
-            "max": 7
-          },
-          {
-            "id": "buckshot",
-            "name": "BUCKSHOT",
-            "tier": 2,
-            "color": "tonic",
-            "max": 11
+            "max": 16
           }
         ],
         "powersDrafted": [
-          "firecracker",
-          "buckshot"
+          "fan_hammer"
         ],
         "bountiesPicked": [
           "bandolier_charge",
           "iron_sights",
-          "iron_sights",
-          "iron_sights",
-          "iron_sights",
-          "iron_sights",
-          "saloon_tonic",
           "bandolier_charge",
           "iron_sights",
           "iron_sights"
@@ -1352,31 +1031,522 @@
           "1": 180,
           "2": 180,
           "3": 180,
-          "4": 180,
-          "5": 180,
-          "6": 180,
-          "7": 170,
-          "8": 173,
-          "9": 127,
-          "10": 147,
-          "11": 135,
-          "12": 111,
-          "13": 112
+          "4": 152,
+          "5": 154,
+          "6": 140,
+          "7": 68
+        },
+        "turnsPerLevel": {
+          "1": 9,
+          "2": 10,
+          "3": 20,
+          "4": 11,
+          "5": 14,
+          "6": 16,
+          "7": 6
+        }
+      }
+    },
+    {
+      "gameId": 11,
+      "persona": {
+        "id": "tank",
+        "label": "BULWARK",
+        "role": "Tank"
+      },
+      "traceFile": "game-11-tank.md",
+      "outcome": "stopped",
+      "outcomeBadge": "STOPPED @ LV 15 (CAP 400)",
+      "levelReached": 15,
+      "stageReached": 3,
+      "steps": 400,
+      "fallbacks": 0,
+      "elapsedSeconds": 203.6,
+      "usage": {
+        "prompt_tokens": 365557,
+        "cached_tokens": 153856,
+        "cache_hit_pct": 42.1,
+        "completion_tokens": 2648,
+        "total_tokens": 368205
+      },
+      "telemetry": {
+        "outcome": "in_progress",
+        "maxLevel": 15,
+        "levelReached": 15,
+        "stageReached": 3,
+        "totalPlayerSwaps": 386,
+        "extraTurnsEarned": 109,
+        "totalDamageDealt": 4597,
+        "totalDamageTaken": 1989,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 6
+          },
+          {
+            "id": "dust_cloak",
+            "name": "DUST CLOAK",
+            "tier": 1,
+            "color": "cactus",
+            "max": 6
+          },
+          {
+            "id": "desperado",
+            "name": "DESPERADO",
+            "tier": 3,
+            "color": "star",
+            "max": 15
+          }
+        ],
+        "powersDrafted": [
+          "dust_cloak",
+          "desperado"
+        ],
+        "bountiesPicked": [
+          "saloon_tonic",
+          "bandolier_charge",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "saloon_tonic",
+          "bandolier_charge",
+          "iron_sights",
+          "bandolier_charge"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 210,
+          "3": 208,
+          "4": 237,
+          "5": 269,
+          "6": 190,
+          "7": 300,
+          "8": 330,
+          "9": 360,
+          "10": 390,
+          "11": 390,
+          "12": 420,
+          "13": 416,
+          "14": 420,
+          "15": 420
         },
         "turnsPerLevel": {
           "1": 7,
-          "2": 8,
-          "3": 5,
-          "4": 10,
-          "5": 14,
-          "6": 12,
-          "7": 8,
-          "8": 14,
-          "9": 5,
-          "10": 12,
-          "11": 6,
-          "12": 10,
-          "13": 6
+          "2": 13,
+          "3": 19,
+          "4": 12,
+          "5": 28,
+          "6": 24,
+          "7": 32,
+          "8": 32,
+          "9": 31,
+          "10": 33,
+          "11": 30,
+          "12": 30,
+          "13": 42,
+          "14": 28,
+          "15": 25
+        }
+      }
+    },
+    {
+      "gameId": 12,
+      "persona": {
+        "id": "balanced",
+        "label": "DEPUTY",
+        "role": "Balanced"
+      },
+      "traceFile": "game-12-balanced.md",
+      "outcome": "victory",
+      "outcomeBadge": "CLEARED LV 15",
+      "levelReached": 15,
+      "stageReached": 3,
+      "steps": 251,
+      "fallbacks": 0,
+      "elapsedSeconds": 127.48,
+      "usage": {
+        "prompt_tokens": 219608,
+        "cached_tokens": 96512,
+        "cache_hit_pct": 43.9,
+        "completion_tokens": 1927,
+        "total_tokens": 221535
+      },
+      "telemetry": {
+        "outcome": "victory",
+        "maxLevel": 15,
+        "levelReached": 15,
+        "stageReached": 3,
+        "totalPlayerSwaps": 237,
+        "extraTurnsEarned": 67,
+        "totalDamageDealt": 4995,
+        "totalDamageTaken": 1369,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 6
+          },
+          {
+            "id": "dust_cloak",
+            "name": "DUST CLOAK",
+            "tier": 1,
+            "color": "cactus",
+            "max": 6
+          },
+          {
+            "id": "quickdraw",
+            "name": "QUICK DRAW",
+            "tier": 2,
+            "color": "star",
+            "max": 10
+          }
+        ],
+        "powersDrafted": [
+          "dust_cloak",
+          "quickdraw"
+        ],
+        "bountiesPicked": [
+          "saloon_tonic",
+          "saloon_tonic",
+          "iron_sights",
+          "bandolier_charge",
+          "bandolier_charge",
+          "iron_sights",
+          "iron_sights",
+          "bandolier_charge",
+          "bandolier_charge",
+          "bandolier_charge",
+          "saloon_tonic",
+          "bandolier_charge"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 189,
+          "3": 240,
+          "4": 240,
+          "5": 240,
+          "6": 180,
+          "7": 240,
+          "8": 240,
+          "9": 240,
+          "10": 240,
+          "11": 240,
+          "12": 130,
+          "13": 240,
+          "14": 214,
+          "15": 270
+        },
+        "turnsPerLevel": {
+          "1": 11,
+          "2": 5,
+          "3": 17,
+          "4": 15,
+          "5": 20,
+          "6": 14,
+          "7": 19,
+          "8": 16,
+          "9": 10,
+          "10": 18,
+          "11": 24,
+          "12": 9,
+          "13": 12,
+          "14": 21,
+          "15": 26
+        }
+      }
+    },
+    {
+      "gameId": 13,
+      "persona": {
+        "id": "dps",
+        "label": "GUNSLINGER",
+        "role": "DPS"
+      },
+      "traceFile": "game-13-dps.md",
+      "outcome": "defeat",
+      "outcomeBadge": "DEFEAT @ LV 9",
+      "levelReached": 9,
+      "stageReached": 2,
+      "steps": 107,
+      "fallbacks": 0,
+      "elapsedSeconds": 57.39,
+      "usage": {
+        "prompt_tokens": 93084,
+        "cached_tokens": 41344,
+        "cache_hit_pct": 44.4,
+        "completion_tokens": 739,
+        "total_tokens": 93823
+      },
+      "telemetry": {
+        "outcome": "defeat",
+        "maxLevel": 15,
+        "levelReached": 9,
+        "stageReached": 2,
+        "totalPlayerSwaps": 99,
+        "extraTurnsEarned": 27,
+        "totalDamageDealt": 1591,
+        "totalDamageTaken": 428,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 6
+          },
+          {
+            "id": "quickdraw",
+            "name": "QUICK DRAW",
+            "tier": 2,
+            "color": "star",
+            "max": 10
+          }
+        ],
+        "powersDrafted": [
+          "quickdraw"
+        ],
+        "bountiesPicked": [
+          "iron_sights",
+          "iron_sights",
+          "iron_sights",
+          "iron_sights",
+          "iron_sights",
+          "iron_sights",
+          "hollow_points"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 180,
+          "3": 151,
+          "4": 135,
+          "5": 160,
+          "6": 163,
+          "7": 170,
+          "8": 161,
+          "9": 75
+        },
+        "turnsPerLevel": {
+          "1": 11,
+          "2": 17,
+          "3": 19,
+          "4": 7,
+          "5": 11,
+          "6": 6,
+          "7": 9,
+          "8": 12,
+          "9": 7
+        }
+      }
+    },
+    {
+      "gameId": 14,
+      "persona": {
+        "id": "tank",
+        "label": "BULWARK",
+        "role": "Tank"
+      },
+      "traceFile": "game-14-tank.md",
+      "outcome": "defeat",
+      "outcomeBadge": "DEFEAT @ LV 11",
+      "levelReached": 11,
+      "stageReached": 3,
+      "steps": 185,
+      "fallbacks": 0,
+      "elapsedSeconds": 93.95,
+      "usage": {
+        "prompt_tokens": 165328,
+        "cached_tokens": 71552,
+        "cache_hit_pct": 43.3,
+        "completion_tokens": 1245,
+        "total_tokens": 166573
+      },
+      "telemetry": {
+        "outcome": "defeat",
+        "maxLevel": 15,
+        "levelReached": 11,
+        "stageReached": 3,
+        "totalPlayerSwaps": 175,
+        "extraTurnsEarned": 45,
+        "totalDamageDealt": 2368,
+        "totalDamageTaken": 808,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 5
+          },
+          {
+            "id": "ironclad_grit",
+            "name": "IRONCLAD GRIT",
+            "tier": 3,
+            "color": "cactus",
+            "max": 14
+          },
+          {
+            "id": "quickdraw",
+            "name": "QUICK DRAW",
+            "tier": 2,
+            "color": "star",
+            "max": 10
+          }
+        ],
+        "powersDrafted": [
+          "ironclad_grit",
+          "quickdraw"
+        ],
+        "bountiesPicked": [
+          "saloon_tonic",
+          "quick_holster",
+          "bandolier_charge",
+          "saloon_tonic",
+          "iron_sights",
+          "bandolier_charge",
+          "bandolier_charge",
+          "saloon_tonic"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 210,
+          "3": 188,
+          "4": 210,
+          "5": 240,
+          "6": 150,
+          "7": 227,
+          "8": 240,
+          "9": 240,
+          "10": 270,
+          "11": 84
+        },
+        "turnsPerLevel": {
+          "1": 9,
+          "2": 13,
+          "3": 18,
+          "4": 9,
+          "5": 29,
+          "6": 13,
+          "7": 17,
+          "8": 17,
+          "9": 17,
+          "10": 18,
+          "11": 15
+        }
+      }
+    },
+    {
+      "gameId": 15,
+      "persona": {
+        "id": "balanced",
+        "label": "DEPUTY",
+        "role": "Balanced"
+      },
+      "traceFile": "game-15-balanced.md",
+      "outcome": "victory",
+      "outcomeBadge": "CLEARED LV 15",
+      "levelReached": 15,
+      "stageReached": 3,
+      "steps": 254,
+      "fallbacks": 0,
+      "elapsedSeconds": 128.13,
+      "usage": {
+        "prompt_tokens": 224999,
+        "cached_tokens": 97536,
+        "cache_hit_pct": 43.3,
+        "completion_tokens": 1946,
+        "total_tokens": 226945
+      },
+      "telemetry": {
+        "outcome": "victory",
+        "maxLevel": 15,
+        "levelReached": 15,
+        "stageReached": 3,
+        "totalPlayerSwaps": 240,
+        "extraTurnsEarned": 74,
+        "totalDamageDealt": 4907,
+        "totalDamageTaken": 1244,
+        "equippedPowers": [
+          {
+            "id": "snap_shot",
+            "name": "SNAP SHOT",
+            "tier": 1,
+            "color": "gold",
+            "max": 6
+          },
+          {
+            "id": "dust_cloak",
+            "name": "DUST CLOAK",
+            "tier": 1,
+            "color": "cactus",
+            "max": 6
+          },
+          {
+            "id": "fan_hammer",
+            "name": "FAN HAMMER",
+            "tier": 3,
+            "color": "dynamite",
+            "max": 16
+          }
+        ],
+        "powersDrafted": [
+          "dust_cloak",
+          "fan_hammer"
+        ],
+        "bountiesPicked": [
+          "bandolier_charge",
+          "iron_sights",
+          "saloon_tonic",
+          "iron_sights",
+          "saloon_tonic",
+          "iron_sights",
+          "saloon_tonic",
+          "bandolier_charge",
+          "bandolier_charge",
+          "bandolier_charge",
+          "iron_sights",
+          "bandolier_charge"
+        ],
+        "hpByLevelStart": {
+          "1": 180,
+          "2": 180,
+          "3": 180,
+          "4": 210,
+          "5": 210,
+          "6": 144,
+          "7": 194,
+          "8": 228,
+          "9": 265,
+          "10": 270,
+          "11": 270,
+          "12": 270,
+          "13": 270,
+          "14": 270,
+          "15": 270
+        },
+        "turnsPerLevel": {
+          "1": 7,
+          "2": 5,
+          "3": 13,
+          "4": 11,
+          "5": 19,
+          "6": 18,
+          "7": 14,
+          "8": 15,
+          "9": 23,
+          "10": 11,
+          "11": 15,
+          "12": 12,
+          "13": 15,
+          "14": 34,
+          "15": 28
         }
       }
     }
