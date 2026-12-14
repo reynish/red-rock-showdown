@@ -7,10 +7,13 @@
  *   `"temperature": 0.2`, `"max_tokens": 40`, `"response_format": {"type": "json_object"}`),
  *   with automatic HTTP 400/422 field fallback for third-party OpenAI-compatible endpoints.
  * - Parallel N-game execution (default 15 games across 5 workers), each driving an isolated
- *   `tsx playtest/cli.ts repl --json --board --max-level <N>` subprocess with per-game fault isolation.
+ *   `tsx playtest/cli.ts repl --json --board --max-level <N>` subprocess with per-game fault isolation
+ *   and per-reply timeouts so a stalled REPL can never hang a worker.
  * - Multi-persona agent splits (`--agents dps,tank,balanced`): games are divided equally round-robin across
  *   GUNSLINGER (DPS), BULWARK (Tank), and DEPUTY (Balanced) personas, each with its own playstyle system-prompt
- *   suffix and persona-weighted heuristic fallback. 15 games -> 5 games per persona.
+ *   suffix. Persona scoring weights are pushed into the shared engine-side heuristic bot via the REPL
+ *   `weights <json>` command, so `--dry-run` and invalid-reply fallbacks (`auto 1 heuristic`) use the same
+ *   single policy implementation as the Monte Carlo simulator.
  * - Complete per-game Markdown traces (`game-01-dps.md` .. `game-15-balanced.md` + `README.md` + `report.json`).
  *
  * Run: `npm run playtest:agents -- --games 15 --agents dps,tank,balanced` (auto-loads repo-root `.env`).
@@ -19,106 +22,38 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs as nodeParseArgs } from 'node:util';
+import type {
+  DraftOptionSummary,
+  HeuristicWeights,
+  LegalMoveSummary,
+  RunTelemetry,
+  StateSnapshot,
+  TurnActionResult,
+} from './types';
 
 // ---------------------------------------------------------------------------
-// Types
+// Types (shared packet shapes come from playtest/types.ts; Partial<> wrappers
+// keep defensive runtime handling for JSON arriving over the REPL pipe)
 // ---------------------------------------------------------------------------
 
-interface PowerInfo {
-  slot?: number;
-  id?: string;
-  name?: string;
-  tier?: number;
-  color?: string;
-  current?: number;
-  max?: number;
-}
+type Snapshot = Partial<Omit<StateSnapshot, 'hero' | 'enemies'>> & {
+  hero?: Partial<StateSnapshot['hero']>;
+  enemies?: Partial<StateSnapshot['enemies'][number]>[];
+};
+type Telemetry = Partial<RunTelemetry>;
+type LegalMove = Partial<LegalMoveSummary>;
+type DraftOption = Partial<DraftOptionSummary>;
+type HeroInfo = Partial<StateSnapshot['hero']>;
 
-interface EnemyAbilityInfo {
-  name?: string;
-  color?: string;
-  current?: number;
-  max?: number;
-}
-
-interface EnemyInfo {
-  index?: number;
-  name?: string;
-  hp?: number;
-  maxHp?: number;
-  atk?: number;
-  isTarget?: boolean;
-  abilities?: EnemyAbilityInfo[];
-}
-
-interface HeroInfo {
-  lv?: number;
-  hp?: number;
-  maxHp?: number;
-  shield?: number;
-  atk?: number;
-  abilityMult?: number;
-  powers?: PowerInfo[];
-}
-
-interface Snapshot {
-  level?: number;
-  stage?: number;
-  hero?: HeroInfo;
-  enemies?: EnemyInfo[];
-  targetEnemyIndex?: number | null;
-  boardRows?: string[];
-}
-
-interface LegalMove {
-  index?: number;
-  r1?: number;
-  c1?: number;
-  r2?: number;
-  c2?: number;
-  matchedCount?: number;
-  hasExtraTurn?: boolean;
-  countsByType?: Record<string, number>;
-  estimatedSkullDamage?: number;
-}
-
-interface DraftOption {
-  index?: number;
-  id?: string;
-  tier?: number;
-  color?: string;
-}
-
-interface Telemetry {
-  outcome?: string;
-  levelReached?: number;
-  stageReached?: number;
-  totalPlayerSwaps?: number;
-  extraTurnsEarned?: number;
-  totalDamageDealt?: number;
-  totalDamageTaken?: number;
-  equippedPowers?: PowerInfo[];
-  powersDrafted?: string[];
-  bountiesPicked?: string[];
-  [key: string]: unknown;
-}
-
-interface ReplPacket {
-  ok?: boolean;
-  error?: string;
-  phase?: string;
-  observation?: string;
+interface ReplPacket extends Partial<TurnActionResult> {
   snapshot?: Snapshot;
   telemetry?: Telemetry;
   legalMoves?: LegalMove[];
   draftOptions?: DraftOption[];
-  encounter?: number;
-  turnNumber?: number;
-  actionSummary?: string;
-  events?: string[];
 }
 
 interface Decision {
@@ -129,23 +64,12 @@ interface Decision {
   m?: number;
 }
 
-interface PersonaHeur {
-  damage?: number;
-  offense_power?: number;
-  defense?: number;
-  extra_turn?: number;
-  denial?: number;
-  power_dmg?: number;
-  power_def?: number;
-  bounty_affinity?: Record<string, number>;
-}
-
 interface AgentPersona {
   id: string;
   label: string;
   role: string;
   directive: string;
-  heur: PersonaHeur;
+  heur: HeuristicWeights;
   systemPrompt: string;
 }
 
@@ -251,7 +175,7 @@ function makePersona(
   label: string,
   role: string,
   directive: string,
-  heur: PersonaHeur,
+  heur: HeuristicWeights,
 ): AgentPersona {
   return { id, label, role, directive, heur, systemPrompt: BASE_SYSTEM_PROMPT + directive };
 }
@@ -259,7 +183,8 @@ function makePersona(
 // Playtest agent personas. Games are split across these round-robin via --agents (default: all three, so a
 // 15-game suite runs 5 games per persona). Each persona carries:
 //   - directive: playstyle system-prompt suffix (appended after the shared prefix for KV-cache reuse)
-//   - heur: scoring weights for the local heuristic policy (--dry-run and invalid-reply fallback)
+//   - heur: scoring weights pushed into the shared engine-side heuristic bot (REPL `weights <json>`),
+//     used by --dry-run and invalid-reply `auto 1 heuristic` fallbacks
 const AGENT_PERSONAS: Record<string, AgentPersona> = {
   dps: makePersona(
     'dps',
@@ -376,26 +301,15 @@ function errText(err: unknown): string {
 // .env loader & endpoint resolution
 // ---------------------------------------------------------------------------
 
-/** Stdlib-only `.env` loader: sets repo-root `.env` KEY=VALUE pairs as env defaults
- *  (real environment variables always take precedence). Lets local runs keep
- *  `DEEPSEEK_API_KEY` in a gitignored `.env` file instead of exporting it manually. */
-async function loadDotenv(repoRoot: string): Promise<void> {
+/** Load the gitignored repo-root `.env` (guarded; real env vars take precedence) so local runs
+ *  can keep `DEEPSEEK_API_KEY` in a file instead of exporting it manually. */
+function loadDotenv(repoRoot: string): void {
   const envPath = path.join(repoRoot, '.env');
   if (!existsSync(envPath)) return;
   try {
-    const content = await readFile(envPath, 'utf-8');
-    for (const line of content.split(/\r?\n/)) {
-      const stripped = line.trim();
-      if (!stripped || stripped.startsWith('#') || !stripped.includes('=')) continue;
-      const eq = stripped.indexOf('=');
-      const key = stripped.slice(0, eq).trim();
-      const value = stripped.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
-      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && process.env[key] === undefined) {
-        process.env[key] = value;
-      }
-    }
+    process.loadEnvFile(envPath);
   } catch {
-    // unreadable .env is non-fatal
+    // malformed .env is non-fatal
   }
 }
 
@@ -491,6 +405,9 @@ interface PendingReply {
 
 /** Persistent line-delimited JSONL client over `tsx playtest/cli.ts repl --json`. */
 class HeadlessReplClient {
+  /** Max wait for a single REPL reply before the stalled subprocess is killed and the game errors out. */
+  private static readonly REPLY_TIMEOUT_MS = 60_000;
+
   private proc: ChildProcess;
   private buffer = '';
   private pending: PendingReply[] = [];
@@ -551,13 +468,35 @@ class HeadlessReplClient {
     return this.stderrTail.join('\n').trim();
   }
 
-  send(command: string): Promise<ReplPacket> {
+  send(command: string, timeoutMs = HeadlessReplClient.REPLY_TIMEOUT_MS): Promise<ReplPacket> {
     return new Promise((resolve, reject) => {
       if (!this.proc.stdin || this.proc.exitCode !== null) {
         reject(new Error('Headless REPL stdin is closed.'));
         return;
       }
-      this.pending.push({ resolve, reject });
+      const entry: PendingReply = {
+        resolve: (pkt) => {
+          clearTimeout(timer);
+          resolve(pkt);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      };
+      const timer = setTimeout(() => {
+        const idx = this.pending.indexOf(entry);
+        if (idx >= 0) this.pending.splice(idx, 1);
+        this.proc.kill('SIGKILL');
+        reject(
+          new Error(
+            `Headless REPL timed out after ${timeoutMs}ms waiting for reply to '${command.trim()}'. ` +
+              this.getRecentStderr(),
+          ),
+        );
+      }, timeoutMs);
+      timer.unref();
+      this.pending.push(entry);
       this.proc.stdin.write(command.trim() + '\n');
     });
   }
@@ -723,209 +662,6 @@ async function callChatCompletions(
 }
 
 // ---------------------------------------------------------------------------
-// Persona-weighted heuristic policy (--dry-run & invalid-reply fallback)
-// ---------------------------------------------------------------------------
-
-/** Fast local tactical decision (compact schema) used in --dry-run and invalid-output fallback.
- *
- * Persona scoring weights (`persona.heur`) skew the policy so --dry-run exercises the same
- * GUNSLINGER/BULWARK/DEPUTY playstyle split as the LLM prompts. */
-function heuristicDecision(statePkt: ReplPacket, persona?: AgentPersona): Decision {
-  const phase = statePkt.phase ?? 'combat';
-  const snap = statePkt.snapshot ?? {};
-  const hero = snap.hero ?? {};
-  const powers = hero.powers ?? [];
-
-  const heur = persona?.heur ?? {};
-  const dmgW = heur.damage ?? 1.0;
-  const offW = heur.offense_power ?? 1.0;
-  const defW = heur.defense ?? 1.0;
-  const turnW = heur.extra_turn ?? 1.0;
-  const denyW = heur.denial ?? 1.0;
-  const powDmgW = heur.power_dmg ?? 1.0;
-  const powDefW = heur.power_def ?? 1.0;
-  const bountyAff = heur.bounty_affinity ?? {};
-
-  if (phase === 'power_draft') {
-    const options = statePkt.draftOptions ?? [];
-    if (powers.length >= 3) {
-      // Find lowest-tier equipped power slot
-      let lowestSlot = 0;
-      let lowestTier = toInt(powers[0]?.tier, 1);
-      powers.forEach((p, idx) => {
-        const t = toInt(p.tier, 1);
-        if (t < lowestTier) {
-          lowestTier = t;
-          lowestSlot = idx;
-        }
-      });
-
-      const higher = options.filter((o) => toInt(o.tier, 1) > lowestTier);
-      if (higher.length === 0) return { p: -1 };
-
-      const best = higher.reduce((a, b) => (powerUpgradeScore(b) > powerUpgradeScore(a) ? b : a));
-      return { p: toInt(best.index), r: lowestSlot };
-    }
-
-    let bestIdx = 0;
-    let bestScore = -1.0;
-    const ownedColors = new Set(powers.map((p) => String(p.color ?? '')));
-    const hasHeal = powers.some((p) =>
-      ['dust_cloak', 'cover', 'ironclad_grit'].includes(String(p.id ?? '')),
-    );
-    for (const opt of options) {
-      const idx = toInt(opt.index);
-      const tier = toInt(opt.tier, 1);
-      const oid = String(opt.id ?? '');
-      const color = String(opt.color ?? '');
-      let score = 1.0;
-      if (color && !ownedColors.has(color)) score += 2.5;
-      if (['dust_cloak', 'cover', 'ironclad_grit'].includes(oid) && !hasHeal) {
-        score += 2.4 * powDefW;
-      } else if (
-        ['quickdraw', 'spur_jab', 'desperado', 'buckshot', 'sawed_off', 'gatling_volley'].includes(
-          oid,
-        )
-      ) {
-        score += 1.8 * powDmgW;
-      }
-      if (tier === 2) score += 1.4;
-      else if (tier === 1) score += 1.2;
-      else score += 1.0;
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = idx;
-      }
-    }
-    return { p: bestIdx };
-  }
-
-  if (phase === 'bounty_draft') {
-    const options = statePkt.draftOptions ?? [];
-    const hpRatio = toFloat(hero.hp, 180) / Math.max(1.0, toFloat(hero.maxHp, 180));
-    let bestIdx = 0;
-    let bestScore = -1.0;
-    for (const opt of options) {
-      const idx = toInt(opt.index);
-      const oid = String(opt.id ?? '');
-      let score = 1.0;
-      if (oid === 'saloon_tonic') score = hpRatio < 0.55 ? 4.0 : 2.2;
-      else if (oid === 'iron_sights') score = 3.4;
-      else if (oid === 'bandolier_charge') score = 3.1;
-      else if (oid === 'quick_holster') score = powers.length >= 2 ? 3.3 : 2.0;
-      else if (oid === 'hollow_points') score = powers.length >= 2 ? 2.8 : 1.8;
-      score *= bountyAff[oid] ?? 1.0;
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = idx;
-      }
-    }
-    return { p: bestIdx };
-  }
-
-  // Combat phase (legalMoves are in board scan order, so score moves tactically)
-  const moves = statePkt.legalMoves ?? [];
-  const bestSkullDmg = Math.max(0, ...moves.map((mv) => toInt(mv.estimatedSkullDamage)));
-
-  const enemies = snap.enemies ?? [];
-  const living = enemies.filter((e) => toInt(e.hp) > 0);
-  const currentTarget = typeof snap.targetEnemyIndex === 'number' ? snap.targetEnemyIndex : null;
-  let desiredTargetIdx: number | null = currentTarget;
-  let targetEnemy: EnemyInfo | null = null;
-
-  if (living.length > 1) {
-    const enemyKey = (e: EnemyInfo): [number, number] => [
-      bestSkullDmg >= toInt(e.hp, 999) ? 0 : 1,
-      toInt(e.hp, 999) - (e.abilities?.length ?? 0) * 18,
-    ];
-    const sorted = [...living].sort((a, b) => {
-      const [a0, a1] = enemyKey(a);
-      const [b0, b1] = enemyKey(b);
-      return a0 - b0 || a1 - b1;
-    });
-    const bestEnemy = sorted[0];
-    desiredTargetIdx = toInt(bestEnemy.index);
-    targetEnemy = bestEnemy;
-  } else if (living.length === 1) {
-    targetEnemy = living[0];
-  }
-
-  let moveIdx = 0;
-  if (moves.length > 0) {
-    const hpRatio = toFloat(hero.hp, 180) / Math.max(1.0, toFloat(hero.maxHp, 180));
-    const heroShield = toInt(hero.shield);
-    const targetHp = targetEnemy ? toInt(targetEnemy.hp, 999) : 999;
-    let bestMvScore = -1e9;
-    for (const mv of moves) {
-      const counts = mv.countsByType ?? {};
-      const estDmg = toInt(mv.estimatedSkullDamage);
-      const skulls = toInt(counts.skull);
-      let sc = 0.0;
-      if (living.length === 1 && targetEnemy && estDmg >= targetHp) sc += 2500.0;
-      if (mv.hasExtraTurn) sc += 1100.0 * turnW;
-      if (targetEnemy && estDmg >= targetHp) sc += 360.0;
-      for (const p of powers) {
-        const color = String(p.color ?? '');
-        const gain = toInt(counts[color]);
-        if (gain <= 0) continue;
-        const cur = toInt(p.current);
-        const mx = Math.max(1, toInt(p.max, 6));
-        const pid = String(p.id ?? '');
-        sc += Math.min(gain, Math.max(1, mx - cur) + 1) * 24.0;
-        if (cur + gain >= mx) {
-          if (['spur_jab', 'quickdraw', 'desperado'].includes(pid)) {
-            sc += 680.0 * offW;
-          } else if (['dust_cloak', 'cover', 'ironclad_grit'].includes(pid)) {
-            sc +=
-              (hpRatio < 0.7
-                ? 200.0 + (1.0 - hpRatio) * 220.0
-                : heroShield === 0
-                  ? 95.0
-                  : 35.0) * defW;
-          } else if (['sawed_off', 'buckshot', 'gatling_volley'].includes(pid)) {
-            sc += 95.0 * Math.max(1, living.length) * offW;
-          } else {
-            sc += 145.0;
-          }
-        }
-      }
-      sc += (estDmg * 3.4 + skulls * 8.0) * dmgW;
-      for (const en of living) {
-        for (const eab of en.abilities ?? []) {
-          const eg = toInt(counts[String(eab.color ?? '')]);
-          if (eg > 0) {
-            sc +=
-              (toInt(eab.current) + eg >= toInt(eab.max, 6) ? 38.0 : eg * 4.0) * denyW;
-          }
-        }
-      }
-      sc += toInt(mv.matchedCount, 3) * 4.0 + (toInt(mv.r1) + toInt(mv.r2)) * 0.4;
-      if (sc > bestMvScore) {
-        bestMvScore = sc;
-        moveIdx = toInt(mv.index);
-      }
-    }
-  }
-
-  if (living.length > 1 && desiredTargetIdx !== null && currentTarget !== desiredTargetIdx) {
-    return { t: desiredTargetIdx, m: moveIdx };
-  }
-
-  return { m: moveIdx };
-
-  function powerUpgradeScore(o: DraftOption): number {
-    const oid = String(o.id ?? '');
-    return (
-      toInt(o.tier, 1) * 10 +
-      (['quickdraw', 'desperado', 'high_noon', 'gatling_volley'].includes(oid)
-        ? 4.0 * powDmgW
-        : 0.0) +
-      (oid === 'ironclad_grit' ? 4.0 * powDefW : 0.0)
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Model reply parsing
 // ---------------------------------------------------------------------------
 
@@ -941,13 +677,10 @@ function toIntOrNull(val: unknown): number | null {
 /**
  * Parse compact JSON (`{"m":0}`, `{"t":1,"m":0}`, `{"s":[r1,c1,r2,c2]}`, `{"p":1,"r":0}`)
  * as well as legacy `{"act":...}` or bare integer fallback.
- * Returns [normalizedCompactDecision, usedFallback].
+ * Returns the normalized compact decision, or null when the reply is invalid/out-of-range
+ * (the caller then falls back to the shared engine-side `auto 1 heuristic` policy).
  */
-function parseModelAction(
-  rawText: string,
-  statePkt: ReplPacket,
-  persona?: AgentPersona,
-): [Decision, boolean] {
+function parseModelAction(rawText: string, statePkt: ReplPacket): Decision | null {
   const phase = statePkt.phase ?? 'combat';
   const options = statePkt.draftOptions ?? [];
   const validDraft = new Set(
@@ -967,10 +700,10 @@ function parseModelAction(
   if (BARE_INT_RE.test(cleaned)) {
     const num = Number.parseInt(cleaned, 10);
     if ((phase === 'bounty_draft' || phase === 'power_draft') && validDraft.has(num)) {
-      return [{ p: num }, false];
+      return { p: num };
     }
     if (phase === 'combat' && (validMoves.size === 0 || validMoves.has(num))) {
-      return [{ m: num }, false];
+      return { m: num };
     }
   }
 
@@ -994,18 +727,18 @@ function parseModelAction(
     }
   }
 
-  if (obj === null) return [heuristicDecision(statePkt, persona), true];
+  if (obj === null) return null;
 
   if (phase === 'bounty_draft' || phase === 'power_draft') {
     const pVal = toIntOrNull(obj.p ?? obj.pick ?? obj.idx ?? obj.choice);
     const rVal = toIntOrNull(obj.r ?? obj.replace ?? obj.replaceSlot ?? obj.slot);
     if (pVal !== null && validDraft.has(pVal)) {
       if (phase === 'power_draft' && pVal >= 0 && rVal !== null && rVal >= 0 && rVal < 3) {
-        return [{ p: pVal, r: rVal }, false];
+        return { p: pVal, r: rVal };
       }
-      return [{ p: pVal }, false];
+      return { p: pVal };
     }
-    return [heuristicDecision(statePkt, persona), true];
+    return null;
   }
 
   // Combat phase
@@ -1015,7 +748,7 @@ function parseModelAction(
     coords.length === 4 &&
     coords.every((v) => toIntOrNull(v) !== null)
   ) {
-    return [{ s: coords.map((v) => toIntOrNull(v) ?? 0) }, false];
+    return { s: coords.map((v) => toIntOrNull(v) ?? 0) };
   }
 
   const act = String(obj.act ?? '').trim().toLowerCase();
@@ -1031,20 +764,12 @@ function parseModelAction(
   }
 
   if (mVal !== null && (validMoves.size === 0 || validMoves.has(mVal))) {
-    if (tVal !== null && tVal >= 0 && tVal < 6) return [{ t: tVal, m: mVal }, false];
-    return [{ m: mVal }, false];
+    if (tVal !== null && tVal >= 0 && tVal < 6) return { t: tVal, m: mVal };
+    return { m: mVal };
   }
 
-  if (tVal !== null && tVal >= 0 && tVal < 6 && mVal === null) {
-    // Target-only reply: combine with tactical heuristic move so every turn advances board state cleanly
-    let heurMove = toInt(heuristicDecision(statePkt, persona).m);
-    if (validMoves.size > 0 && !validMoves.has(heurMove)) {
-      heurMove = Math.min(...validMoves);
-    }
-    return [{ t: tVal, m: heurMove }, false];
-  }
-
-  return [heuristicDecision(statePkt, persona), true];
+  // Target-only or otherwise unresolvable replies: fall back to the shared engine-side heuristic bot
+  return null;
 }
 
 function decisionToCliCmd(decision: Decision): string {
@@ -1160,6 +885,11 @@ async function runSingleGame(opts: RunGameOptions): Promise<GameResult> {
     client = new HeadlessReplClient(repoRoot, includeBoard, maxLevel);
     statePkt = await client.send('new');
 
+    // Push persona scoring weights into the shared engine-side heuristic bot
+    // (drives --dry-run play and any invalid-reply `auto 1 heuristic` fallbacks)
+    const weightsPkt = await client.send(`weights ${JSON.stringify(persona.heur)}`);
+    if (weightsPkt.ok !== false) statePkt = weightsPkt;
+
     for (let stepNum = 1; stepNum <= maxSteps; stepNum++) {
       const phase = String(statePkt.phase ?? 'combat');
       const telemetry = statePkt.telemetry ?? {};
@@ -1180,13 +910,14 @@ async function runSingleGame(opts: RunGameOptions): Promise<GameResult> {
       let fallbackReason = '';
       const callT0 = Date.now();
 
-      let decision: Decision;
       let rawReply: string;
       let latencyMs: number;
+      let cmd: string;
 
       if (dryRun) {
-        decision = heuristicDecision(statePkt, persona);
-        rawReply = JSON.stringify(decision);
+        // Shared engine-side heuristic bot (persona weights pushed once at game start)
+        rawReply = 'auto 1 heuristic';
+        cmd = 'auto 1 heuristic';
         latencyMs = roundTo(Date.now() - callT0, 1);
       } else {
         // Strictly stateless single-turn prompt: [system (shared prefix + persona directive), current observation]
@@ -1207,25 +938,34 @@ async function runSingleGame(opts: RunGameOptions): Promise<GameResult> {
         completionTokensTotal += stepCTok;
         llmCalls += 1;
 
-        [decision, usedFallback] = parseModelAction(rawReply, statePkt, persona);
-        if (usedFallback) {
+        const parsed = parseModelAction(rawReply, statePkt);
+        if (parsed === null) {
+          usedFallback = true;
           fallbackCount += 1;
           const rawPreview = rawReply.replace(/\s+/g, ' ').trim().slice(0, 80);
           fallbackReason = `invalid/out-of-range reply; raw=${rawPreview || '<empty>'}`;
+          cmd = 'auto 1 heuristic';
+        } else {
+          cmd = decisionToCliCmd(parsed);
         }
       }
 
-      let cmd = decisionToCliCmd(decision);
       let nextPkt = await client.send(cmd);
 
       // Engine-side validation fallback so an invalid raw coordinate swap never stalls a game
       if (nextPkt.ok === false) {
         const errDetail = String(nextPkt.error ?? 'rejected action').trim();
+        if (cmd === 'auto 1 heuristic') {
+          throw new Error(`engine rejected heuristic auto step: ${errDetail}`);
+        }
         const rawPreview = rawReply.replace(/\s+/g, ' ').trim().slice(0, 80);
-        const fallbackDecision = heuristicDecision(statePkt, persona);
-        cmd = decisionToCliCmd(fallbackDecision);
+        cmd = 'auto 1 heuristic';
         nextPkt = await client.send(cmd);
-        decision = fallbackDecision;
+        if (nextPkt.ok === false) {
+          throw new Error(
+            `engine rejected fallback auto step: ${String(nextPkt.error ?? 'rejected action')}`,
+          );
+        }
         if (!usedFallback) fallbackCount += 1;
         usedFallback = true;
         fallbackReason = `${errDetail}; raw=${rawPreview || '<empty>'}`;
@@ -1862,107 +1602,69 @@ async function buildAggregateAndWriteSummary(
 // CLI
 // ---------------------------------------------------------------------------
 
+const USAGE =
+  'Usage: npm run playtest:agents -- [--games 15] [--agents balanced|dps,tank,balanced] [--max-level 15] ' +
+  '[--concurrency 5] [--model deepseek-flash] [--base-url URL] [--api-key KEY] [--max-steps 400] ' +
+  '[--max-tokens 40] [--trace-dir DIR|none] [--out FILE] [--board|--no-board] [--dry-run] [--quiet]';
+
 function parseArgs(argv: string[]): CliArgs {
-  const args: CliArgs = {
-    games: 15,
-    agents: DEFAULT_AGENTS,
-    maxLevel: 15,
-    concurrency: 5,
-    model: null,
-    baseUrl: null,
-    apiKey: null,
-    maxSteps: 400,
-    maxTokens: 40,
-    traceDir: 'playtest/traces/latest',
-    out: null,
-    board: true,
-    dryRun: false,
-    quiet: false,
-  };
-
-  for (let i = 0; i < argv.length; i++) {
-    let arg = argv[i];
-    let inlineVal: string | undefined;
-    const eq = arg.indexOf('=');
-    if (arg.startsWith('--') && eq > 0) {
-      inlineVal = arg.slice(eq + 1);
-      arg = arg.slice(0, eq);
-    }
-    const nextVal = (): string => {
-      if (inlineVal !== undefined) return inlineVal;
-      const v = argv[++i];
-      if (v === undefined) {
-        console.error(`Missing value for ${arg}`);
-        process.exit(2);
-      }
-      return v;
-    };
-    const intVal = (dflt: number): number => {
-      const n = Number.parseInt(nextVal(), 10);
-      return Number.isFinite(n) ? n : dflt;
-    };
-
-    switch (arg) {
-      case '--games':
-        args.games = Math.max(1, intVal(15));
-        break;
-      case '--agents':
-        args.agents = nextVal();
-        break;
-      case '--max-level':
-        args.maxLevel = intVal(15);
-        break;
-      case '--concurrency':
-        args.concurrency = Math.max(1, intVal(5));
-        break;
-      case '--model':
-        args.model = nextVal();
-        break;
-      case '--base-url':
-        args.baseUrl = nextVal();
-        break;
-      case '--api-key':
-        args.apiKey = nextVal();
-        break;
-      case '--max-steps':
-        args.maxSteps = Math.max(1, intVal(400));
-        break;
-      case '--max-tokens':
-        args.maxTokens = Math.max(1, intVal(40));
-        break;
-      case '--trace-dir':
-        args.traceDir = nextVal();
-        break;
-      case '--out':
-        args.out = nextVal();
-        break;
-      case '--board':
-        args.board = true;
-        break;
-      case '--no-board':
-        args.board = false;
-        break;
-      case '--dry-run':
-        args.dryRun = true;
-        break;
-      case '--quiet':
-        args.quiet = true;
-        break;
-      case '--help':
-      case '-h':
-        console.log(
-          'Usage: npm run playtest:agents -- [--games 15] [--agents balanced|dps,tank,balanced] [--max-level 15] ' +
-            '[--concurrency 5] [--model deepseek-flash] [--base-url URL] [--api-key KEY] [--max-steps 400] ' +
-            '[--max-tokens 40] [--trace-dir DIR|none] [--out FILE] [--board|--no-board] [--dry-run] [--quiet]',
-        );
-        process.exit(0);
-        break;
-      default:
-        console.error(`Unknown argument: ${arg}`);
-        process.exit(2);
-    }
+  let values: Record<string, string | boolean | undefined>;
+  try {
+    values = nodeParseArgs({
+      args: argv,
+      allowPositionals: false,
+      options: {
+        games: { type: 'string', default: '15' },
+        agents: { type: 'string', default: DEFAULT_AGENTS },
+        'max-level': { type: 'string', default: '15' },
+        concurrency: { type: 'string', default: '5' },
+        model: { type: 'string' },
+        'base-url': { type: 'string' },
+        'api-key': { type: 'string' },
+        'max-steps': { type: 'string', default: '400' },
+        'max-tokens': { type: 'string', default: '40' },
+        'trace-dir': { type: 'string', default: 'playtest/traces/latest' },
+        out: { type: 'string' },
+        board: { type: 'boolean', default: false },
+        'no-board': { type: 'boolean', default: false },
+        'dry-run': { type: 'boolean', default: false },
+        quiet: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    }).values as Record<string, string | boolean | undefined>;
+  } catch (err) {
+    console.error(`${errText(err)}\n${USAGE}`);
+    process.exit(2);
   }
-  return args;
+
+  if (values.help) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+
+  const intOpt = (v: string | boolean | undefined, dflt: number): number => {
+    const n = Number.parseInt(String(v ?? ''), 10);
+    return Number.isFinite(n) ? n : dflt;
+  };
+  const strOpt = (v: string | boolean | undefined): string | null =>
+    typeof v === 'string' ? v : null;
+
+  return {
+    games: Math.max(1, intOpt(values.games, 15)),
+    agents: String(values.agents ?? DEFAULT_AGENTS),
+    maxLevel: intOpt(values['max-level'], 15),
+    concurrency: Math.max(1, intOpt(values.concurrency, 5)),
+    model: strOpt(values.model),
+    baseUrl: strOpt(values['base-url']),
+    apiKey: strOpt(values['api-key']),
+    maxSteps: Math.max(1, intOpt(values['max-steps'], 400)),
+    maxTokens: Math.max(1, intOpt(values['max-tokens'], 40)),
+    traceDir: String(values['trace-dir'] ?? 'playtest/traces/latest'),
+    out: strOpt(values.out),
+    board: values['no-board'] !== true,
+    dryRun: values['dry-run'] === true,
+    quiet: values.quiet === true,
+  };
 }
 
 async function main(): Promise<number> {
@@ -1987,7 +1689,7 @@ async function main(): Promise<number> {
   const includeBoard = args.board;
 
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  await loadDotenv(repoRoot);
+  loadDotenv(repoRoot);
   const [baseUrl, apiKey, model] = resolveEndpoint(args);
   const modelLabel = args.dryRun ? 'dry-run-heuristic' : model;
   const modeDesc = args.dryRun ? 'dry-run (local heuristic)' : `${model} @ ${baseUrl}`;

@@ -44,7 +44,7 @@ const newRunTool = defineTool({
   name: "deadeye_new_run",
   label: "Deadeye New Run",
   description:
-    "Start or reset a headless Deadeye Duel playtest run (default cap: 15 levels, or 0 for uncapped endless). Returns compact state observation and ranked legal moves.",
+    "Start or reset a headless Deadeye Duel playtest run (default cap: 15 levels, or 0 for uncapped endless). Returns compact state observation and legal moves (board scan order, not pre-ranked).",
   promptSnippet: "Start/reset a headless Deadeye Duel playtest run",
   executionMode: "sequential",
   parameters: Type.Object({
@@ -55,7 +55,7 @@ const newRunTool = defineTool({
     ),
     maxMoves: Type.Optional(
       Type.Number({
-        description: "Max ranked legal moves listed per turn (default 10)",
+        description: "Max legal moves listed per turn (default 24)",
       }),
     ),
     maxLevel: Type.Optional(

@@ -24,6 +24,7 @@ import type {
   BaselinePolicyName,
   BatchSimReport,
   DraftOptionSummary,
+  HeuristicWeights,
   LegalMoveSummary,
   RunTelemetry,
   StateSnapshot,
@@ -35,6 +36,7 @@ export type {
   BaselinePolicyName,
   BatchSimReport,
   DraftOptionSummary,
+  HeuristicWeights,
   LegalMoveSummary,
   RunTelemetry,
   StateSnapshot,
@@ -167,6 +169,7 @@ export class HeadlessPlaytestSession {
   private maxLevel: number | null;
   private moveOrdering: MoveOrdering;
   private telemetry: RunTelemetry;
+  private heuristicWeights: HeuristicWeights = {};
 
   constructor(opts?: ObservationOptions) {
     this.includeBoard = opts?.includeBoard ?? false;
@@ -181,6 +184,14 @@ export class HeadlessPlaytestSession {
 
   public getMaxLevel(): number | null {
     return this.maxLevel;
+  }
+
+  /**
+   * Set persona scoring weights for the shared `heuristic` policy bot (null clears to neutral).
+   * Persists across `reset()`/`new` runs so multi-game harnesses can set it once per session.
+   */
+  public setHeuristicWeights(weights: HeuristicWeights | null): void {
+    this.heuristicWeights = weights ?? {};
   }
 
   private getCurrentTurnNumber(): number {
@@ -1098,6 +1109,13 @@ export class HeadlessPlaytestSession {
     const livingEnemies = state.enemies.filter((e) => e.hp > 0);
     const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
 
+    const w = this.heuristicWeights;
+    const dmgW = w.damage ?? 1;
+    const offW = w.offense_power ?? 1;
+    const defW = w.defense ?? 1;
+    const turnW = w.extra_turn ?? 1;
+    const denyW = w.denial ?? 1;
+
     let bestIdx = moves[0].index;
     let bestScore = -Infinity;
 
@@ -1108,7 +1126,7 @@ export class HeadlessPlaytestSession {
         score += 2500;
       }
       if (m.hasExtraTurn) {
-        score += 1100;
+        score += 1100 * turnW;
       }
 
       if (target && m.estimatedSkullDamage >= target.hp) {
@@ -1125,11 +1143,12 @@ export class HeadlessPlaytestSession {
 
         if (ab.current + gain >= ab.max) {
           if (EXTRA_TURN_POWERS.has(ab.id)) {
-            score += 680;
+            score += 680 * offW;
           } else if (HEAL_POWERS.has(ab.id)) {
-            score += hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : state.hero.shield === 0 ? 95 : 35;
+            score +=
+              (hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : state.hero.shield === 0 ? 95 : 35) * defW;
           } else if (AOE_POWERS.has(ab.id)) {
-            score += 95 * livingEnemies.length;
+            score += 95 * livingEnemies.length * offW;
           } else {
             score += 145;
           }
@@ -1137,13 +1156,13 @@ export class HeadlessPlaytestSession {
       }
 
       const skulls = m.countsByType.skull ?? 0;
-      score += m.estimatedSkullDamage * 3.4 + skulls * 8;
+      score += (m.estimatedSkullDamage * 3.4 + skulls * 8) * dmgW;
 
       for (const e of livingEnemies) {
         for (const eab of e.abilities) {
           const eg = m.countsByType[eab.color] ?? 0;
           if (eg > 0) {
-            score += eab.current + eg >= eab.max ? 38 : eg * 4;
+            score += (eab.current + eg >= eab.max ? 38 : eg * 4) * denyW;
           }
         }
       }
@@ -1168,6 +1187,7 @@ export class HeadlessPlaytestSession {
 
     const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
     const reduciblePowers = state.hero.abilities.filter((a) => a.max > 5).length;
+    const bountyAff = this.heuristicWeights.bounty_affinity ?? {};
 
     let bestIdx = 0;
     let bestScore = -Infinity;
@@ -1191,6 +1211,7 @@ export class HeadlessPlaytestSession {
           score = 64 + state.hero.abilities.length * 12 + (hpRatio > 0.78 ? 14 : -14);
           break;
       }
+      score *= bountyAff[b.id] ?? 1;
       if (score > bestScore) {
         bestScore = score;
         bestIdx = idx;
@@ -1206,6 +1227,9 @@ export class HeadlessPlaytestSession {
   ): { choiceIndex: number; replaceSlotIndex?: number } {
     const options = state.pendingPowers;
     if (options.length === 0) return { choiceIndex: -1 };
+
+    const powDmgW = this.heuristicWeights.power_dmg ?? 1;
+    const powDefW = this.heuristicWeights.power_def ?? 1;
 
     const isFull = state.hero.abilities.length >= MAX_HERO_POWERS;
 
@@ -1280,9 +1304,9 @@ export class HeadlessPlaytestSession {
       for (const { p, idx } of higherIndices) {
         let score = p.tier * 25;
         if (!remainingColors.has(p.color)) score += 32;
-        if (EXTRA_TURN_POWERS.has(p.id)) score += hasExtraTurn ? 16 : 30;
-        if (HEAL_POWERS.has(p.id)) score += !hasHeal ? (hpRatio < 0.75 ? 34 : 24) : 6;
-        if (AOE_POWERS.has(p.id)) score += 24;
+        if (EXTRA_TURN_POWERS.has(p.id)) score += (hasExtraTurn ? 16 : 30) * powDmgW;
+        if (HEAL_POWERS.has(p.id)) score += (!hasHeal ? (hpRatio < 0.75 ? 34 : 24) : 6) * powDefW;
+        if (AOE_POWERS.has(p.id)) score += 24 * powDmgW;
         score += Math.random() * 10;
         if (score > bestScore) {
           bestScore = score;
@@ -1329,9 +1353,9 @@ export class HeadlessPlaytestSession {
     options.forEach((p, idx) => {
       let score = 50;
       if (!ownedColors.has(p.color)) score += 32;
-      if (EXTRA_TURN_POWERS.has(p.id)) score += hasExtraTurn ? 16 : 30;
-      if (HEAL_POWERS.has(p.id)) score += !hasHeal ? (hpRatio < 0.75 ? 34 : 24) : 6;
-      if (AOE_POWERS.has(p.id)) score += 24;
+      if (EXTRA_TURN_POWERS.has(p.id)) score += (hasExtraTurn ? 16 : 30) * powDmgW;
+      if (HEAL_POWERS.has(p.id)) score += (!hasHeal ? (hpRatio < 0.75 ? 34 : 24) : 6) * powDefW;
+      if (AOE_POWERS.has(p.id)) score += 24 * powDmgW;
       if (p.tier === 1) score += 10;
       else if (p.tier === 2) score += 12;
       else if (p.tier === 3) score += 8;

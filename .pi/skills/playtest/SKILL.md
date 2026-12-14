@@ -15,7 +15,7 @@ When `.pi/extensions/playtest.ts` is active (auto-discovered in project `.pi/ext
    - Starts or resets a playtest run at Level 1 (`maxLevel: 15` default, or `0` for uncapped endless; `SNAP SHOT` starter power, 180 HP, 18 ATK).
    - Compact 1-line `8x7` board (`includeBoard: true`) adds only ~40 tokens if spatial geometry is needed.
 2. **`deadeye_act`**
-   - `action: "move"`, `index: <n>`, optional `targetIndex: <enemyIdx>` — optionally switch focus fire and execute ranked legal move `<n>` in a single step.
+   - `action: "move"`, `index: <n>`, optional `targetIndex: <enemyIdx>` — optionally switch focus fire and execute legal move `<n>` (board scan order) in a single step.
    - `action: "pick"`, `index: 0 | 1 | 2 | -1`, optional `replaceSlot: 0 | 1 | 2` — pick a Bounty (`0..2`) or Power (`0..2`, with `replaceSlot` when `3/3` full, or `-1` to skip for `+35% HP, +3 ATK`).
    - `action: "target"`, `index: <enemyIdx>` — switch focus target without moving.
    - `action: "swap"`, `swap: [r1, c1, r2, c2]` — perform raw coordinate swap on the `8x7` board.

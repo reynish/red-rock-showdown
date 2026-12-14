@@ -3,6 +3,30 @@ import type { AbilityColor, AbilityTier, GamePhase } from '../src/types';
 export type BaselinePolicyName = 'heuristic' | 'random';
 export type TierPreference = 'any' | 'tier1' | 'tier2' | 'tier3';
 
+/**
+ * Optional scoring weights for the shared `heuristic` policy bot (see `pickPolicy*` in headless.ts).
+ * All fields default to `1.0` (neutral). Playtest agent personas (GUNSLINGER/BULWARK/DEPUTY) pass
+ * these via the `weights <json>` REPL command so a single bot implementation serves every playstyle.
+ */
+export interface HeuristicWeights {
+  /** Multiplies skull damage + skull tile scoring (DPS >1, Tank <1). */
+  damage?: number;
+  /** Multiplies damage / extra-turn power fire scoring (DPS >1). */
+  offense_power?: number;
+  /** Multiplies heal / shield power fire scoring (Tank >1). */
+  defense?: number;
+  /** Multiplies the +EXTRA TURN move bonus (Tank >1). */
+  extra_turn?: number;
+  /** Multiplies outlaw ability color denial scoring (Tank >1). */
+  denial?: number;
+  /** Multiplies damage/extra-turn power draft scoring (DPS >1). */
+  power_dmg?: number;
+  /** Multiplies heal/shield power draft scoring (Tank >1). */
+  power_def?: number;
+  /** Per-bounty-id score multipliers in bounty drafts. */
+  bounty_affinity?: Record<string, number>;
+}
+
 export interface LegalMoveSummary {
   index: number;
   r1: number;

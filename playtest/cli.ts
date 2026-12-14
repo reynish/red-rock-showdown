@@ -5,6 +5,7 @@ import {
   HeadlessPlaytestSession,
   runBatchSimulation,
   type BaselinePolicyName,
+  type HeuristicWeights,
   type MoveOrdering,
   type TierPreference,
   type TurnActionResult,
@@ -147,7 +148,7 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
     });
     console.log('=== Deadeye Duel Headless REPL ===');
     console.log(
-      'Commands: new | state | move <idx> | tmove <targetIdx> <moveIdx> | swap <r1> <c1> <r2> <c2> | target <enemyIdx> | pick <choiceIdx> [replaceSlotIdx] | auto [steps] [policy] [tier] | telemetry | quit\n',
+      'Commands: new | state | move <idx> | tmove <targetIdx> <moveIdx> | swap <r1> <c1> <r2> <c2> | target <enemyIdx> | pick <choiceIdx> [replaceSlotIdx] | auto [steps] [policy] [tier] | weights <json|null> | telemetry | quit\n',
     );
     console.log(initial.observation);
   }
@@ -239,6 +240,27 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
         case 'telemetry': {
           res = makeSnapshotResult(session, true, 'Telemetry snapshot');
           telemetryOnly = true;
+          break;
+        }
+        case 'weights': {
+          // weights {"damage":2.0,...} - persona scoring weights for the shared heuristic policy
+          const json = args.join(' ').trim();
+          try {
+            const parsed = json && json !== 'null' ? (JSON.parse(json) as HeuristicWeights) : null;
+            session.setHeuristicWeights(parsed);
+            res = makeSnapshotResult(
+              session,
+              true,
+              parsed ? 'Heuristic weights updated' : 'Heuristic weights cleared',
+            );
+          } catch {
+            res = makeSnapshotResult(
+              session,
+              false,
+              'weights',
+              'Usage: weights <json|null> (e.g. weights {"damage":2.0,"defense":0.45})',
+            );
+          }
           break;
         }
         case 'move': {
@@ -341,7 +363,7 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
             session,
             false,
             cmd,
-            `Unknown command '${cmd}'. Valid: new, state, move, tmove, swap, target, pick, auto, telemetry, quit`,
+            `Unknown command '${cmd}'. Valid: new, state, move, tmove, swap, target, pick, auto, weights, telemetry, quit`,
           );
           break;
         }

@@ -6,7 +6,7 @@ Stateless agent playtest and Monte Carlo simulation harness for **Red Rock Showd
 
 ## Stateless Single-Turn `deepseek-flash` Design (~98% Token Savings)
 
-Match-3 tactical decisions are **Markovian**: given the current hero HP/shield/ATK, 3 power slots & charges, outlaw HP/powers, `8×7` board, and ranked legal moves, prior turn chat history adds zero signal while inflating prompt tokens `O(T²)`.
+Match-3 tactical decisions are **Markovian**: given the current hero HP/shield/ATK, 3 power slots & charges, outlaw HP/powers, `8×7` board, and legal moves (board scan order, not pre-ranked), prior turn chat history adds zero signal while inflating prompt tokens `O(T²)`.
 
 Our v2 harness sends **strictly stateless single-turn requests** (`[system_prompt, compact_state] -> {"m":0}`), disables reasoning chain-of-thought (`"thinking": {"type": "disabled"}`), caps output to `max_tokens: 40`, and hits automatic prefix KV-caching on `SYSTEM_PROMPT` across all parallel workers:
 
@@ -29,7 +29,7 @@ Moves(10/14): 0:(4,1-5,1) 4G +TURN FIRE:SNAP_SHOT | 1:(2,3-2,4) 3X ~22dmg | ...
 
 ### Single-Turn Compact JSON Action Schema
 - **`combat`**:
-  - `{"m":0}` — play ranked legal move `0`
+  - `{"m":0}` — play legal move `0` (board scan order)
   - `{"t":1,"m":0}` — focus outlaw `1` **and** play move `0` in **one single turn** (`tmove 1 0`)
   - `{"s":[r1,c1,r2,c2]}` — raw adjacent board coordinate swap
 - **`bounty_draft`**:
@@ -115,10 +115,15 @@ npm run playtest:agents -- --games 5 --base-url http://localhost:11434/v1 --mode
 
 ## Option B: GitHub Actions CI Playtest (`.github/workflows/agent-playtest.yml`)
 
-Runs automatically on PRs to `main` touching `src/**` or `playtest/**` (ignoring `playtest/traces/**` and `playtest/README.md` to prevent recursive triggers) and supports manual `workflow_dispatch` (`games`, `max_level`, `model`, `agents`, `concurrency`).
+Runs automatically on PRs to `main` touching `src/**` or `playtest/**` (ignoring `playtest/README.md` to prevent recursive triggers) and supports manual `workflow_dispatch` (`games`, `max_level`, `model`, `agents`, `concurrency`).
 
-1. Add `DEEPSEEK_API_KEY` under **Repository Settings -> Secrets and variables -> Actions**.
-2. Each run executes 15 parallel `deepseek-flash` games capped at Level 15 with the balanced **DEPUTY** persona (`--agents balanced` by default; pass `agents: dps,tank,balanced` on manual dispatch for a 5/5/5 GUNSLINGER/BULWARK/DEPUTY split), publishes `playtest/traces/latest/README.md` directly to the GitHub Actions **Job Summary**, and uploads `deepseek-flash-playtest-traces` (`game-01-balanced.md`..`game-15-balanced.md` + `report.json`) as a downloadable workflow artifact.
+- **Pull requests** run a fast, free **3-game `--dry-run` smoke test** (<5s, no API key) that exercises the engine + REPL + runner wiring.
+- **Manual `workflow_dispatch`** runs the full live 15-game `deepseek-flash` suite.
+
+1. Add `DEEPSEEK_API_KEY` under **Repository Settings -> Secrets and variables -> Actions** (only needed for live dispatch runs).
+2. Each dispatch run executes 15 parallel `deepseek-flash` games capped at Level 15 with the balanced **DEPUTY** persona (`--agents balanced` by default; pass `agents: dps,tank,balanced` on manual dispatch for a 5/5/5 GUNSLINGER/BULWARK/DEPUTY split), publishes `playtest/traces/latest/README.md` directly to the GitHub Actions **Job Summary**, and uploads `deepseek-flash-playtest-traces` (`game-01-balanced.md`..`game-15-balanced.md` + `report.json`) as a downloadable workflow artifact.
+
+> **Note:** `playtest/traces/` is **gitignored** — generated traces are CI artifacts, not committed files. Local runs writing to the default `--trace-dir playtest/traces/latest` never dirty `git status`.
 
 ---
 
@@ -142,7 +147,7 @@ npx tsx playtest/cli.ts repl --json --board --max-level 15
 ### JSONL REPL Commands (`stdin` -> single-line JSON `stdout`)
 - `new [maxLevel]` — Start a fresh run at Level 1 (`15` default, `0`/`none` for uncapped endless)
 - `state` — Return current observation, structured `snapshot`, telemetry, and legal moves
-- `move <idx>` — Execute ranked legal move `<idx>`
+- `move <idx>` — Execute legal move `<idx>` (board scan order)
 - `tmove <targetIdx> <moveIdx>` — Focus living enemy `<targetIdx>` and execute `<moveIdx>` in one turn
 - `swap <r1> <c1> <r2> <c2>` — Swap two adjacent board coordinates
 - `target <idx>` — Focus enemy `<idx>`
