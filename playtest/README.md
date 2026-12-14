@@ -51,9 +51,9 @@ It runs `--games 15` episodes across `--concurrency 5` parallel workers (each dr
 - `<trace-dir>/game-01-dps.md` .. `<trace-dir>/game-15-balanced.md` — Full decision-by-decision Markdown table (`Hero`, `Outlaws`, `Move / Pick Chosen`, `Outcome Events`) + collapsible `8×7` board & raw JSON reply snapshots for every turn.
 - `<trace-dir>/report.json` — Machine-readable aggregate + per-game telemetry (including `aggregate.byAgent` per-persona stats).
 
-### Multi-Agent Personas (`--agents`, default `dps,tank,balanced`)
+### Multi-Agent Personas (`--agents`, default `balanced`)
 
-Games are split **equally round-robin** across three playstyle personas (15 games -> **5 games each**). Each persona appends its own playstyle directive *after* the shared system-prompt prefix (so provider prefix KV-caching still hits the common prefix), and the local `--dry-run` heuristic policy is weighted by the same persona affinities:
+Three playstyle personas are defined, but **for the time being every game runs the balanced DEPUTY persona** (default `--agents balanced`). Pass `--agents dps,tank,balanced` to split games **equally round-robin** across all three (15 games -> **5 games each**). Each persona appends its own playstyle directive *after* the shared system-prompt prefix (so provider prefix KV-caching still hits the common prefix), and the local `--dry-run` heuristic policy is weighted by the same persona affinities:
 
 | Agent | Persona | Playstyle |
 |:------|:--------|:----------|
@@ -62,7 +62,10 @@ Games are split **equally round-robin** across three playstyle personas (15 game
 | **DEPUTY** (`balanced`) | Hybrid | HP-aware mix of both: aggressive while healthy, pivots to +TURN/defense/sustain when HP drops below half. |
 
 ```bash
-# Default: 15 games split 5/5/5 across dps,tank,balanced
+# Default: all 15 games run the balanced DEPUTY persona
+npm run playtest:agents -- --games 15
+
+# Full 3-persona split: 15 games split 5/5/5 across dps,tank,balanced
 npm run playtest:agents -- --games 15 --agents dps,tank,balanced
 
 # Subsets or custom mixes (round-robin; non-multiples split as evenly as possible)
@@ -80,7 +83,7 @@ npm run playtest:agents -- \
   --max-level 15 \
   --concurrency 5 \
   --model deepseek-flash \
-  --agents dps,tank,balanced \
+  --agents balanced \
   --trace-dir playtest/traces/latest
 ```
 (exporting `DEEPSEEK_API_KEY` directly also works, e.g. in CI.)
@@ -115,7 +118,7 @@ npm run playtest:agents -- --games 5 --base-url http://localhost:11434/v1 --mode
 Runs automatically on PRs to `main` touching `src/**` or `playtest/**` (ignoring `playtest/traces/**` and `playtest/README.md` to prevent recursive triggers) and supports manual `workflow_dispatch` (`games`, `max_level`, `model`, `agents`, `concurrency`).
 
 1. Add `DEEPSEEK_API_KEY` under **Repository Settings -> Secrets and variables -> Actions**.
-2. Each run executes 15 parallel `deepseek-flash` games capped at Level 15, split **5 × GUNSLINGER (DPS) + 5 × BULWARK (Tank) + 5 × DEPUTY (Balanced)** via `--agents dps,tank,balanced`, publishes `playtest/traces/latest/README.md` directly to the GitHub Actions **Job Summary**, and uploads `deepseek-flash-playtest-traces` (`game-01-dps.md`..`game-15-balanced.md` + `report.json`) as a downloadable workflow artifact.
+2. Each run executes 15 parallel `deepseek-flash` games capped at Level 15 with the balanced **DEPUTY** persona (`--agents balanced` by default; pass `agents: dps,tank,balanced` on manual dispatch for a 5/5/5 GUNSLINGER/BULWARK/DEPUTY split), publishes `playtest/traces/latest/README.md` directly to the GitHub Actions **Job Summary**, and uploads `deepseek-flash-playtest-traces` (`game-01-balanced.md`..`game-15-balanced.md` + `report.json`) as a downloadable workflow artifact.
 
 ---
 

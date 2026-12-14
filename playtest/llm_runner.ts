@@ -329,7 +329,9 @@ const AGENT_PERSONAS: Record<string, AgentPersona> = {
   ),
 };
 
-const DEFAULT_AGENT_ORDER: string[] = ['dps', 'tank', 'balanced'];
+// For the time being we run every game with the balanced DEPUTY persona only; the GUNSLINGER/BULWARK
+// personas stay defined above and can be re-enabled anytime via `--agents dps,tank,balanced`.
+const DEFAULT_AGENTS = 'balanced';
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -1863,7 +1865,7 @@ async function buildAggregateAndWriteSummary(
 function parseArgs(argv: string[]): CliArgs {
   const args: CliArgs = {
     games: 15,
-    agents: DEFAULT_AGENT_ORDER.join(','),
+    agents: DEFAULT_AGENTS,
     maxLevel: 15,
     concurrency: 5,
     model: null,
@@ -1949,7 +1951,7 @@ function parseArgs(argv: string[]): CliArgs {
       case '--help':
       case '-h':
         console.log(
-          'Usage: npm run playtest:agents -- [--games 15] [--agents dps,tank,balanced] [--max-level 15] ' +
+          'Usage: npm run playtest:agents -- [--games 15] [--agents balanced|dps,tank,balanced] [--max-level 15] ' +
             '[--concurrency 5] [--model deepseek-flash] [--base-url URL] [--api-key KEY] [--max-steps 400] ' +
             '[--max-tokens 40] [--trace-dir DIR|none] [--out FILE] [--board|--no-board] [--dry-run] [--quiet]',
         );
@@ -1979,7 +1981,7 @@ async function main(): Promise<number> {
     );
     return 1;
   }
-  if (agentIds.length === 0) agentIds.push(...DEFAULT_AGENT_ORDER);
+  if (agentIds.length === 0) agentIds.push(DEFAULT_AGENTS);
 
   const concurrency = Math.max(1, Math.min(args.concurrency, numGames));
   const includeBoard = args.board;

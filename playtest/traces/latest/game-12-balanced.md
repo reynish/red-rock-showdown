@@ -1,402 +1,642 @@
-# Game 12 · DEPUTY (Balanced) — DEFEAT @ LV 9
+# Game 12 · DEPUTY (Balanced) — CLEARED LV 15
 
 - **Agent:** `DEPUTY` (Balanced persona)
 - **Model:** `deepseek-flash` (stateless single-turn)
-- **Outcome:** **DEFEAT @ LV 9** (`defeat`, Level `9/15`, Stage `2`)
-- **Final Hero:** LV `9` | HP `0/210` | SHD `0` | ATK `30` | Mult `1.9x`
-- **Final Powers (2/3):** `[0] SNAP SHOT` (T1 gold, 6g) · `[1] SPUR JAB` (T1 star, 7g)
-- **Bounties Picked (7):** `bandolier_charge`, `bandolier_charge`, `bandolier_charge`, `bandolier_charge`, `saloon_tonic`, `bandolier_charge`, `bandolier_charge`
-- **Combat Telemetry:** `121` swaps | `39` extra turns | `1591` dmg dealt | `514` dmg taken
-- **LLM Usage & Timing:** `129` decisions (`0` fallbacks) | Prompt `109,035` tok (Cached `49,536` tok, `45.4%`) | Completion `981` tok | Total `110,016` tok | `60.47s`
+- **Outcome:** **CLEARED LV 15** (`victory`, Level `15/15`, Stage `3`)
+- **Final Hero:** LV `15` | HP `65/210` | SHD `0` | ATK `52` | Mult `1.75x`
+- **Final Powers (3/3):** `[0] SNAP SHOT` (T1 gold, 6g) · `[1] DUST CLOAK` (T1 cactus, 6g) · `[2] GATLING VOLLEY` (T3 tonic, 15g)
+- **Bounties Picked (12):** `bandolier_charge`, `iron_sights`, `saloon_tonic`, `bandolier_charge`, `iron_sights`, `bandolier_charge`, `iron_sights`, `iron_sights`, `iron_sights`, `bandolier_charge`, `iron_sights`, `bandolier_charge`
+- **Combat Telemetry:** `197` swaps | `44` extra turns | `4883` dmg dealt | `1066` dmg taken
+- **LLM Usage & Timing:** `211` decisions (`0` fallbacks) | Prompt `183,435` tok (Cached `81,664` tok, `44.5%`) | Completion `1,623` tok | Total `185,058` tok | `100.76s`
 
 ## Turn-by-Turn Decision Trace
 
 | # | Lv | Phase | Hero (Pre) | Outlaws (Pre) | Move / Pick Chosen | Outcome Events |
 |---:|---:|:------|:-----------|:--------------|:-------------------|:---------------|
-| 1 | 1 | `combat` | 180/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 68/68hp | `tmove 0 0` — (0,4-1,4) 3X ~18dmg+3S | Dealt 18 dmg; Took 10 dmg |
-| 2 | 1 | `combat` | 170/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 50/68hp | `tmove 0 7` — (3,1-3,2) 3X ~18dmg | Dealt 18 dmg; Took 10 dmg |
-| 3 | 1 | `combat` | 160/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 32/68hp | `move 9` — (3,3-3,4) 4C +TURN | +1 EXTRA TURN |
-| 4 | 1 | `combat` | 160/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 32/68hp | `move 9` — (5,3-6,3) 4D +TURN | +1 EXTRA TURN |
-| 5 | 1 | `combat` | 160/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 32/68hp | `move 7` — (4,2-4,3) 3S | Took 10 dmg |
-| 6 | 1 | `combat` | 150/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 32/68hp | `move 0` — (0,1-0,2) 3X ~18dmg | Dealt 18 dmg |
-| 7 | 1 | `combat` | 150/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 14/68hp | `tmove 0 0` — (1,4-1,5) 3D | (1,4-1,5) 3D |
-| 8 | 1 | `combat` | 150/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 14/68hp | `move 1` — (2,4-2,5) 3S | (2,4-2,5) 3S |
-| 9 | 1 | `combat` | 150/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 14/68hp | `tmove 0 0` — (0,4-0,5) 3D | (0,4-0,5) 3D |
-| 10 | 1 | `combat` | 150/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 14/68hp | `tmove 0 0` — (1,2-2,2) 3C | Took 10 dmg |
-| 11 | 1 | `combat` | 140/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 14/68hp | `move 4` — (2,5-3,5) 3G +3gold | (2,5-3,5) 3G +3gold |
-| 12 | 1 | `combat` | 140/180hp 18atk · [0]SNAP SHOT(T1 3/6) | [0]*DUST DRIFTER 14/68hp | `tmove 0 4` — (3,3-3,4) 3D+3S | Cast SNAP SHOT; Dealt 14 dmg; KO'd DUST DRIFTER; Cleared Lv 1 -> bounty_draft |
-| 13 | 1 | `bounty_draft` | 140/180hp 18atk · [0]SNAP SHOT(T1 0/6) | (wave cleared) | `pick 2` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 2 (HP 140->180) |
-| 14 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 87/87hp | `move 9` — (4,3-4,4) 3X ~20dmg+4G +TURN +4gold | Dealt 20 dmg; +1 EXTRA TURN |
-| 15 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 4/6) | [0]*CATTLE RUSTLER 67/87hp | `tmove 0 0` — (0,1-1,1) 3D+3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 38 dmg |
-| 16 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 1/6) | [0]*CATTLE RUSTLER 29/87hp | `tmove 0 5` — (3,0-3,1) 3X ~20dmg | Dealt 20 dmg |
-| 17 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 1/6) | [0]*CATTLE RUSTLER 9/87hp | `tmove 0 4` — (2,5-3,5) 4S +TURN | +1 EXTRA TURN |
-| 18 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 1/6) | [0]*CATTLE RUSTLER 9/87hp | `move 0` — (0,1-0,2) 3T | (0,1-0,2) 3T |
-| 19 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 1/6) | [0]*CATTLE RUSTLER 9/87hp | `tmove 0 8` — (5,3-5,4) 3D | (5,3-5,4) 3D |
-| 20 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 1/6) | [0]*CATTLE RUSTLER 9/87hp | `tmove 0 0` — (2,0-2,1) 3D | (2,0-2,1) 3D |
-| 21 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 1/6) | [0]*CATTLE RUSTLER 9/87hp | `tmove 0 0` — (2,0-3,0) 3C | (2,0-3,0) 3C |
-| 22 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 1/6) | [0]*CATTLE RUSTLER 9/87hp | `tmove 0 0` — (2,0-2,1) 3D | (2,0-2,1) 3D |
-| 23 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 4/6) | [0]*CATTLE RUSTLER 9/87hp | `tmove 0 1` — (2,7-3,7) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 9 dmg; KO'd CATTLE RUSTLER; Cleared Lv 2 -> bounty_draft |
-| 24 | 2 | `bounty_draft` | 180/180hp 20atk · [0]SNAP SHOT(T1 1/6) | (wave cleared) | `pick 1` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 3 (HP 180->180) |
-| 25 | 3 | `combat` | 180/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 77/77hp · [1]DUST DRIFTER 77/77hp | `move 0` — (0,2-1,2) 3X ~22dmg+3C | Cast SNAP SHOT; Dealt 77 dmg; KO'd DUST DRIFTER; Took 11 dmg |
-| 26 | 3 | `combat` | 169/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 77/77hp | `move 5` — (2,4-2,5) 3D | (2,4-2,5) 3D |
-| 27 | 3 | `combat` | 169/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 77/77hp | `move 0` — (0,4-0,5) 3C | (0,4-0,5) 3C |
-| 28 | 3 | `combat` | 169/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 77/77hp | `move 3` — (2,0-2,1) 3X ~22dmg | Dealt 22 dmg |
-| 29 | 3 | `combat` | 169/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 55/77hp | `tmove 1 0` — (0,5-0,6) 3T | Took 11 dmg |
-| 30 | 3 | `combat` | 158/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 55/77hp | `tmove 1 1` — (2,2-3,2) 3S | Took 11 dmg |
-| 31 | 3 | `combat` | 147/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 55/77hp | `move 1` — (0,3-0,4) 3D | (0,3-0,4) 3D |
-| 32 | 3 | `combat` | 147/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 55/77hp | `tmove 1 0` — (0,1-0,2) 3C | (0,1-0,2) 3C |
-| 33 | 3 | `combat` | 147/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 55/77hp | `tmove 1 0` — (0,5-1,5) 3X ~22dmg | Dealt 22 dmg |
-| 34 | 3 | `combat` | 147/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/77hp | `tmove 1 0` — (0,2-1,2) 3D | (0,2-1,2) 3D |
-| 35 | 3 | `combat` | 147/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/77hp | `move 4` — (2,7-3,7) 3S | (2,7-3,7) 3S |
-| 36 | 3 | `combat` | 147/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/77hp | `tmove 1 0` — (2,2-2,3) 3D | Took 11 dmg |
-| 37 | 3 | `combat` | 136/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/77hp | `move 2` — (2,3-3,3) 4S +TURN | +1 EXTRA TURN |
-| 38 | 3 | `combat` | 136/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/77hp | `tmove 1 6` — (4,3-4,4) 4C +TURN | +1 EXTRA TURN |
-| 39 | 3 | `combat` | 136/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/77hp | `tmove 1 0` — (2,4-3,4) 3D | (2,4-3,4) 3D |
-| 40 | 3 | `combat` | 136/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/77hp | `tmove 1 0` — (1,4-1,5) 3X ~22dmg | Dealt 22 dmg |
-| 41 | 3 | `combat` | 136/180hp 22atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 11/77hp | `tmove 1 2` — (2,3-2,4) 3G +3gold | Dealt 11 dmg; KO'd DUST DRIFTER; Cleared Lv 3 -> bounty_draft |
-| 42 | 3 | `bounty_draft` | 136/180hp 22atk · [0]SNAP SHOT(T1 3/6) | (wave cleared) | `pick 2` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 4 (HP 136->180) |
-| 43 | 4 | `combat` | 180/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 98/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 9` — (5,1-5,2) 4C +TURN | +1 EXTRA TURN |
-| 44 | 4 | `combat` | 180/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 98/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 5` — (3,2-4,2) 3X ~24dmg+3T | Dealt 24 dmg; Took 12 dmg |
-| 45 | 4 | `combat` | 168/180hp 24atk · [0]SNAP SHOT(T1 3/6) | [0]*CATTLE RUSTLER 74/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 5` — (5,3-6,3) 4T +TURN | +1 EXTRA TURN |
-| 46 | 4 | `combat` | 168/180hp 24atk · [0]SNAP SHOT(T1 3/6) | [0]*CATTLE RUSTLER 74/98hp · [1]DUST DRIFTER 81/81hp | `move 0` — (0,3-1,3) 4X ~35dmg +TURN | Dealt 35 dmg; +1 EXTRA TURN |
-| 47 | 4 | `combat` | 168/180hp 24atk · [0]SNAP SHOT(T1 3/6) | [0]*CATTLE RUSTLER 39/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 2` — (3,3-3,4) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 39 dmg; KO'd CATTLE RUSTLER; Took 11 dmg |
-| 48 | 4 | `combat` | 157/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 81/81hp | `tmove 1 2` — (3,2-3,3) 3X ~24dmg | Dealt 24 dmg |
-| 49 | 4 | `combat` | 157/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 57/81hp | `move 2` — (2,1-2,2) 3S+3C | +1 EXTRA TURN |
-| 50 | 4 | `combat` | 157/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 57/81hp | `tmove 1 2` — (2,4-2,5) 3X ~24dmg | Dealt 24 dmg |
-| 51 | 4 | `combat` | 157/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/81hp | `move 3` — (2,3-3,3) 4D +TURN | +1 EXTRA TURN |
-| 52 | 4 | `combat` | 157/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/81hp | `tmove 1 8` — (3,4-3,5) 3S | (3,4-3,5) 3S |
-| 53 | 4 | `combat` | 157/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/81hp | `tmove 1 0` — (1,2-2,2) 3C | Took 11 dmg |
-| 54 | 4 | `combat` | 146/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/81hp | `tmove 1 8` — (3,3-3,4) 3S | +1 EXTRA TURN |
-| 55 | 4 | `combat` | 146/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 33/81hp | `tmove 1 6` — (2,3-2,4) 3X ~24dmg | Dealt 24 dmg |
-| 56 | 4 | `combat` | 146/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 9/81hp | `tmove 1 3` — (2,4-3,4) 4S +TURN | +1 EXTRA TURN |
-| 57 | 4 | `combat` | 146/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 9/81hp | `move 4` — (2,1-3,1) 4T +TURN | +1 EXTRA TURN |
-| 58 | 4 | `combat` | 146/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 9/81hp | `tmove 1 5` — (4,2-5,2) 3X ~24dmg | Dealt 9 dmg; KO'd DUST DRIFTER; Cleared Lv 4 -> bounty_draft |
-| 59 | 4 | `bounty_draft` | 146/180hp 24atk · [0]SNAP SHOT(T1 0/6) | (wave cleared) | `pick 2` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 5 (HP 146->180) |
-| 60 | 5 | `combat` | 180/180hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]*SALOON BRAWLER 141/141hp · [1]CATTLE RUSTLER 103/103hp | `tmove 1 8` — [target 1] (2,0-2,1) 4T +TURN | Targeted [1] CATTLE RUSTLER; Dealt 31 dmg; +1 EXTRA TURN |
-| 61 | 5 | `combat` | 180/180hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 72/103hp | `tmove 1 3` — (1,3-2,3) 4X ~38dmg +TURN | Dealt 38 dmg; +1 EXTRA TURN |
-| 62 | 5 | `combat` | 180/180hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 34/103hp | `tmove 1 0` — (0,2-0,3) 3X ~26dmg | Dealt 26 dmg |
-| 63 | 5 | `combat` | 180/180hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 8/103hp | `tmove 1 0` — (0,4-1,4) 3D | Dealt 8 dmg; KO'd CATTLE RUSTLER |
-| 64 | 5 | `combat` | 180/180hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]*SALOON BRAWLER 141/141hp | `tmove 0 0` — (3,3-3,4) 3C | Took 15 dmg |
-| 65 | 5 | `combat` | 165/180hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]*SALOON BRAWLER 141/141hp | `move 1` — (1,4-2,4) 4G +TURN +4gold | +1 EXTRA TURN |
-| 66 | 5 | `combat` | 165/180hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]*SALOON BRAWLER 141/141hp | `move 4` — (2,4-3,4) 3S+3T | (2,4-3,4) 3S+3T |
-| 67 | 5 | `combat` | 165/180hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]*SALOON BRAWLER 141/141hp | `move 8` — (3,5-3,6) 3T | Took 15 dmg |
-| 68 | 5 | `combat` | 150/180hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]*SALOON BRAWLER 141/141hp | `move 6` — (3,2-4,2) 4G +TURN FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 69 dmg; +1 EXTRA TURN |
-| 69 | 5 | `combat` | 150/180hp 26atk · [0]SNAP SHOT(T1 2/6) | [0]*SALOON BRAWLER 72/141hp | `move 4` — (3,1-3,2) 4C +TURN | +1 EXTRA TURN |
-| 70 | 5 | `combat` | 150/180hp 26atk · [0]SNAP SHOT(T1 2/6) | [0]*SALOON BRAWLER 72/141hp | `move 9` — (4,4-4,5) 3T | (4,4-4,5) 3T |
-| 71 | 5 | `combat` | 150/180hp 26atk · [0]SNAP SHOT(T1 2/6) | [0]*SALOON BRAWLER 72/141hp | `tmove 0 0` — (2,0-2,1) 3S | (2,0-2,1) 3S |
-| 72 | 5 | `combat` | 150/180hp 26atk · [0]SNAP SHOT(T1 2/6) | [0]*SALOON BRAWLER 72/141hp | `tmove 0 0` — (1,0-2,0) 3D | (1,0-2,0) 3D |
-| 73 | 5 | `combat` | 150/180hp 26atk · [0]SNAP SHOT(T1 2/6) | [0]*SALOON BRAWLER 72/141hp | `tmove 0 1` — (0,4-1,4) 3S | Cast SNAP SHOT; Dealt 69 dmg; Took 15 dmg |
-| 74 | 5 | `combat` | 135/180hp 26atk · [0]SNAP SHOT(T1 2/6) | [0]*SALOON BRAWLER 3/141hp | `tmove 0 1` — (3,0-3,1) 3X ~26dmg | Dealt 3 dmg; KO'd SALOON BRAWLER; Cleared Lv 5 -> power_draft |
-| 75 | 5 | `power_draft` | 135/180hp 26atk · [0]SNAP SHOT(T1 2/6) | (wave cleared) | `pick 2` — Drafted SPUR JAB (T1 star) | Drafted SPUR JAB (T1 star); Started Lv 6 (HP 135->171) |
-| 76 | 6 | `combat` | 171/180hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*DUST OUTLAW 113/113hp (0/9) · [1]DUST DRIFTER 90/90hp | `tmove 0 11` — (5,3-5,4) 5X ~49dmg +TURN | Dealt 49 dmg; +1 EXTRA TURN |
-| 77 | 6 | `combat` | 171/180hp 26atk · [0]SNAP SHOT(T1 3/6), [1]SPUR JAB(T1 0/7) | [0]*DUST OUTLAW 64/113hp (0/9) · [1]DUST DRIFTER 90/90hp | `tmove 0 1` — (0,7-1,7) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 64 dmg; KO'd DUST OUTLAW; Took 26 dmg |
-| 78 | 6 | `combat` | 145/180hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [1]*DUST DRIFTER 90/90hp | `tmove 1 8` — (3,5-3,6) 3X ~26dmg | Dealt 26 dmg; Took 17 dmg |
-| 79 | 6 | `combat` | 128/180hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [1]*DUST DRIFTER 64/90hp | `tmove 1 5` — (2,2-2,3) 3X ~26dmg | Dealt 26 dmg; Took 12 dmg |
-| 80 | 6 | `combat` | 116/180hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [1]*DUST DRIFTER 38/90hp | `tmove 1 8` — (5,3-5,4) 3S +3star | +1 EXTRA TURN |
-| 81 | 6 | `combat` | 116/180hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 3/7) | [1]*DUST DRIFTER 38/90hp | `tmove 1 5` — (2,5-2,6) 4G +TURN +4gold | +1 EXTRA TURN |
-| 82 | 6 | `combat` | 116/180hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 3/7) | [1]*DUST DRIFTER 38/90hp | `move 2` — (1,4-1,5) 3X ~26dmg | Dealt 26 dmg |
-| 83 | 6 | `combat` | 116/180hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 3/7) | [1]*DUST DRIFTER 12/90hp | `tmove 1 4` — (2,2-3,2) 4G +TURN FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 12 dmg; KO'd DUST DRIFTER; Cleared Lv 6 -> bounty_draft |
-| 84 | 6 | `bounty_draft` | 116/180hp 26atk · [0]SNAP SHOT(T1 2/6), [1]SPUR JAB(T1 3/7) | (wave cleared) | `pick 0` — Picked bounty SALOON TONIC | Picked bounty SALOON TONIC; Started Lv 7 (HP 116->190) |
-| 85 | 7 | `combat` | 190/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*RATTLER BANDIT 128/128hp (0/8) · [1]DUST OUTLAW 118/118hp (0/9) | `move 3` — (0,4-1,4) 4S +TURN +4star | +1 EXTRA TURN |
-| 86 | 7 | `combat` | 190/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 4/7) | [0]*RATTLER BANDIT 128/128hp (0/8) · [1]DUST OUTLAW 118/118hp (0/9) | `move 12` — (4,5-5,5) 3S+3T FIRE:SPUR_JAB | Cast SPUR JAB; Dealt 37 dmg; +1 EXTRA TURN |
-| 87 | 7 | `combat` | 190/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*RATTLER BANDIT 91/128hp (0/8) · [1]DUST OUTLAW 118/118hp (0/9) | `tmove 0 15` — (4,0-4,1) 4T +TURN | +1 EXTRA TURN |
-| 88 | 7 | `combat` | 190/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*RATTLER BANDIT 91/128hp (0/8) · [1]DUST OUTLAW 118/118hp (0/9) | `tmove 0 13` — (5,2-6,2) 4G +TURN +4gold | Dealt 31 dmg; +1 EXTRA TURN |
-| 89 | 7 | `combat` | 190/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 0/7) | [0]*RATTLER BANDIT 60/128hp (0/8) · [1]DUST OUTLAW 118/118hp (0/9) | `tmove 0 9` — (5,4-5,5) 3X ~26dmg+3T | Cast SNAP SHOT; Dealt 60 dmg; KO'd RATTLER BANDIT |
-| 90 | 7 | `combat` | 190/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]SPUR JAB(T1 3/7) | [1]*DUST OUTLAW 118/118hp (0/9) | `move 8` — (5,1-6,1) 4D +TURN | +1 EXTRA TURN |
-| 91 | 7 | `combat` | 190/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]SPUR JAB(T1 3/7) | [1]*DUST OUTLAW 118/118hp (0/9) | `tmove 1 4` — (5,5-6,5) 3S +3star | Enemy cast DUST OUTLAW: SIX-SHOOTER; Took 35 dmg |
-| 92 | 7 | `combat` | 155/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]SPUR JAB(T1 6/7) | [1]*DUST OUTLAW 118/118hp (0/9) | `move 7` — (5,0-5,1) 4C +TURN | +1 EXTRA TURN |
-| 93 | 7 | `combat` | 155/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]SPUR JAB(T1 6/7) | [1]*DUST OUTLAW 118/118hp (0/9) | `move 7` — (5,1-6,1) 4S +TURN FIRE:SPUR_JAB | Cast SPUR JAB; Dealt 37 dmg; +1 EXTRA TURN |
-| 94 | 7 | `combat` | 155/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]SPUR JAB(T1 6/7) | [1]*DUST OUTLAW 81/118hp (0/9) | `tmove 1 3` — (3,5-4,5) 3G +3gold | Took 15 dmg |
-| 95 | 7 | `combat` | 140/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 6/7) | [1]*DUST OUTLAW 81/118hp (0/9) | `move 3` — (5,5-6,5) 3S FIRE:SPUR_JAB | Cast SPUR JAB; Dealt 37 dmg; +1 EXTRA TURN |
-| 96 | 7 | `combat` | 140/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 2/7) | [1]*DUST OUTLAW 44/118hp (0/9) | `tmove 1 0` — (0,1-1,1) 3T | Took 15 dmg |
-| 97 | 7 | `combat` | 125/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 2/7) | [1]*DUST OUTLAW 44/118hp (3/9) | `tmove 1 6` — (2,2-2,3) 4C +TURN | +1 EXTRA TURN |
-| 98 | 7 | `combat` | 125/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 2/7) | [1]*DUST OUTLAW 44/118hp (3/9) | `tmove 1 4` — (2,5-3,5) 3X ~26dmg | Dealt 26 dmg |
-| 99 | 7 | `combat` | 125/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 2/7) | [1]*DUST OUTLAW 18/118hp (3/9) | `move 2` — (2,6-2,7) 4T +TURN | +1 EXTRA TURN |
-| 100 | 7 | `combat` | 125/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 2/7) | [1]*DUST OUTLAW 18/118hp (3/9) | `tmove 1 4` — (2,6-2,7) 3S +3star | Took 18 dmg |
-| 101 | 7 | `combat` | 107/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 5/7) | [1]*DUST OUTLAW 18/118hp (6/9) | `tmove 1 2` — (2,2-2,3) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 18 dmg; KO'd DUST OUTLAW; Cleared Lv 7 -> bounty_draft |
-| 102 | 7 | `bounty_draft` | 107/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]SPUR JAB(T1 5/7) | (wave cleared) | `pick 1` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 8 (HP 107->160) |
-| 103 | 8 | `combat` | 160/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*DYNAMITE KID 140/140hp (0/8) · [1]DUST OUTLAW 124/124hp (0/9) | `tmove 0 1` — (0,4-1,4) 3S +3star | (0,4-1,4) 3S +3star |
-| 104 | 8 | `combat` | 160/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 3/7) | [0]*DYNAMITE KID 140/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `tmove 0 5` — (3,2-3,3) 3S +3star | (3,2-3,3) 3S +3star |
-| 105 | 8 | `combat` | 160/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 6/7) | [0]*DYNAMITE KID 140/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `move 8` — (5,4-5,5) 3S FIRE:SPUR_JAB | Cast SPUR JAB; Dealt 44 dmg; +1 EXTRA TURN |
-| 106 | 8 | `combat` | 160/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 96/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `tmove 0 0` — (0,3-1,3) 3X ~28dmg | Dealt 28 dmg |
-| 107 | 8 | `combat` | 160/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 68/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `tmove 0 0` — (0,1-1,1) 4C +TURN | +1 EXTRA TURN |
-| 108 | 8 | `combat` | 160/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 68/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `tmove 0 0` — (2,6-2,7) 3T | Took 17 dmg |
-| 109 | 8 | `combat` | 143/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 68/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `tmove 0 0` — (3,6-4,6) 5C +TURN | +1 EXTRA TURN |
-| 110 | 8 | `combat` | 143/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 68/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `tmove 0 3` — (2,6-2,7) 4D +TURN | +1 EXTRA TURN |
-| 111 | 8 | `combat` | 143/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 68/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `tmove 0 0` — (1,4-2,4) 3X ~28dmg | Dealt 28 dmg |
-| 112 | 8 | `combat` | 143/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 40/140hp (6/8) · [1]DUST OUTLAW 124/124hp (6/9) | `tmove 0 6` — (5,3-6,3) 3T | Took 17 dmg |
-| 113 | 8 | `combat` | 126/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 40/140hp (6/8) · [1]DUST OUTLAW 124/124hp (6/9) | `tmove 0 0` — (1,2-1,3) 3X ~28dmg | Dealt 28 dmg; Enemy cast DYNAMITE KID: TNT TOSS, DUST OUTLAW: SIX-SHOOTER; Took 88 dmg |
-| 114 | 8 | `combat` | 38/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [0]*DYNAMITE KID 12/140hp (3/8) · [1]DUST OUTLAW 124/124hp (3/9) | `tmove 0 0` — (0,5-1,5) 3X ~28dmg | Dealt 12 dmg; KO'd DYNAMITE KID |
-| 115 | 8 | `combat` | 38/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 2/7) | [1]*DUST OUTLAW 124/124hp (6/9) | `tmove 1 2` — (3,1-3,2) 3S +3star | Enemy cast DUST OUTLAW: SIX-SHOOTER; Took 20 dmg |
-| 116 | 8 | `combat` | 18/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 5/7) | [1]*DUST OUTLAW 124/124hp (0/9) | `tmove 1 3` — (3,4-4,4) 3D | (3,4-4,4) 3D |
-| 117 | 8 | `combat` | 18/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 5/7) | [1]*DUST OUTLAW 124/124hp (0/9) | `tmove 1 2` — (1,4-1,5) 3D | (1,4-1,5) 3D |
-| 118 | 8 | `combat` | 18/210hp 28atk · [0]SNAP SHOT(T1 3/6), [1]SPUR JAB(T1 5/7) | [1]*DUST OUTLAW 124/124hp (3/9) | `move 0` — (1,2-1,3) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 81 dmg; Took 16 dmg |
-| 119 | 8 | `combat` | 2/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 5/7) | [1]*DUST OUTLAW 43/124hp (3/9) | `tmove 1 1` — (1,3-2,3) 5T +TURN | +1 EXTRA TURN |
-| 120 | 8 | `combat` | 2/210hp 28atk · [0]SNAP SHOT(T1 3/6), [1]SPUR JAB(T1 5/7) | [1]*DUST OUTLAW 43/124hp (3/9) | `tmove 1 5` — (2,4-2,5) 4S +TURN FIRE:SPUR_JAB | Cast SNAP SHOT; Dealt 43 dmg; KO'd DUST OUTLAW; Cleared Lv 8 -> bounty_draft |
-| 121 | 8 | `bounty_draft` | 2/210hp 28atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 9/7) | (wave cleared) | `pick 1` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 9 (HP 2->55) |
-| 122 | 9 | `combat` | 55/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*DYNAMITE KID 146/146hp (0/8) · [1]RATTLER BANDIT 140/140hp (0/8) | `move 5` — (2,0-2,1) 4T +TURN | +1 EXTRA TURN |
-| 123 | 9 | `combat` | 55/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*DYNAMITE KID 146/146hp (0/8) · [1]RATTLER BANDIT 140/140hp (0/8) | `tmove 0 9` — (5,0-5,1) 3X ~30dmg | Dealt 30 dmg |
-| 124 | 9 | `combat` | 55/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*DYNAMITE KID 116/146hp (3/8) · [1]RATTLER BANDIT 140/140hp (0/8) | `tmove 0 5` — (1,5-1,6) 3X ~30dmg | Dealt 30 dmg |
-| 125 | 9 | `combat` | 55/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 0/7) | [0]*DYNAMITE KID 86/146hp (3/8) · [1]RATTLER BANDIT 140/140hp (0/8) | `tmove 0 0` — (0,4-0,5) 3S +3star | Took 31 dmg |
-| 126 | 9 | `combat` | 24/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 3/7) | [0]*DYNAMITE KID 86/146hp (3/8) · [1]RATTLER BANDIT 140/140hp (3/8) | `tmove 0 5` — (4,3-4,4) 3T | (4,3-4,4) 3T |
-| 127 | 9 | `combat` | 24/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]SPUR JAB(T1 3/7) | [0]*DYNAMITE KID 86/146hp (3/8) · [1]RATTLER BANDIT 140/140hp (3/8) | `move 1` — (1,2-2,2) 4G +TURN +4gold | +1 EXTRA TURN |
-| 128 | 9 | `combat` | 24/210hp 30atk · [0]SNAP SHOT(T1 4/6), [1]SPUR JAB(T1 3/7) | [0]*DYNAMITE KID 86/146hp (3/8) · [1]RATTLER BANDIT 140/140hp (3/8) | `tmove 0 11` — (6,6-6,7) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 86 dmg; KO'd DYNAMITE KID; Took 15 dmg |
-| 129 | 9 | `combat` | 9/210hp 30atk · [0]SNAP SHOT(T1 1/6), [1]SPUR JAB(T1 3/7) | [1]*RATTLER BANDIT 140/140hp (7/8) | `tmove 1 0` — (1,2-1,3) 3T | Enemy cast RATTLER BANDIT: VENOM SHOT; Took 9 dmg; Defeated on Lv 9 |
+| 1 | 1 | `combat` | 180/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 68/68hp | `move 4` — (3,6-3,7) 5C +TURN | +1 EXTRA TURN |
+| 2 | 1 | `combat` | 180/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 68/68hp | `move 0` — (0,5-1,5) 3X ~18dmg | Dealt 18 dmg; Took 17 dmg |
+| 3 | 1 | `combat` | 163/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 50/68hp | `move 4` — (3,2-4,2) 3S | (3,2-4,2) 3S |
+| 4 | 1 | `combat` | 163/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 50/68hp | `move 11` — (6,6-6,7) 3G +3gold | (6,6-6,7) 3G +3gold |
+| 5 | 1 | `combat` | 163/180hp 18atk · [0]SNAP SHOT(T1 3/6) | [0]*DUST DRIFTER 50/68hp | `move 5` — (5,1-5,2) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 30 dmg |
+| 6 | 1 | `combat` | 163/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 20/68hp | `tmove 0 4` — (6,3-6,4) 3S | (6,3-6,4) 3S |
+| 7 | 1 | `combat` | 163/180hp 18atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 20/68hp | `move 5` — (3,5-3,6) 3S | Cast SNAP SHOT; Dealt 20 dmg; KO'd DUST DRIFTER; Cleared Lv 1 -> bounty_draft |
+| 8 | 1 | `bounty_draft` | 163/180hp 18atk · [0]SNAP SHOT(T1 1/6) | (wave cleared) | `pick 1` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 2 (HP 163->180) |
+| 9 | 2 | `combat` | 180/180hp 20atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 87/87hp | `move 2` — (1,6-1,7) 3X ~20dmg | Dealt 20 dmg; Took 11 dmg |
+| 10 | 2 | `combat` | 169/180hp 20atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 67/87hp | `move 3` — (1,4-1,5) 5G +TURN +5gold | Dealt 35 dmg; +1 EXTRA TURN |
+| 11 | 2 | `combat` | 169/180hp 20atk · [0]SNAP SHOT(T1 5/6) | [0]*CATTLE RUSTLER 32/87hp | `move 0` — (0,2-1,2) 4T +TURN | +1 EXTRA TURN |
+| 12 | 2 | `combat` | 169/180hp 20atk · [0]SNAP SHOT(T1 5/6) | [0]*CATTLE RUSTLER 32/87hp | `tmove 0 0` — (0,2-1,2) 3X ~20dmg+3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 32 dmg; KO'd CATTLE RUSTLER; Cleared Lv 2 -> bounty_draft |
+| 13 | 2 | `bounty_draft` | 169/180hp 20atk · [0]SNAP SHOT(T1 2/6) | (wave cleared) | `pick 2` — Picked bounty IRON SIGHTS | Picked bounty IRON SIGHTS; Started Lv 3 (HP 169->180) |
+| 14 | 3 | `combat` | 180/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 77/77hp · [1]DUST DRIFTER 77/77hp | `move 4` — (2,5-2,6) 4C +TURN | +1 EXTRA TURN |
+| 15 | 3 | `combat` | 180/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 77/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 0` — (0,3-1,3) 3X ~24dmg | Dealt 24 dmg; Took 11 dmg |
+| 16 | 3 | `combat` | 169/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 53/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 5` — (3,6-4,6) 3X ~24dmg | Dealt 24 dmg; Took 15 dmg |
+| 17 | 3 | `combat` | 154/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 29/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 3` — (2,1-2,2) 5T +TURN | +1 EXTRA TURN |
+| 18 | 3 | `combat` | 154/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 29/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 10` — (4,3-4,4) 3S | +1 EXTRA TURN |
+| 19 | 3 | `combat` | 154/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 29/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 0` — (0,3-0,4) 3T | (0,3-0,4) 3T |
+| 20 | 3 | `combat` | 154/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 29/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 0` — (0,3-1,3) 3D | (0,3-1,3) 3D |
+| 21 | 3 | `combat` | 154/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 29/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 3` — (5,4-6,4) 3X ~24dmg | Dealt 24 dmg; Took 11 dmg |
+| 22 | 3 | `combat` | 143/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 5/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 3` — (2,3-2,4) 3T+3C | (2,3-2,4) 3T+3C |
+| 23 | 3 | `combat` | 143/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*DUST DRIFTER 5/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 5` — (4,4-4,5) 4S +TURN | +1 EXTRA TURN |
+| 24 | 3 | `combat` | 143/180hp 24atk · [0]SNAP SHOT(T1 3/6) | [0]*DUST DRIFTER 5/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 0` — (0,6-1,6) 3D | (0,6-1,6) 3D |
+| 25 | 3 | `combat` | 143/180hp 24atk · [0]SNAP SHOT(T1 3/6) | [0]*DUST DRIFTER 5/77hp · [1]DUST DRIFTER 77/77hp | `tmove 0 0` — (0,0-0,1) 3X ~24dmg | Dealt 5 dmg; KO'd DUST DRIFTER |
+| 26 | 3 | `combat` | 143/180hp 24atk · [0]SNAP SHOT(T1 3/6) | [1]*DUST DRIFTER 77/77hp | `tmove 1 0` — (4,0-4,1) 3S | Took 11 dmg |
+| 27 | 3 | `combat` | 132/180hp 24atk · [0]SNAP SHOT(T1 3/6) | [1]*DUST DRIFTER 77/77hp | `tmove 1 0` — (4,2-5,2) 3D | (4,2-5,2) 3D |
+| 28 | 3 | `combat` | 132/180hp 24atk · [0]SNAP SHOT(T1 3/6) | [1]*DUST DRIFTER 77/77hp | `move 0` — (0,1-0,2) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 46 dmg |
+| 29 | 3 | `combat` | 132/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 31/77hp | `tmove 1 5` — (4,5-4,6) 3X ~24dmg | Dealt 24 dmg |
+| 30 | 3 | `combat` | 132/180hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 7/77hp | `tmove 1 0` — (0,7-1,7) 3X ~24dmg | Dealt 7 dmg; KO'd DUST DRIFTER; Cleared Lv 3 -> bounty_draft |
+| 31 | 3 | `bounty_draft` | 132/180hp 24atk · [0]SNAP SHOT(T1 0/6) | (wave cleared) | `pick 1` — Picked bounty SALOON TONIC | Picked bounty SALOON TONIC; Started Lv 4 (HP 132->206) |
+| 32 | 4 | `combat` | 206/210hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 98/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 7` — (4,5-4,6) 3X ~24dmg+3D | Dealt 24 dmg; Took 12 dmg |
+| 33 | 4 | `combat` | 194/210hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 74/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 0` — (0,2-0,3) 3T | (0,2-0,3) 3T |
+| 34 | 4 | `combat` | 194/210hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 74/98hp · [1]DUST DRIFTER 81/81hp | `move 5` — (2,3-3,3) 3T | Took 12 dmg |
+| 35 | 4 | `combat` | 182/210hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 74/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 8` — (3,3-3,4) 3S | (3,3-3,4) 3S |
+| 36 | 4 | `combat` | 182/210hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 74/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 10` — (5,4-6,4) 3X ~24dmg | Dealt 24 dmg |
+| 37 | 4 | `combat` | 182/210hp 24atk · [0]SNAP SHOT(T1 0/6) | [0]*CATTLE RUSTLER 50/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 5` — (5,3-6,3) 3X ~24dmg | Dealt 24 dmg |
+| 38 | 4 | `combat` | 182/210hp 24atk · [0]SNAP SHOT(T1 3/6) | [0]*CATTLE RUSTLER 26/98hp · [1]DUST DRIFTER 81/81hp | `tmove 0 5` — (2,2-2,3) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 26 dmg; KO'd CATTLE RUSTLER; Took 16 dmg |
+| 39 | 4 | `combat` | 166/210hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 81/81hp | `move 5` — (4,0-5,0) 3S | (4,0-5,0) 3S |
+| 40 | 4 | `combat` | 166/210hp 24atk · [0]SNAP SHOT(T1 0/6) | [1]*DUST DRIFTER 81/81hp | `move 4` — (3,2-4,2) 3G +3gold | Took 11 dmg |
+| 41 | 4 | `combat` | 155/210hp 24atk · [0]SNAP SHOT(T1 3/6) | [1]*DUST DRIFTER 81/81hp | `move 3` — (3,3-4,3) 3S | (3,3-4,3) 3S |
+| 42 | 4 | `combat` | 155/210hp 24atk · [0]SNAP SHOT(T1 3/6) | [1]*DUST DRIFTER 81/81hp | `tmove 1 0` — (3,1-3,2) 3D | +1 EXTRA TURN |
+| 43 | 4 | `combat` | 155/210hp 24atk · [0]SNAP SHOT(T1 3/6) | [1]*DUST DRIFTER 81/81hp | `move 0` — (0,2-0,3) 3X ~24dmg | Dealt 24 dmg |
+| 44 | 4 | `combat` | 155/210hp 24atk · [0]SNAP SHOT(T1 3/6) | [1]*DUST DRIFTER 57/81hp | `move 2` — (1,3-2,3) 4G +TURN FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 57 dmg; KO'd DUST DRIFTER; Cleared Lv 4 -> bounty_draft |
+| 45 | 4 | `bounty_draft` | 155/210hp 24atk · [0]SNAP SHOT(T1 1/6) | (wave cleared) | `pick 2` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 5 (HP 155->208) |
+| 46 | 5 | `combat` | 208/210hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]*SALOON BRAWLER 141/141hp · [1]CATTLE RUSTLER 103/103hp | `tmove 1 13` — [target 1] (5,6-5,7) 3X ~26dmg | Targeted [1] CATTLE RUSTLER; Dealt 26 dmg; Took 14 dmg |
+| 47 | 5 | `combat` | 194/210hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 77/103hp | `tmove 1 2` — (1,0-1,1) 3X ~26dmg | Dealt 26 dmg |
+| 48 | 5 | `combat` | 194/210hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 51/103hp | `tmove 1 2` — (1,4-2,4) 3T | Dealt 31 dmg; Took 14 dmg |
+| 49 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 20/103hp | `tmove 1 0` — (0,5-0,6) 3C | (0,5-0,6) 3C |
+| 50 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 20/103hp | `tmove 1 1` — (0,3-1,3) 4T +TURN | +1 EXTRA TURN |
+| 51 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 0/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 20/103hp | `tmove 1 5` — (1,5-2,5) 4G +TURN +4gold | +1 EXTRA TURN |
+| 52 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 20/103hp | `tmove 1 5` — (1,6-2,6) 4S +TURN | +1 EXTRA TURN |
+| 53 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 20/103hp | `tmove 1 1` — (0,1-1,1) 4D +TURN | +1 EXTRA TURN |
+| 54 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]SALOON BRAWLER 141/141hp · [1]*CATTLE RUSTLER 20/103hp | `tmove 1 0` — (0,3-1,3) 3S | Dealt 20 dmg; KO'd CATTLE RUSTLER |
+| 55 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]*SALOON BRAWLER 141/141hp | `tmove 0 0` — (1,3-2,3) 3X ~26dmg | Dealt 26 dmg |
+| 56 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]*SALOON BRAWLER 115/141hp | `tmove 0 0` — (0,3-0,4) 3X ~26dmg | Dealt 26 dmg |
+| 57 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]*SALOON BRAWLER 89/141hp | `tmove 0 1` — (2,3-2,4) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 56 dmg |
+| 58 | 5 | `combat` | 180/210hp 26atk · [0]SNAP SHOT(T1 1/6) | [0]*SALOON BRAWLER 33/141hp | `tmove 0 6` — (5,6-5,7) 3D | Took 15 dmg |
+| 59 | 5 | `combat` | 165/210hp 26atk · [0]SNAP SHOT(T1 4/6) | [0]*SALOON BRAWLER 33/141hp | `tmove 0 4` — (4,1-4,2) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 33 dmg; KO'd SALOON BRAWLER; Cleared Lv 5 -> power_draft |
+| 60 | 5 | `power_draft` | 165/210hp 26atk · [0]SNAP SHOT(T1 1/6) | (wave cleared) | `pick 2` — Drafted DUST CLOAK (T1 cactus) | Drafted DUST CLOAK (T1 cactus); Started Lv 6 (HP 165->207) |
+| 61 | 6 | `combat` | 207/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*DUST OUTLAW 113/113hp (0/9) · [1]DUST DRIFTER 90/90hp | `tmove 0 1` — (0,2-0,3) 5S +TURN | +1 EXTRA TURN |
+| 62 | 6 | `combat` | 207/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*DUST OUTLAW 113/113hp (0/9) · [1]DUST DRIFTER 90/90hp | `tmove 0 0` — (1,2-1,3) 3X ~26dmg | Dealt 26 dmg; Took 14 dmg |
+| 63 | 6 | `combat` | 193/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*DUST OUTLAW 87/113hp (5/9) · [1]DUST DRIFTER 90/90hp | `move 7` — (4,4-4,5) 3D+3G +3gold | (4,4-4,5) 3D+3G +3gold |
+| 64 | 6 | `combat` | 193/210hp 26atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6) | [0]*DUST OUTLAW 87/113hp (8/9) · [1]DUST DRIFTER 90/90hp | `tmove 0 0` — (0,5-0,6) 3X ~26dmg | Dealt 26 dmg; Enemy cast DUST OUTLAW: SIX-SHOOTER; Took 20 dmg |
+| 65 | 6 | `combat` | 173/210hp 26atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6) | [0]*DUST OUTLAW 61/113hp (0/9) · [1]DUST DRIFTER 90/90hp | `tmove 0 0` — (0,2-0,3) 3X ~26dmg | Dealt 26 dmg |
+| 66 | 6 | `combat` | 173/210hp 26atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6) | [0]*DUST OUTLAW 35/113hp (0/9) · [1]DUST DRIFTER 90/90hp | `tmove 0 0` — (0,0-1,0) 3X ~26dmg | Dealt 26 dmg |
+| 67 | 6 | `combat` | 173/210hp 26atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6) | [0]*DUST OUTLAW 9/113hp (0/9) · [1]DUST DRIFTER 90/90hp | `tmove 0 0` — (1,2-1,3) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 9 dmg; KO'd DUST OUTLAW |
+| 68 | 6 | `combat` | 173/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST DRIFTER 90/90hp | `tmove 1 2` — (1,6-1,7) 3S | (1,6-1,7) 3S |
+| 69 | 6 | `combat` | 173/210hp 26atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST DRIFTER 90/90hp | `move 2` — (1,4-2,4) 4G +TURN +4gold | +1 EXTRA TURN |
+| 70 | 6 | `combat` | 173/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST DRIFTER 90/90hp | `move 0` — (0,1-1,1) 3C +3cactus | Took 12 dmg |
+| 71 | 6 | `combat` | 161/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST DRIFTER 90/90hp | `tmove 1 7` — (4,5-4,6) 3S | (4,5-4,6) 3S |
+| 72 | 6 | `combat` | 161/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST DRIFTER 90/90hp | `tmove 1 8` — (3,5-4,5) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 56 dmg |
+| 73 | 6 | `combat` | 161/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST DRIFTER 34/90hp | `move 8` — (3,7-4,7) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 33 HP |
+| 74 | 6 | `combat` | 194/210hp +23shd 26atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST DRIFTER 34/90hp | `tmove 1 8` — (3,1-4,1) 3S | (3,1-4,1) 3S |
+| 75 | 6 | `combat` | 194/210hp +23shd 26atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST DRIFTER 34/90hp | `tmove 1 0` — (1,2-2,2) 3S | Took 3 dmg (23 blocked) |
+| 76 | 6 | `combat` | 191/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST DRIFTER 34/90hp | `move 4` — (2,2-3,2) 3D+3G +3gold | Took 26 dmg |
+| 77 | 6 | `combat` | 165/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST DRIFTER 34/90hp | `tmove 1 2` — (0,5-1,5) 3X ~26dmg | Dealt 26 dmg |
+| 78 | 6 | `combat` | 165/210hp 26atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST DRIFTER 8/90hp | `tmove 1 5` — (4,2-5,2) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 8 dmg; KO'd DUST DRIFTER; Cleared Lv 6 -> bounty_draft |
+| 79 | 6 | `bounty_draft` | 165/210hp 26atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | (wave cleared) | `pick 0` — Picked bounty IRON SIGHTS | Picked bounty IRON SIGHTS; Started Lv 7 (HP 165->207) |
+| 80 | 7 | `combat` | 207/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*RATTLER BANDIT 128/128hp (0/8) · [1]DUST OUTLAW 118/118hp (0/9) | `tmove 0 10` — (5,5-6,5) 4X ~44dmg +TURN | Dealt 80 dmg; +1 EXTRA TURN |
+| 81 | 7 | `combat` | 207/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*RATTLER BANDIT 48/128hp (0/8) · [1]DUST OUTLAW 118/118hp (0/9) | `tmove 0 1` — (0,6-1,6) 3X ~30dmg | Dealt 30 dmg |
+| 82 | 7 | `combat` | 207/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*RATTLER BANDIT 18/128hp (3/8) · [1]DUST OUTLAW 118/118hp (3/9) | `move 6` — (1,1-2,1) 5D+3T +TURN | +1 EXTRA TURN |
+| 83 | 7 | `combat` | 207/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*RATTLER BANDIT 18/128hp (3/8) · [1]DUST OUTLAW 118/118hp (3/9) | `tmove 0 7` — (6,3-6,4) 3S | (6,3-6,4) 3S |
+| 84 | 7 | `combat` | 207/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*RATTLER BANDIT 18/128hp (6/8) · [1]DUST OUTLAW 118/118hp (6/9) | `tmove 0 4` — (4,2-5,2) 3C +3cactus | +1 EXTRA TURN |
+| 85 | 7 | `combat` | 207/210hp 30atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6) | [0]*RATTLER BANDIT 18/128hp (6/8) · [1]DUST OUTLAW 118/118hp (6/9) | `move 2` — (3,4-4,4) 4G +TURN +4gold | +1 EXTRA TURN |
+| 86 | 7 | `combat` | 207/210hp 30atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 3/6) | [0]*RATTLER BANDIT 18/128hp (6/8) · [1]DUST OUTLAW 118/118hp (6/9) | `tmove 0 3` — (6,2-6,3) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 3 HP; Enemy cast RATTLER BANDIT: VENOM SHOT; Took 10 dmg (23 blocked) |
+| 87 | 7 | `combat` | 200/210hp 30atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 0/6) | [0]*RATTLER BANDIT 18/128hp (0/8) · [1]DUST OUTLAW 118/118hp (6/9) | `tmove 0 6` — (5,3-6,3) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 18 dmg; KO'd RATTLER BANDIT; Enemy cast DUST OUTLAW: SIX-SHOOTER; Took 57 dmg |
+| 88 | 7 | `combat` | 143/210hp 30atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 118/118hp (0/9) | `move 8` — (4,4-5,4) 4S +TURN | +1 EXTRA TURN |
+| 89 | 7 | `combat` | 143/210hp 30atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 118/118hp (0/9) | `tmove 1 8` — (4,6-5,6) 3X ~30dmg | Dealt 30 dmg; Enemy cast DUST OUTLAW: SIX-SHOOTER; Took 20 dmg |
+| 90 | 7 | `combat` | 123/210hp 30atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 88/118hp (0/9) | `tmove 1 4` — (3,5-4,5) 3G +3gold | (3,5-4,5) 3G +3gold |
+| 91 | 7 | `combat` | 123/210hp 30atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 88/118hp (0/9) | `tmove 1 1` — (1,6-1,7) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 64 dmg; Took 15 dmg |
+| 92 | 7 | `combat` | 108/210hp 30atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 24/118hp (0/9) | `tmove 1 7` — (6,2-6,3) 3G +3gold | (6,2-6,3) 3G +3gold |
+| 93 | 7 | `combat` | 108/210hp 30atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 24/118hp (3/9) | `tmove 1 1` — (0,2-1,2) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 24 dmg; KO'd DUST OUTLAW; Cleared Lv 7 -> bounty_draft |
+| 94 | 7 | `bounty_draft` | 108/210hp 30atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | (wave cleared) | `pick 2` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 8 (HP 108->161) |
+| 95 | 8 | `combat` | 161/210hp 32atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*DYNAMITE KID 140/140hp (0/8) · [1]DUST OUTLAW 124/124hp (0/9) | `move 10` — (4,1-4,2) 4D+3G +TURN +3gold | +1 EXTRA TURN |
+| 96 | 8 | `combat` | 161/210hp 32atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6) | [0]*DYNAMITE KID 140/140hp (0/8) · [1]DUST OUTLAW 124/124hp (0/9) | `move 5` — (3,4-4,4) 3D+3C +3cactus | Took 37 dmg |
+| 97 | 8 | `combat` | 124/210hp 32atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 3/6) | [0]*DYNAMITE KID 140/140hp (0/8) · [1]DUST OUTLAW 124/124hp (0/9) | `move 1` — (2,4-2,5) 4T +TURN | +1 EXTRA TURN |
+| 98 | 8 | `combat` | 124/210hp 32atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 3/6) | [0]*DYNAMITE KID 140/140hp (0/8) · [1]DUST OUTLAW 124/124hp (0/9) | `tmove 0 2` — (2,4-3,4) 3D+3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 77 dmg; Took 17 dmg |
+| 99 | 8 | `combat` | 107/210hp 32atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6) | [0]*DYNAMITE KID 63/140hp (4/8) · [1]DUST OUTLAW 124/124hp (4/9) | `tmove 0 1` — (2,2-3,2) 4G +TURN +4gold | +1 EXTRA TURN |
+| 100 | 8 | `combat` | 107/210hp 32atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 3/6) | [0]*DYNAMITE KID 63/140hp (4/8) · [1]DUST OUTLAW 124/124hp (4/9) | `tmove 0 7` — (5,6-6,6) 3X ~32dmg | Cast DUST CLOAK; Dealt 32 dmg; Healed 37 HP; Blocked 17 dmg |
+| 101 | 8 | `combat` | 144/210hp +9shd 32atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 0/6) | [0]*DYNAMITE KID 31/140hp (4/8) · [1]DUST OUTLAW 124/124hp (4/9) | `tmove 0 6` — (5,4-5,5) 3D+3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 31 dmg; KO'd DYNAMITE KID |
+| 102 | 8 | `combat` | 144/210hp +9shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 124/124hp (4/9) | `tmove 1 0` — (2,1-2,2) 3T | (2,1-2,2) 3T |
+| 103 | 8 | `combat` | 144/210hp +9shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 124/124hp (4/9) | `tmove 1 0` — (0,5-1,5) 3T | (0,5-1,5) 3T |
+| 104 | 8 | `combat` | 144/210hp +9shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 124/124hp (7/9) | `tmove 1 3` — (1,1-2,1) 3X ~32dmg | Dealt 32 dmg; Enemy cast DUST OUTLAW: SIX-SHOOTER; Took 11 dmg (9 blocked) |
+| 105 | 8 | `combat` | 133/210hp 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 92/124hp (0/9) | `move 7` — (2,4-3,4) 3C +3cactus | (2,4-3,4) 3C +3cactus |
+| 106 | 8 | `combat` | 133/210hp 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST OUTLAW 92/124hp (0/9) | `tmove 1 6` — (3,6-4,6) 3S | Took 16 dmg |
+| 107 | 8 | `combat` | 117/210hp 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST OUTLAW 92/124hp (0/9) | `tmove 1 2` — (1,2-1,3) 3X ~32dmg | Dealt 32 dmg |
+| 108 | 8 | `combat` | 117/210hp 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST OUTLAW 60/124hp (0/9) | `tmove 1 4` — (2,6-3,6) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 37 HP |
+| 109 | 8 | `combat` | 154/210hp +26shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 60/124hp (5/9) | `tmove 1 3` — (1,5-2,5) 4S +TURN | +1 EXTRA TURN |
+| 110 | 8 | `combat` | 154/210hp +26shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 60/124hp (5/9) | `tmove 1 0` — (1,4-1,5) 3C +3cactus | (1,4-1,5) 3C +3cactus |
+| 111 | 8 | `combat` | 154/210hp +26shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST OUTLAW 60/124hp (5/9) | `move 4` — (3,5-3,6) 4D +TURN | +1 EXTRA TURN |
+| 112 | 8 | `combat` | 154/210hp +26shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST OUTLAW 60/124hp (5/9) | `tmove 1 2` — (3,4-3,5) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Dealt 56 dmg; Healed 37 HP; +1 EXTRA TURN |
+| 113 | 8 | `combat` | 191/210hp +52shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 4/124hp (5/9) | `tmove 1 0` — (1,3-2,3) 3T | Blocked 16 dmg |
+| 114 | 8 | `combat` | 191/210hp +36shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 4/124hp (5/9) | `tmove 1 0` — (0,3-1,3) 3S | Blocked 16 dmg |
+| 115 | 8 | `combat` | 191/210hp +20shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [1]*DUST OUTLAW 4/124hp (5/9) | `tmove 1 1` — (1,4-1,5) 3C +3cactus | (1,4-1,5) 3C +3cactus |
+| 116 | 8 | `combat` | 191/210hp +20shd 32atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | [1]*DUST OUTLAW 4/124hp (8/9) | `tmove 1 2` — (1,4-1,5) 3X ~32dmg+3G +3gold | Dealt 4 dmg; KO'd DUST OUTLAW; Cleared Lv 8 -> bounty_draft |
+| 117 | 8 | `bounty_draft` | 191/210hp +20shd 32atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 3/6) | (wave cleared) | `pick 0` — Picked bounty IRON SIGHTS | Picked bounty IRON SIGHTS; Started Lv 9 (HP 191->210) |
+| 118 | 9 | `combat` | 210/210hp 36atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*DYNAMITE KID 146/146hp (0/8) · [1]RATTLER BANDIT 140/140hp (0/8) | `tmove 0 6` — (4,6-5,6) 3X ~36dmg | Dealt 36 dmg |
+| 119 | 9 | `combat` | 210/210hp 36atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6) | [0]*DYNAMITE KID 110/146hp (6/8) · [1]RATTLER BANDIT 140/140hp (7/8) | `tmove 0 3` — (3,3-3,4) 4D +TURN | +1 EXTRA TURN |
+| 120 | 9 | `combat` | 210/210hp 36atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6) | [0]*DYNAMITE KID 110/146hp (6/8) · [1]RATTLER BANDIT 140/140hp (7/8) | `tmove 0 0` — (1,4-1,5) 3X ~36dmg | Cast SNAP SHOT; Dealt 110 dmg; KO'd DYNAMITE KID; Took 15 dmg |
+| 121 | 9 | `combat` | 195/210hp 36atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6) | [1]*RATTLER BANDIT 140/140hp (7/8) | `tmove 1 2` — (3,0-4,0) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 15 HP; Enemy cast RATTLER BANDIT: VENOM SHOT; Took 7 dmg (26 blocked) |
+| 122 | 9 | `combat` | 203/210hp 36atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [1]*RATTLER BANDIT 140/140hp (0/8) | `move 7` — (2,5-2,6) 3X ~36dmg+3G +3gold | Cast SNAP SHOT; Dealt 122 dmg; +1 EXTRA TURN |
+| 123 | 9 | `combat` | 203/210hp 36atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [1]*RATTLER BANDIT 18/140hp (0/8) | `move 0` — (0,1-0,2) 3X ~36dmg | Dealt 18 dmg; KO'd RATTLER BANDIT; Cleared Lv 9 -> bounty_draft |
+| 124 | 9 | `bounty_draft` | 203/210hp 36atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | (wave cleared) | `pick 2` — Picked bounty IRON SIGHTS | Picked bounty IRON SIGHTS; Started Lv 10 (HP 203->210) |
+| 125 | 10 | `combat` | 210/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]*CANYON BRUTE 219/219hp (0/10) · [1]RATTLER BANDIT 146/146hp (0/8) | `tmove 1 0` — [target 1] (1,6-1,7) 3X ~40dmg | Targeted [1] RATTLER BANDIT; Dealt 40 dmg |
+| 126 | 10 | `combat` | 210/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]CANYON BRUTE 219/219hp (0/10) · [1]*RATTLER BANDIT 106/146hp (3/8) | `tmove 1 0` — (0,0-0,1) 3S | Took 18 dmg |
+| 127 | 10 | `combat` | 192/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6) | [0]CANYON BRUTE 219/219hp (0/10) · [1]*RATTLER BANDIT 106/146hp (3/8) | `tmove 1 0` — (2,1-3,1) 3G+3C +3gold +3cactus | (2,1-3,1) 3G+3C +3gold +3cactus |
+| 128 | 10 | `combat` | 192/210hp 40atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 3/6) | [0]CANYON BRUTE 219/219hp (0/10) · [1]*RATTLER BANDIT 106/146hp (6/8) | `tmove 1 9` — (6,5-6,6) 3G+3T FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 96 dmg |
+| 129 | 10 | `combat` | 192/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6) | [0]CANYON BRUTE 219/219hp (3/10) · [1]*RATTLER BANDIT 10/146hp (6/8) | `tmove 1 1` — (1,6-2,6) 3X ~40dmg | Dealt 10 dmg; KO'd RATTLER BANDIT |
+| 130 | 10 | `combat` | 192/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6) | [0]*CANYON BRUTE 219/219hp (3/10) | `tmove 0 0` — (0,1-0,2) 3S | (0,1-0,2) 3S |
+| 131 | 10 | `combat` | 192/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6) | [0]*CANYON BRUTE 219/219hp (6/10) | `move 3` — (1,2-1,3) 4X ~58dmg+3T +TURN | Dealt 58 dmg; +1 EXTRA TURN |
+| 132 | 10 | `combat` | 192/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6) | [0]*CANYON BRUTE 161/219hp (6/10) | `move 5` — (4,7-5,7) 3S | (4,7-5,7) 3S |
+| 133 | 10 | `combat` | 192/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6) | [0]*CANYON BRUTE 161/219hp (6/10) | `move 5` — (2,5-3,5) 4C +TURN FIRE:DUST_CLOAK | Cast DUST CLOAK; Dealt 56 dmg; Healed 18 HP; +1 EXTRA TURN |
+| 134 | 10 | `combat` | 210/210hp +26shd 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | [0]*CANYON BRUTE 105/219hp (6/10) | `move 0` — (0,2-1,2) 3S | (0,2-1,2) 3S |
+| 135 | 10 | `combat` | 210/210hp +26shd 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | [0]*CANYON BRUTE 105/219hp (9/10) | `move 1` — (2,0-3,0) 3X ~40dmg | Dealt 40 dmg |
+| 136 | 10 | `combat` | 210/210hp +26shd 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | [0]*CANYON BRUTE 65/219hp (9/10) | `move 7` — (3,2-3,3) 5D +TURN | +1 EXTRA TURN |
+| 137 | 10 | `combat` | 210/210hp +26shd 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | [0]*CANYON BRUTE 65/219hp (9/10) | `tmove 0 0` — (1,1-1,2) 3G +3gold | Enemy cast CANYON BRUTE: HEAVY BLAST; Took 22 dmg (26 blocked) |
+| 138 | 10 | `combat` | 188/210hp 40atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [0]*CANYON BRUTE 65/219hp (0/10) | `move 10` — (4,5-4,6) 3T | Dealt 48 dmg |
+| 139 | 10 | `combat` | 188/210hp 40atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [0]*CANYON BRUTE 17/219hp (3/10) | `tmove 0 0` — (0,1-0,2) 3T | Took 28 dmg |
+| 140 | 10 | `combat` | 160/210hp 40atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [0]*CANYON BRUTE 17/219hp (6/10) | `move 3` — (3,4-3,5) 3S | Took 20 dmg |
+| 141 | 10 | `combat` | 140/210hp 40atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6) | [0]*CANYON BRUTE 17/219hp (9/10) | `move 0` — (2,0-3,0) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 37 HP |
+| 142 | 10 | `combat` | 177/210hp +26shd 40atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [0]*CANYON BRUTE 17/219hp (9/10) | `tmove 0 1` — (3,2-4,2) 3S | (3,2-4,2) 3S |
+| 143 | 10 | `combat` | 177/210hp +26shd 40atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6) | [0]*CANYON BRUTE 17/219hp (9/10) | `tmove 0 5` — (4,4-5,4) 3C +3cactus | Enemy cast CANYON BRUTE: HEAVY BLAST; Took 42 dmg (26 blocked) |
+| 144 | 10 | `combat` | 135/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | [0]*CANYON BRUTE 17/219hp (0/10) | `tmove 0 0` — (0,6-1,6) 3T | (0,6-1,6) 3T |
+| 145 | 10 | `combat` | 135/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | [0]*CANYON BRUTE 17/219hp (0/10) | `move 3` — (2,3-3,3) 3T | (2,3-3,3) 3T |
+| 146 | 10 | `combat` | 135/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | [0]*CANYON BRUTE 17/219hp (3/10) | `tmove 0 0` — (3,2-3,3) 3D | Took 24 dmg |
+| 147 | 10 | `combat` | 111/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | [0]*CANYON BRUTE 17/219hp (3/10) | `tmove 0 4` — (5,2-5,3) 3X ~40dmg | Dealt 17 dmg; KO'd CANYON BRUTE; Cleared Lv 10 -> power_draft |
+| 148 | 10 | `power_draft` | 111/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6) | (wave cleared) | `pick 0` — Drafted GATLING VOLLEY (T3 tonic) | Drafted GATLING VOLLEY (T3 tonic); Started Lv 11 (HP 111->153) |
+| 149 | 11 | `combat` | 153/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]*BOUNTY HUNTER 188/188hp (0/9,0/9) · [1]DUST OUTLAW 140/140hp (0/9) | `move 6` — (3,5-3,6) 4T +TURN +4tonic | Dealt 48 dmg; +1 EXTRA TURN |
+| 150 | 11 | `combat` | 153/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 4/15) | [0]*BOUNTY HUNTER 140/188hp (0/9,0/9) · [1]DUST OUTLAW 140/140hp (0/9) | `move 7` — (4,4-4,5) 3T +3tonic | Took 19 dmg |
+| 151 | 11 | `combat` | 134/210hp 40atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 7/15) | [0]*BOUNTY HUNTER 140/188hp (0/9,0/9) · [1]DUST OUTLAW 140/140hp (0/9) | `tmove 0 7` — (3,4-4,4) 3T +3tonic | Took 19 dmg |
+| 152 | 11 | `combat` | 115/210hp 40atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 13/15) | [0]*BOUNTY HUNTER 140/188hp (5/9,0/9) · [1]DUST OUTLAW 140/140hp (0/9) | `tmove 0 5` — (3,2-3,3) 4G+3S +TURN FIRE:SNAP_SHOT | Cast SNAP SHOT, GATLING VOLLEY; Dealt 276 dmg; KO'd BOUNTY HUNTER; +1 EXTRA TURN |
+| 153 | 11 | `combat` | 115/210hp 40atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 5/6), [2]GATLING VOLLEY(T3 1/15) | [1]*DUST OUTLAW 4/140hp (0/9) | `move 6` — (1,3-2,3) 4T +TURN +4tonic | Dealt 4 dmg; KO'd DUST OUTLAW; Cleared Lv 11 -> bounty_draft |
+| 154 | 11 | `bounty_draft` | 115/210hp 40atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 5/6), [2]GATLING VOLLEY(T3 5/15) | (wave cleared) | `pick 0` — Picked bounty IRON SIGHTS | Picked bounty IRON SIGHTS; Started Lv 12 (HP 115->157) |
+| 155 | 12 | `combat` | 157/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]*CANYON BRUTE 237/237hp (0/10) · [1]DYNAMITE KID 165/165hp (0/8) | `tmove 1 15` — [target 1] (5,2-6,2) 4X ~64dmg +TURN | Targeted [1] DYNAMITE KID; Dealt 64 dmg; +1 EXTRA TURN |
+| 156 | 12 | `combat` | 157/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]CANYON BRUTE 237/237hp (0/10) · [1]*DYNAMITE KID 101/165hp (0/8) | `tmove 1 7` — (3,6-3,7) 4D +TURN | +1 EXTRA TURN |
+| 157 | 12 | `combat` | 157/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 3/15) | [0]CANYON BRUTE 237/237hp (0/10) · [1]*DYNAMITE KID 101/165hp (0/8) | `tmove 1 4` — (3,2-4,2) 3X ~44dmg | Dealt 44 dmg; Took 20 dmg |
+| 158 | 12 | `combat` | 137/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 3/15) | [0]CANYON BRUTE 237/237hp (0/10) · [1]*DYNAMITE KID 57/165hp (0/8) | `tmove 1 2` — (3,4-4,4) 3T +3tonic | (3,4-4,4) 3T +3tonic |
+| 159 | 12 | `combat` | 137/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 6/15) | [0]CANYON BRUTE 237/237hp (3/10) · [1]*DYNAMITE KID 57/165hp (0/8) | `tmove 1 0` — (1,3-1,4) 3D | (1,3-1,4) 3D |
+| 160 | 12 | `combat` | 137/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 6/15) | [0]CANYON BRUTE 237/237hp (6/10) · [1]*DYNAMITE KID 57/165hp (0/8) | `tmove 1 0` — (0,2-1,2) 3X ~44dmg | Dealt 44 dmg |
+| 161 | 12 | `combat` | 137/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 6/15) | [0]CANYON BRUTE 237/237hp (6/10) · [1]*DYNAMITE KID 13/165hp (3/8) | `tmove 1 0` — (1,3-2,3) 3D | (1,3-2,3) 3D |
+| 162 | 12 | `combat` | 137/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 6/15) | [0]CANYON BRUTE 237/237hp (9/10) · [1]*DYNAMITE KID 13/165hp (3/8) | `tmove 1 0` — (2,1-2,2) 3S | (2,1-2,2) 3S |
+| 163 | 12 | `combat` | 137/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 6/15) | [0]CANYON BRUTE 237/237hp (9/10) · [1]*DYNAMITE KID 13/165hp (3/8) | `tmove 1 2` — (2,3-2,4) 4C +TURN +4cactus | +1 EXTRA TURN |
+| 164 | 12 | `combat` | 137/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 6/15) | [0]CANYON BRUTE 237/237hp (9/10) · [1]*DYNAMITE KID 13/165hp (3/8) | `tmove 1 4` — (5,3-6,3) 3X ~44dmg | Dealt 13 dmg; KO'd DYNAMITE KID; Took 21 dmg |
+| 165 | 12 | `combat` | 116/210hp 44atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 6/15) | [0]*CANYON BRUTE 237/237hp (9/10) | `move 6` — (6,0-6,1) 3T +3tonic | Cast DUST CLOAK; Healed 37 HP; Blocked 21 dmg |
+| 166 | 12 | `combat` | 153/210hp +5shd 44atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 9/15) | [0]*CANYON BRUTE 237/237hp (9/10) | `tmove 0 5` — (2,2-2,3) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 105 dmg |
+| 167 | 12 | `combat` | 153/210hp +5shd 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 9/15) | [0]*CANYON BRUTE 132/237hp (9/10) | `tmove 0 1` — (1,4-2,4) 3T +3tonic | Enemy cast CANYON BRUTE: HEAVY BLAST; Took 44 dmg (5 blocked) |
+| 168 | 12 | `combat` | 109/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 10/15) | [0]*CANYON BRUTE 132/237hp (0/10) | `move 4` — (4,3-4,4) 4C +TURN +4cactus | +1 EXTRA TURN |
+| 169 | 12 | `combat` | 109/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 10/15) | [0]*CANYON BRUTE 132/237hp (0/10) | `tmove 0 0` — (0,3-0,4) 5X ~84dmg+3S +TURN | Dealt 84 dmg; +1 EXTRA TURN |
+| 170 | 12 | `combat` | 109/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 10/15) | [0]*CANYON BRUTE 48/237hp (0/10) | `tmove 0 4` — (4,3-5,3) 3T +3tonic | (4,3-5,3) 3T +3tonic |
+| 171 | 12 | `combat` | 109/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 13/15) | [0]*CANYON BRUTE 48/237hp (3/10) | `move 2` — (3,4-3,5) 3S | Cast DUST CLOAK; Healed 37 HP; Enemy cast CANYON BRUTE: HEAVY BLAST; Took 32 dmg (26 blocked) |
+| 172 | 12 | `combat` | 114/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 11/15) | [0]*CANYON BRUTE 48/237hp (0/10) | `tmove 0 1` — (1,2-2,2) 4T +TURN FIRE:GATLING_VOLLEY | Cast GATLING VOLLEY; Dealt 48 dmg; KO'd CANYON BRUTE; Cleared Lv 12 -> bounty_draft |
+| 173 | 12 | `bounty_draft` | 114/210hp 44atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | (wave cleared) | `pick 1` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 13 (HP 114->167) |
+| 174 | 13 | `combat` | 167/210hp 46atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]*BOUNTY HUNTER 203/203hp (0/9,0/9) · [1]RATTLER BANDIT 164/164hp (0/8) · [2]DUST OUTLAW 151/151hp (0/9) | `move 9` — (5,1-6,1) 4C +TURN +4cactus | Dealt 55 dmg; +1 EXTRA TURN |
+| 175 | 13 | `combat` | 167/210hp 46atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 0/15) | [0]*BOUNTY HUNTER 148/203hp (0/9,0/9) · [1]RATTLER BANDIT 164/164hp (0/8) · [2]DUST OUTLAW 151/151hp (0/9) | `move 2` — (3,3-3,4) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 40 HP; Took 13 dmg (29 blocked) |
+| 176 | 13 | `combat` | 194/210hp 46atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 0/15) | [0]*BOUNTY HUNTER 148/203hp (0/9,0/9) · [1]RATTLER BANDIT 164/164hp (0/8) · [2]DUST OUTLAW 151/151hp (0/9) | `move 4` — (4,5-5,5) 3S+3C +3cactus | Took 19 dmg |
+| 177 | 13 | `combat` | 175/210hp 46atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 0/15) | [0]*BOUNTY HUNTER 148/203hp (0/9,3/9) · [1]RATTLER BANDIT 164/164hp (0/8) · [2]DUST OUTLAW 151/151hp (3/9) | `tmove 0 0` — (0,4-1,4) 3T +3tonic | (0,4-1,4) 3T +3tonic |
+| 178 | 13 | `combat` | 175/210hp 46atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 3/15) | [0]*BOUNTY HUNTER 148/203hp (0/9,3/9) · [1]RATTLER BANDIT 164/164hp (0/8) · [2]DUST OUTLAW 151/151hp (6/9) | `tmove 0 0` — (1,3-2,3) 3D | Dealt 64 dmg |
+| 179 | 13 | `combat` | 175/210hp 46atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 6/15) | [0]*BOUNTY HUNTER 84/203hp (0/9,3/9) · [1]RATTLER BANDIT 164/164hp (3/8) · [2]DUST OUTLAW 151/151hp (6/9) | `tmove 0 1` — (3,3-4,3) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 35 HP; Enemy cast DUST OUTLAW: SIX-SHOOTER; Blocked 20 dmg |
+| 180 | 13 | `combat` | 210/210hp +9shd 46atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 6/15) | [0]*BOUNTY HUNTER 84/203hp (0/9,3/9) · [1]RATTLER BANDIT 164/164hp (3/8) · [2]DUST OUTLAW 151/151hp (0/9) | `tmove 0 0` — (0,4-1,4) 3X ~46dmg | Dealt 46 dmg |
+| 181 | 13 | `combat` | 210/210hp +9shd 46atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 6/15) | [0]*BOUNTY HUNTER 38/203hp (6/9,3/9) · [1]RATTLER BANDIT 164/164hp (3/8) · [2]DUST OUTLAW 151/151hp (0/9) | `tmove 0 6` — (1,2-2,2) 4T +TURN +4tonic | Cast SNAP SHOT; Dealt 38 dmg; KO'd BOUNTY HUNTER; +1 EXTRA TURN |
+| 182 | 13 | `combat` | 210/210hp +9shd 46atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 10/15) | [1]*RATTLER BANDIT 164/164hp (3/8) · [2]DUST OUTLAW 151/151hp (0/9) | `move 4` — (1,6-1,7) 4X ~67dmg +TURN | Dealt 67 dmg; +1 EXTRA TURN |
+| 183 | 13 | `combat` | 210/210hp +9shd 46atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 4/6), [2]GATLING VOLLEY(T3 10/15) | [1]*RATTLER BANDIT 97/164hp (3/8) · [2]DUST OUTLAW 151/151hp (0/9) | `tmove 1 0` — (0,2-1,2) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK |
+| 184 | 13 | `combat` | 210/210hp +38shd 46atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 10/15) | [1]*RATTLER BANDIT 97/164hp (3/8) · [2]DUST OUTLAW 151/151hp (3/9) | `tmove 1 2` — (3,6-4,6) 3G+3T +3gold +3tonic | (3,6-4,6) 3G+3T +3gold +3tonic |
+| 185 | 13 | `combat` | 210/210hp +38shd 46atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 13/15) | [1]*RATTLER BANDIT 97/164hp (6/8) · [2]DUST OUTLAW 151/151hp (3/9) | `tmove 1 0` — (2,4-3,4) 3X ~46dmg | Dealt 46 dmg |
+| 186 | 13 | `combat` | 210/210hp +38shd 46atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 13/15) | [1]*RATTLER BANDIT 51/164hp (6/8) · [2]DUST OUTLAW 151/151hp (6/9) | `tmove 1 1` — (3,3-3,4) 3T FIRE:GATLING_VOLLEY | Cast GATLING VOLLEY; Dealt 202 dmg; KO'd RATTLER BANDIT; KO'd DUST OUTLAW; Cleared Lv 13 -> bounty_draft |
+| 187 | 13 | `bounty_draft` | 210/210hp +38shd 46atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 1/6), [2]GATLING VOLLEY(T3 1/15) | (wave cleared) | `pick 0` — Picked bounty IRON SIGHTS | Picked bounty IRON SIGHTS; Started Lv 14 (HP 210->210) |
+| 188 | 14 | `combat` | 210/210hp 50atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]*CANYON BRUTE 255/255hp (0/10) · [1]BOUNTY HUNTER 210/210hp (0/9,0/9) · [2]DYNAMITE KID 177/177hp (0/8) | `tmove 2 9` — [target 2] (4,5-4,6) 3X ~50dmg | Targeted [2] DYNAMITE KID; Dealt 50 dmg; +1 EXTRA TURN |
+| 189 | 14 | `combat` | 210/210hp 50atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]CANYON BRUTE 255/255hp (0/10) · [1]BOUNTY HUNTER 210/210hp (0/9,0/9) · [2]*DYNAMITE KID 127/177hp (0/8) | `tmove 2 4` — (3,5-4,5) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 127 dmg; KO'd DYNAMITE KID |
+| 190 | 14 | `combat` | 210/210hp 50atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]*CANYON BRUTE 255/255hp (0/10) · [1]BOUNTY HUNTER 210/210hp (3/9,0/9) | `tmove 0 5` — (3,3-3,4) 4T +TURN +4tonic | Dealt 130 dmg; +1 EXTRA TURN |
+| 191 | 14 | `combat` | 210/210hp 50atk · [0]SNAP SHOT(T1 4/6), [1]DUST CLOAK(T1 3/6), [2]GATLING VOLLEY(T3 4/15) | [0]*CANYON BRUTE 125/255hp (0/10) · [1]BOUNTY HUNTER 210/210hp (3/9,0/9) | `tmove 0 0` — (1,3-1,4) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 125 dmg; KO'd CANYON BRUTE; Took 22 dmg |
+| 192 | 14 | `combat` | 188/210hp 50atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6), [2]GATLING VOLLEY(T3 4/15) | [1]*BOUNTY HUNTER 210/210hp (6/9,0/9) | `move 0` — (1,5-1,6) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 22 HP; Enemy cast BOUNTY HUNTER: SNIPE; Blocked 26 dmg |
+| 193 | 14 | `combat` | 210/210hp +3shd 50atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 4/15) | [1]*BOUNTY HUNTER 210/210hp (0/9,0/9) | `tmove 1 0` — (3,3-3,4) 3D | Took 19 dmg (3 blocked) |
+| 194 | 14 | `combat` | 191/210hp 50atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 4/15) | [1]*BOUNTY HUNTER 210/210hp (3/9,5/9) | `move 0` — (0,2-0,3) 3X ~50dmg | Dealt 50 dmg |
+| 195 | 14 | `combat` | 191/210hp 50atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6), [2]GATLING VOLLEY(T3 4/15) | [1]*BOUNTY HUNTER 160/210hp (3/9,8/9) | `tmove 1 11` — (5,4-6,4) 3D | Took 26 dmg |
+| 196 | 14 | `combat` | 165/210hp 50atk · [0]SNAP SHOT(T1 1/6), [1]DUST CLOAK(T1 3/6), [2]GATLING VOLLEY(T3 4/15) | [1]*BOUNTY HUNTER 160/210hp (3/9,8/9) | `tmove 1 9` — (6,3-6,4) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 40 HP; +1 EXTRA TURN |
+| 197 | 14 | `combat` | 205/210hp +29shd 50atk · [0]SNAP SHOT(T1 5/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 4/15) | [1]*BOUNTY HUNTER 160/210hp (3/9,8/9) | `tmove 1 9` — (4,0-4,1) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 132 dmg; Took 19 dmg (29 blocked) |
+| 198 | 14 | `combat` | 186/210hp 50atk · [0]SNAP SHOT(T1 2/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 4/15) | [1]*BOUNTY HUNTER 28/210hp (7/9,8/9) | `tmove 1 5` — (5,2-5,3) 3X ~50dmg | Dealt 28 dmg; KO'd BOUNTY HUNTER; Cleared Lv 14 -> bounty_draft |
+| 199 | 14 | `bounty_draft` | 186/210hp 50atk · [0]SNAP SHOT(T1 2/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 4/15) | (wave cleared) | `pick 1` — Picked bounty BANDOLIER CHARGE | Picked bounty BANDOLIER CHARGE; Started Lv 15 (HP 186->210) |
+| 200 | 15 | `combat` | 210/210hp 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]*EL DIABLO - BANDIT BOSS 506/506hp (0/9,0/10) · [1]DYNAMITE KID 183/183hp (0/8) · [2]RATTLER BANDIT 176/176hp (0/8) | `tmove 1 1` — [target 1] (0,3-1,3) 3X ~52dmg | Targeted [1] DYNAMITE KID; Dealt 52 dmg; Took 23 dmg |
+| 201 | 15 | `combat` | 187/210hp 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6), [2]GATLING VOLLEY(T3 3/15) | [0]EL DIABLO - BANDIT BOSS 506/506hp (3/9,3/10) · [1]*DYNAMITE KID 131/183hp (3/8) · [2]RATTLER BANDIT 176/176hp (3/8) | `tmove 1 2` — (3,5-3,6) 3X ~52dmg | Dealt 52 dmg; Took 23 dmg |
+| 202 | 15 | `combat` | 164/210hp 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 3/6), [2]GATLING VOLLEY(T3 3/15) | [0]EL DIABLO - BANDIT BOSS 506/506hp (3/9,3/10) · [1]*DYNAMITE KID 79/183hp (3/8) · [2]RATTLER BANDIT 176/176hp (3/8) | `tmove 1 4` — (4,2-5,2) 3C FIRE:DUST_CLOAK | Cast DUST CLOAK; Healed 44 HP |
+| 203 | 15 | `combat` | 208/210hp +32shd 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 3/15) | [0]EL DIABLO - BANDIT BOSS 506/506hp (6/9,3/10) · [1]*DYNAMITE KID 79/183hp (6/8) · [2]RATTLER BANDIT 176/176hp (3/8) | `tmove 1 0` — (1,1-2,1) 3T +3tonic | (1,1-2,1) 3T +3tonic |
+| 204 | 15 | `combat` | 208/210hp +32shd 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 6/15) | [0]EL DIABLO - BANDIT BOSS 506/506hp (6/9,3/10) · [1]*DYNAMITE KID 79/183hp (6/8) · [2]RATTLER BANDIT 176/176hp (3/8) | `tmove 1 0` — (2,1-2,2) 3S | Enemy cast EL DIABLO - BANDIT BOSS: DUAL VOLLEY, DYNAMITE KID: TNT TOSS; Took 50 dmg (32 blocked) |
+| 205 | 15 | `combat` | 158/210hp 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 6/15) | [0]EL DIABLO - BANDIT BOSS 506/506hp (0/9,3/10) · [1]*DYNAMITE KID 79/183hp (0/8) · [2]RATTLER BANDIT 176/176hp (3/8) | `tmove 1 6` — (4,2-4,3) 6T +TURN +6tonic | +1 EXTRA TURN |
+| 206 | 15 | `combat` | 158/210hp 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 12/15) | [0]EL DIABLO - BANDIT BOSS 506/506hp (0/9,3/10) · [1]*DYNAMITE KID 79/183hp (0/8) · [2]RATTLER BANDIT 176/176hp (3/8) | `tmove 1 2` — (2,5-3,5) 3T FIRE:GATLING_VOLLEY | Cast GATLING VOLLEY; Dealt 469 dmg; KO'd DYNAMITE KID; KO'd RATTLER BANDIT; Took 71 dmg |
+| 207 | 15 | `combat` | 87/210hp 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 0/15) | [0]*EL DIABLO - BANDIT BOSS 292/506hp (0/9,3/10) | `tmove 0 5` — (2,0-3,0) 3T +3tonic | (2,0-3,0) 3T +3tonic |
+| 208 | 15 | `combat` | 87/210hp 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 3/15) | [0]*EL DIABLO - BANDIT BOSS 292/506hp (0/9,6/10) | `tmove 0 0` — (0,6-1,6) 3X ~52dmg | Dealt 125 dmg |
+| 209 | 15 | `combat` | 87/210hp 52atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 3/15) | [0]*EL DIABLO - BANDIT BOSS 167/506hp (3/9,6/10) | `tmove 0 8` — (4,4-4,5) 3G FIRE:SNAP_SHOT | Cast SNAP SHOT; Dealt 150 dmg |
+| 210 | 15 | `combat` | 87/210hp 52atk · [0]SNAP SHOT(T1 0/6), [1]DUST CLOAK(T1 0/6), [2]GATLING VOLLEY(T3 3/15) | [0]*EL DIABLO - BANDIT BOSS 17/506hp (3/9,9/10) | `move 6` — (3,4-4,4) 3G+3T +3gold +3tonic | Enemy cast EL DIABLO - BANDIT BOSS: DIABLO CURSE; Took 22 dmg; Enemy healed 32 HP |
+| 211 | 15 | `combat` | 65/210hp 52atk · [0]SNAP SHOT(T1 3/6), [1]DUST CLOAK(T1 3/6), [2]GATLING VOLLEY(T3 6/15) | [0]*EL DIABLO - BANDIT BOSS 49/506hp (3/9,0/10) | `tmove 0 2` — (3,2-3,3) 3X ~52dmg | Dealt 49 dmg; KO'd EL DIABLO - BANDIT BOSS; Cleared Lv 15 -> VICTORY! |
 
 <details>
-<summary>Board States & Raw JSON Replies by Turn (129 steps)</summary>
+<summary>Board States & Raw JSON Replies by Turn (211 steps)</summary>
 
 ```text
-#001 Lv01 T01 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=827p(384c)+9o 404ms
-  r0:CCSSXTTD r1:DTDXSXCC r2:SXTGXTTG r3:CSXDGTTG r4:DXTCXSXS r5:TSDXCDGC r6:XDTXGDCS
-#002 Lv01 T02 [combat] reply={"t":0,"m":7} -> tmove 0 7 | tok=864p(384c)+9o 387ms
-  r0:CCTCTDTD r1:DTDSDTGD r2:SXTGCTCG r3:CSXDGGSG r4:DXTCXGXS r5:TSDXCDGC r6:XDTXGDCS
-#003 Lv01 T03 [combat] reply={"m":9} -> move 9 | tok=898p(384c)+5o 446ms
-  r0:CXTGTDTD r1:DTDSDTGD r2:SCTTCTCG r3:CCSCGGSG r4:DTTSCGXS r5:TSDGCDGC r6:XDTDGDCS
-#004 Lv01 T04 [combat] reply={"m":9} -> move 9 | tok=883p(384c)+5o 441ms
-  r0:CXSCTXTD r1:DTTGDDGD r2:SCDSGTCG r3:CCSGDGSG r4:DTTSTGXS r5:TSDGDDGC r6:XDTDGDCS
-#005 Lv01 T05 [combat] reply={"m":7} -> move 7 | tok=881p(384c)+5o 427ms
-  r0:CXSTDDTD r1:DTSCTXGD r2:SCTGDDCG r3:CCDSGTSG r4:DTSGDGXS r5:TSTSTGGC r6:XDTGGDCS
-#006 Lv01 T06 [combat] reply={"m":0} -> move 0 | tok=837p(384c)+5o 443ms
-  r0:CCXTTGXD r1:DXXGSDTD r2:SXSCDCGG r3:CDDSDCCG r4:DTGTGTSS r5:TSTCDGXC r6:XDTGTDCS
-#007 Lv01 T07 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=754p(384c)+9o 506ms
-  r0:GGXTTGXD r1:CSCGSDTD r2:DGXCDCGG r3:SCSSDCCG r4:CDDTGTSS r5:DSGCDGXC r6:XDTGTDCS
-#008 Lv01 T08 [combat] reply={"m":1} -> move 1 | tok=758p(384c)+5o 399ms
-  r0:GGXTSXXD r1:CSCTSGTD r2:DGXGXSGG r3:SCSCXCCG r4:CDDSGCSS r5:DSGCDGXC r6:XDTGTDCS
-#009 Lv01 T09 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=797p(384c)+9o 508ms
-  r0:GGXTDGDD r1:CSCTGXXD r2:DGXGCGTG r3:SCSXTXGG r4:CDDSGCSS r5:DSGCDGXC r6:XDTGTDCS
-#010 Lv01 T10 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=761p(384c)+9o 389ms
-  r0:GGXTDTDC r1:CSCTDXXD r2:DGXCCGTG r3:SCSXTXGG r4:CDDSGCSS r5:DSGCDGXC r6:XDTGTDCS
-#011 Lv01 T11 [combat] reply={"m":4} -> move 4 | tok=835p(384c)+5o 680ms
-  r0:GGTDGTDC r1:CSCTDXXD r2:DGTTDGTG r3:SCCSTXGG r4:CDDSGCSS r5:DSGCDGXC r6:XDTGTDCS
-#012 Lv01 T12 [combat] reply={"t":0,"m":4} -> tmove 0 4 | tok=801p(384c)+9o 402ms
-  r0:GGTTGTGX r1:CSCDDTDC r2:DGTSDXXD r3:SCCDSXTG r4:CDDSGCSS r5:DSGCDGXC r6:XDTGTDCS
-#013 Lv01 T12 [bounty_draft] reply={"p":2} -> pick 2 | tok=664p(384c)+5o 411ms
-#014 Lv02 T01 [combat] reply={"m":9} -> move 9 | tok=895p(384c)+5o 399ms
-  r0:GDGTCGCS r1:DGTGDSCC r2:CDDTXDSG r3:XDCGXCSS r4:SCXXGCDX r5:CXDGSXTT r6:TCSGSSGT
-#015 Lv02 T02 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=829p(384c)+9o 509ms
-  r0:GDGXDGCS r1:DGTDTSCC r2:CDDXSDSG r3:XDCGCCSS r4:SCXTDCDX r5:CXDGSXTT r6:TCSTSSGT
-#016 Lv02 T03 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=820p(384c)+9o 591ms
-  r0:TTCXDGCS r1:DSTDTSCC r2:CDDXSDSG r3:XTTGCCSS r4:SXXTDCDX r5:CXDGSXTT r6:TCSTSSGT
-#017 Lv02 T04 [combat] reply={"t":0,"m":4} -> tmove 0 4 | tok=801p(384c)+9o 483ms
-  r0:GTSSCTCS r1:TGCXDGCC r2:DTTDTSSG r3:CGDXSDSS r4:SSXGCCDX r5:CDDTDCTT r6:TCTGSXGT
-#018 Lv02 T05 [combat] reply={"m":0} -> move 0 | tok=817p(384c)+5o 393ms
-  r0:GTCTTXXC r1:TGCXCTCS r2:DTTDDGCC r3:CGDXTDSG r4:SSXGCCDX r5:CDDTDCTT r6:TCTGSXGT
-#019 Lv02 T06 [combat] reply={"t":0,"m":8} -> tmove 0 8 | tok=815p(384c)+9o 427ms
-  r0:CCGDCXXC r1:TCCXCTCS r2:DTTDDGCC r3:CGDXTDSG r4:SSXGCCDX r5:CDDTDCTT r6:TCTGSXGT
-#020 Lv02 T07 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=771p(384c)+9o 480ms
-  r0:CDSGCXSX r1:TDGDCTCS r2:DXCXDGGC r3:CTTDTDTG r4:SGDXCCDX r5:CSXGTCTT r6:TCTGSXGT
-#021 Lv02 T08 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=771p(384c)+9o 397ms
-  r0:CTGGCXSX r1:CDSDCTCS r2:XGGXDGGC r3:CDTDTDTG r4:SGDXCCDX r5:CSXGTCTT r6:TCTGSXGT
-#022 Lv02 T09 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=762p(384c)+9o 506ms
-  r0:TTGGCXSX r1:CDSDCTCS r2:DGGXXGGC r3:XDTGTDTG r4:SGDXCCDX r5:CSXGTCTT r6:TCTGSXGT
-#023 Lv02 T10 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=764p(384c)+9o 517ms
-  r0:GDTGCXSX r1:TXGDCTCS r2:CSTXXGGC r3:XTTGTDTG r4:SGDXCCDX r5:CSXGTCTT r6:TCTGSXGT
-#024 Lv02 T10 [bounty_draft] reply={"p":1} -> pick 1 | tok=663p(384c)+5o 457ms
-#025 Lv03 T01 [combat] reply={"m":0} -> move 0 | tok=910p(384c)+5o 414ms
-  r0:SCXCXDGX r1:GDCDGDCG r2:GTXTGXGD r3:CCXDDTDS r4:GGSSGTCD r5:DSSCXGGS r6:CGGCGCTX
-#026 Lv03 T02 [combat] reply={"m":5} -> move 5 | tok=878p(384c)+5o 470ms
-  r0:GSGCDCDS r1:CGSGDGGX r2:CDDGCDCG r3:XDSTCXGS r4:XTGDDTCD r5:DGSCSGGS r6:CGGCGCTX
-#027 Lv03 T03 [combat] reply={"m":0} -> move 0 | tok=841p(384c)+5o 398ms
-  r0:TXCCXCDS r1:GSSGDGGX r2:GDDGXCCG r3:XDSTCXGS r4:XTGDDTCD r5:DGSCSGGS r6:CGGCGCTX
-#028 Lv03 T04 [combat] reply={"m":3} -> move 3 | tok=844p(384c)+5o 401ms
-  r0:TGXTTXDS r1:GTSGDGGX r2:GXDGXCCG r3:XXSTCXGS r4:XSTDDTCD r5:DDSCSGGS r6:CDGCGCTX
-#029 Lv03 T05 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=751p(384c)+9o 509ms
-  r0:XGXTTXTS r1:TTSGDGDX r2:GGDGXCGC r3:TXSTCXDS r4:GSTDDTCD r5:DDSCSGGS r6:CDGCGCTX
-#030 Lv03 T06 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=750p(384c)+9o 515ms
-  r0:GTSXDCXS r1:TTSGDGDX r2:GGDGXCGC r3:TXSTCXDS r4:GSTDDTCD r5:DDSCSGGS r6:CDGCGCTX
-#031 Lv03 T07 [combat] reply={"m":1} -> move 1 | tok=780p(384c)+5o 578ms
-  r0:TXGDCCXS r1:DCDGDGDX r2:GCCGDCGC r3:TXDTCXDS r4:GSTDDTCD r5:DDSCSGGS r6:CDGCGCTX
-#032 Lv03 T08 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=762p(384c)+9o 423ms
-  r0:TXCSTCXS r1:DCDGDGDX r2:GCCTXCGC r3:TXDTCXDS r4:GSTDDTCD r5:DDSCSGGS r6:CDGCGCTX
-#033 Lv03 T09 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=750p(384c)+9o 453ms
-  r0:TCXSDXDS r1:DTDGTCXX r2:GSCTDGDC r3:TXDTXCGS r4:GSTDCXDD r5:DDSCDTCS r6:CDGCSCTX
-#034 Lv03 T10 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=808p(384c)+9o 402ms
-  r0:TCXDDSTS r1:DTDGTCGS r2:GSCTDGTC r3:TXDSXCGS r4:GSDGCXDD r5:DDSCDTCS r6:CDGCSCTX
-#035 Lv03 T11 [combat] reply={"m":4} -> move 4 | tok=826p(384c)+5o 446ms
-  r0:TCXTDSTS r1:DTXSGCGS r2:GSCDDGTC r3:TXDSXCGS r4:GSDGCXDD r5:DDSCDTCS r6:CDGCSCTX
-#036 Lv03 T12 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=777p(384c)+9o 482ms
-  r0:TCXTDSCG r1:DTXSGCGX r2:GSCDDTTS r3:TXDSXCTC r4:GSDGCXDD r5:DDSCDTCS r6:CDGCSCTX
-#037 Lv03 T13 [combat] reply={"m":2} -> move 2 | tok=862p(384c)+5o 473ms
-  r0:TCXDDSCG r1:DCCTGCGX r2:GTSSDTTS r3:TSSCSCTC r4:GSXGCXDD r5:DDSCDTCS r6:CDGCSCTX
-#038 Lv03 T14 [combat] reply={"t":1,"m":6} -> tmove 1 6 | tok=798p(384c)+9o 492ms
-  r0:TGTCDSCG r1:DCXDDCGX r2:GCCTGTTS r3:TTSCDCTC r4:GSXGCXDD r5:DDSCDTCS r6:CDGCSCTX
-#039 Lv03 T15 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=748p(384c)+9o 515ms
-  r0:TGTCDSCG r1:DCXXDCGX r2:GCCGGTTS r3:TTSXDCTC r4:GSXCGXDD r5:DDSDDTCS r6:CDGTSCTX
-#040 Lv03 T16 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=768p(384c)+9o 471ms
-  r0:TGTSCDCG r1:DCXXSXCX r2:GCCGDSGS r3:TTSXGCTC r4:GSXCGXDD r5:DDSDDTCS r6:CDGTSCTX
-#041 Lv03 T17 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=764p(384c)+9o 521ms
-  r0:DDSSXDCG r1:TGCSCSCX r2:DCTGDSGS r3:GCCXGCTC r4:TTSCGXDD r5:GSXSDTCS r6:CDGTSCTX
-#042 Lv03 T17 [bounty_draft] reply={"p":2} -> pick 2 | tok=661p(384c)+5o 380ms
-#043 Lv04 T01 [combat] reply={"t":0,"m":9} -> tmove 0 9 | tok=905p(384c)+9o 391ms
-  r0:TDTGDXDS r1:CGXGGDDC r2:XGTSCGCX r3:TTCXSSTD r4:CDCXXGXS r5:XCGGTTDD r6:CSCTDSXX
-#044 Lv04 T02 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=931p(384c)+9o 387ms
-  r0:TDTGDXDS r1:CGXGGDDC r2:XGCSCGCX r3:TTXXSSTD r4:CDTXXGXS r5:XGXGTTDD r6:CSTTDSXX
-#045 Lv04 T03 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=813p(384c)+9o 511ms
-  r0:XCXCXXTS r1:TSTSGDDC r2:CCTGXXCX r3:XTXSCSTD r4:CDXCSGXS r5:XGTGTTDD r6:CSTTDSXX
-#046 Lv04 T04 [combat] reply={"m":0} -> move 0 | tok=830p(384c)+5o 472ms
-  r0:XCDXGXTS r1:TSXCXXDC r2:CCTSGDCX r3:XTTGXXTD r4:CDXSCSXS r5:XGXCSGDD r6:CSTGDSXX
-#047 Lv04 T05 [combat] reply={"t":0,"m":2} -> tmove 0 2 | tok=806p(384c)+9o 388ms
-  r0:XCXXCDTS r1:TSDCGXDC r2:CCTSGDCX r3:XTTGXXTD r4:CDXSCSXS r5:XGXCSGDD r6:CSTGDSXX
-#048 Lv04 T06 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=763p(384c)+9o 534ms
-  r0:CSDGSDTS r1:TSDCCXDC r2:CCTSDDCX r3:XTTXCXTD r4:CDXSGSXS r5:XGXCSGDD r6:CSTGDSXX
-#049 Lv04 T07 [combat] reply={"m":2} -> move 2 | tok=827p(384c)+5o 455ms
-  r0:CSTDDTTS r1:TSXGSDDC r2:CCSCCXCX r3:XTDSDDTD r4:CDDTCXXS r5:XGTCGGDD r6:CSTGDSXX
-#050 Lv04 T08 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=801p(384c)+9o 432ms
-  r0:CSDXXDCS r1:TCTDXTTC r2:CGXGSXCX r3:XTDSDDTD r4:CDDTCXXS r5:XGTCGGDD r6:CSTGDSXX
-#051 Lv04 T09 [combat] reply={"m":3} -> move 3 | tok=847p(384c)+5o 470ms
-  r0:CXDSSDCS r1:TSTXDTTC r2:CCSDTSCX r3:XTDSDDTD r4:CDTDCXXS r5:XGXCGGDD r6:CSDGDSXX
-#052 Lv04 T10 [combat] reply={"t":1,"m":8} -> tmove 1 8 | tok=840p(384c)+9o 404ms
-  r0:CXCDDGCS r1:TSDSSDTC r2:CCTXDTCX r3:XTSSTSTD r4:CDTDCXXS r5:XGXCGGDD r6:CSDGDSXX
-#053 Lv04 T11 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=823p(384c)+9o 396ms
-  r0:CXTXCDCS r1:TSCSXGTC r2:CCDSTTCX r3:XTTXSTTD r4:CDTDCXXS r5:XGXCGGDD r6:CSDGDSXX
-#054 Lv04 T12 [combat] reply={"t":1,"m":8} -> tmove 1 8 | tok=837p(384c)+9o 409ms
-  r0:DGCDCDCS r1:CDTSXGTC r2:TSDSTTCX r3:XTTXSTTD r4:CDTDCXXS r5:XGXCGGDD r6:CSDGDSXX
-#055 Lv04 T13 [combat] reply={"t":1,"m":6} -> tmove 1 6 | tok=879p(384c)+9o 506ms
-  r0:DGCDCDCS r1:CDTCXGTC r2:TSDXTTCX r3:XTTSXTTD r4:CDTSCXXS r5:XGXCGGDD r6:CSDGDSXX
-#056 Lv04 T14 [combat] reply={"t":1,"m":3} -> tmove 1 3 | tok=811p(384c)+9o 382ms
-  r0:DGXGCDCS r1:CDTTGXTC r2:TSXDSTCX r3:XTSSGSTD r4:CDCSCXXS r5:XGXCGGDD r6:CSDGDSXX
-#057 Lv04 T15 [combat] reply={"m":4} -> move 4 | tok=822p(384c)+5o 515ms
-  r0:DGGCDXCS r1:CDXGCDTC r2:TSTTGXCX r3:XTXDGTTD r4:CDCSCXXS r5:XGXCGGDD r6:CSDGDSXX
-#058 Lv04 T16 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=839p(384c)+9o 485ms
-  r0:DTTDDXCS r1:DGGCCDTC r2:CDXGGXCX r3:XSXDGTTD r4:CDCSCXXS r5:XGXCGGDD r6:CSDGDSXX
-#059 Lv04 T16 [bounty_draft] reply={"p":2} -> pick 2 | tok=664p(384c)+5o 483ms
-#060 Lv05 T01 [combat] reply={"t":1,"m":8} -> tmove 1 8 | tok=931p(384c)+9o 448ms
-  r0:DTXCSXTG r1:GTGXXGGD r2:TSXXDCGS r3:STSCDCCT r4:GXDSTSTD r5:CSCCSDCX r6:CSSXTXGT
-#061 Lv05 T02 [combat] reply={"t":1,"m":3} -> tmove 1 3 | tok=824p(384c)+9o 450ms
-  r0:DDSGSXTG r1:GXXCXGGD r2:STGXDCGS r3:SGSCDCCT r4:GXDSTSTD r5:CSCCSDCX r6:CSSXTXGT
-#062 Lv05 T03 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=849p(384c)+9o 410ms
-  r0:DDXSXXTG r1:GDSGSGGD r2:STGCDCGS r3:SGSCDCCT r4:GXDSTSTD r5:CSCCSDCX r6:CSSXTXGT
-#063 Lv05 T04 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=819p(384c)+9o 490ms
-  r0:DDCTSDDG r1:GDSXDGTD r2:STGTSTGS r3:SGSCDCCT r4:GXDTDCTD r5:CSCGTDCX r6:CSSXTXGT
-#064 Lv05 T05 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=746p(384c)+9o 412ms
-  r0:DDCTGCDG r1:GDSXXGTD r2:STGTSTGS r3:SGSCXCCT r4:GXDTDCTD r5:CSCGTDCX r6:CSSXTXGT
-#065 Lv05 T06 [combat] reply={"m":1} -> move 1 | tok=893p(384c)+5o 465ms
-  r0:DDCDSTDG r1:GDSCGCDD r2:STGGTGTS r3:SGSTSTGT r4:GXDTDCTD r5:CSCGTDCX r6:CSSXTXGT
-#066 Lv05 T07 [combat] reply={"m":4} -> move 4 | tok=886p(384c)+5o 430ms
-  r0:DDGDSCDG r1:GDCDSTDD r2:STSCTCTS r3:SGSTSTGT r4:GXDTDCTD r5:CSCGTDCX r6:CSSXTXGT
-#067 Lv05 T08 [combat] reply={"m":8} -> move 8 | tok=880p(384c)+5o 468ms
-  r0:DDGCDDTG r1:GDCSSXDD r2:STSGTCTS r3:SGSTXTGT r4:GXDTDCTD r5:CSCGTDCX r6:CSSXTXGT
-#068 Lv05 T09 [combat] reply={"m":6} -> move 6 | tok=885p(384c)+5o 407ms
-  r0:DTCCSXGG r1:DTCCXSGG r2:SCDXDDXD r3:STGDTXCS r4:GGCGTCTT r5:CXDTDGCX r6:CSCGDCGT
-#069 Lv05 T10 [combat] reply={"m":4} -> move 4 | tok=888p(384c)+5o 935ms
-  r0:TGDDSXGG r1:DDCCXSGG r2:DGCCDDXD r3:SCDXTXCS r4:STCDTCTT r5:CXDTDGCX r6:CSCGDCGT
-#070 Lv05 T11 [combat] reply={"m":9} -> move 9 | tok=906p(384c)+5o 541ms
-  r0:TGTDSXGG r1:DDGCXSGG r2:DGCCDDXD r3:SDGXTXCS r4:STDDTCTT r5:CXDTDGCX r6:CSCGDCGT
-#071 Lv05 T12 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=807p(384c)+9o 410ms
-  r0:CTDDSTTS r1:DTDCXXGG r2:DSCCDSGG r3:SDGXTDXD r4:STDDCXCS r5:CXDTDGCX r6:CSCGDCGT
-#072 Lv05 T13 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=763p(384c)+9o 397ms
-  r0:XSGGSTTS r1:DTGGXXGG r2:SSCDDSGG r3:DTDCTDXD r4:DTGXCXCS r5:XXDTDGCX r6:SSCGDCGT
-#073 Lv05 T14 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=777p(384c)+9o 422ms
-  r0:CGSSCTTS r1:GXDCSXGG r2:SDDCXSGG r3:XSGGTDXD r4:SSGXCXCS r5:XXDTDGCX r6:SSCGDCGT
-#074 Lv05 T15 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=754p(384c)+9o 568ms
-  r0:CXCDGTTS r1:GSTGCXGG r2:DTDTXSGG r3:XGSDTDXD r4:SXTXCXCS r5:XXDTDGCX r6:SSCGDCGT
-#075 Lv05 T15 [power_draft] reply={"p":2} -> pick 2 | tok=694p(384c)+5o 523ms
-#076 Lv06 T01 [combat] reply={"t":0,"m":11} -> tmove 0 11 | tok=1041p(384c)+9o 382ms
-  r0:XSTCTSXD r1:CSXDDXSG r2:SXXSSCSC r3:CXGCDXGS r4:TCDDXTGG r5:CXCXTXXS r6:SGTDXTGX
-#077 Lv06 T02 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=930p(384c)+9o 391ms
-  r0:XSCXDGGD r1:CSTCSSDG r2:SXXDGXDC r3:CXXSSCXS r4:TCGCTXXG r5:CXCTSTSS r6:SGTDDTSX
-#078 Lv06 T03 [combat] reply={"t":1,"m":8} -> tmove 1 8 | tok=932p(384c)+9o 523ms
-  r0:GXGXDDGS r1:XGCCSSDD r2:CGTDGXDC r3:SDXSSCXS r4:CSXCTXXG r5:TSGTSTSS r6:SGTDDTSX
-#079 Lv06 T04 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=929p(384c)+9o 474ms
-  r0:GXGGTSGG r1:XGCDCDGS r2:CGTXCGDD r3:SDXCDGDC r4:CSXDSCCS r5:TSGSGDXG r6:SGTCSTSX
-#080 Lv06 T05 [combat] reply={"t":1,"m":8} -> tmove 1 8 | tok=885p(384c)+9o 517ms
-  r0:GTSGTSGG r1:XGCDCDGS r2:CGXTCGDD r3:SDGCDGDC r4:CSCDSCCS r5:TSGSGDXG r6:SGTCSTSX
-#081 Lv06 T06 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=962p(384c)+9o 494ms
-  r0:GTSSXTDG r1:XGCGDGGS r2:CGXTXSGD r3:SDGCCGDC r4:CSCDTGDS r5:TSGGCDXG r6:SGTCDTSX
-#082 Lv06 T07 [combat] reply={"m":2} -> move 2 | tok=940p(384c)+5o 378ms
-  r0:GTSSXDDG r1:XGCGDXGS r2:CGXTXCSD r3:SDGCCDDC r4:CSCDTTDS r5:TSGGCDXG r6:SGTCDTSX
-#083 Lv06 T08 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=1003p(384c)+9o 507ms
-  r0:GTSDDGDG r1:XGCSTCGS r2:CGXGGCSD r3:SDGTGGDC r4:CSCDTTDS r5:TSGGCDXG r6:SGTCDTSX
-#084 Lv06 T08 [bounty_draft] reply={"p":0} -> pick 0 | tok=682p(384c)+5o 501ms
-#085 Lv07 T01 [combat] reply={"m":3} -> move 3 | tok=1093p(384c)+5o 478ms
-  r0:XDDSXSST r1:DCDSSTGX r2:CTSCTTST r3:TXXGGXTX r4:CTSTTSSD r5:TGXSSTCS r6:TDGTXSCG
-#086 Lv07 T02 [combat] reply={"m":12} -> move 12 | tok=1045p(384c)+5o 382ms
-  r0:XDDTGGDT r1:DCDSXTGX r2:CTSCTTST r3:TXXGGXTX r4:CTSTTSSD r5:TGXSSTCS r6:TDGTXSCG
-#087 Lv07 T03 [combat] reply={"t":0,"m":15} -> tmove 0 15 | tok=1062p(384c)+9o 431ms
-  r0:XDDCSGDT r1:DCDTGTGX r2:CTSTGGST r3:TXXSXTTX r4:CTSCTTSD r5:TGXGGXCS r6:TDGTXSCG
-#088 Lv07 T04 [combat] reply={"t":0,"m":13} -> tmove 0 13 | tok=1003p(384c)+9o 490ms
-  r0:XDDCSGDT r1:CCDTGTGX r2:GTSTGGST r3:TXXSXTTX r4:XCSCTTSD r5:DGXGGXCS r6:CDGTXSCG
-#089 Lv07 T05 [combat] reply={"t":0,"m":9} -> tmove 0 9 | tok=932p(384c)+9o 480ms
-  r0:CSSCGGDT r1:XCGCSTGX r2:CSDTGGST r3:GCDTGTTX r4:TTSSXTSD r5:DCSCTXCS r6:CDXTXSCG
-#090 Lv07 T06 [combat] reply={"m":8} -> move 8 | tok=888p(384c)+5o 497ms
-  r0:CSTXCDDT r1:XCDGTGGX r2:CSSDSDST r3:GCGGTGTX r4:TTDSCTSD r5:DSDDSGCS r6:CDXCTSCG
-#091 Lv07 T07 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=808p(384c)+9o 425ms
-  r0:SXGSCDDT r1:CSTXTGGX r2:XCDGSDST r3:CSSDTGTX r4:GCGGCTSD r5:TTDSSGCS r6:CSXCTSCG
-#092 Lv07 T08 [combat] reply={"m":7} -> move 7 | tok=951p(384c)+5o 479ms
-  r0:DSXSTDCT r1:STTSXTDX r2:STXCCDGT r3:CSGSDGSX r4:CCDTTDTD r5:GCSSTGSS r6:CSXXSGCG
-#093 Lv07 T09 [combat] reply={"m":7} -> move 7 | tok=927p(384c)+5o 399ms
-  r0:SSXSTDCT r1:XTTSXTDX r2:GTXCCDGT r3:DSGSDGSX r4:DCDTTDTD r5:SGSSTGSS r6:SSXXSGCG
-#094 Lv07 T10 [combat] reply={"t":1,"m":3} -> tmove 1 3 | tok=791p(384c)+9o 442ms
-  r0:XTDGTDCT r1:SSXDXTDX r2:XTTCCDGT r3:GTXCDGSX r4:DSGSTDTD r5:DCDTTGSS r6:SGXXSGCG
-#095 Lv07 T11 [combat] reply={"m":3} -> move 3 | tok=812p(384c)+5o 438ms
-  r0:XTCCTSCT r1:SSDGSXCX r2:XTXDTTDT r3:GTTCXDGX r4:DSXCCXSD r5:DCGSDCSS r6:SGDTTSCG
-#096 Lv07 T12 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=801p(384c)+9o 420ms
-  r0:XTCCTCTC r1:SSDGSSCT r2:XTXDTXCX r3:GTTCXTDT r4:DSXCCDGX r5:DCGSDXSD r6:SGDTTCCG
-#097 Lv07 T13 [combat] reply={"t":1,"m":6} -> tmove 1 6 | tok=835p(384c)+9o 490ms
-  r0:TGDSTCTC r1:XDDCSSCT r2:SXCGTXCX r3:GSTCXTDT r4:DSXCCDGX r5:DCGSDXSD r6:SGDTTCCG
-#098 Lv07 T14 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=828p(384c)+9o 402ms
-  r0:TTXXTCTC r1:XGDCSSCT r2:SXGDTXCX r3:GSTXXTDT r4:DSXSCDGX r5:DCGSDXSD r6:SGDTTCCG
-#099 Lv07 T15 [combat] reply={"m":2} -> move 2 | tok=838p(384c)+5o 475ms
-  r0:TTXTSCXT r1:XGDXTCCT r2:SXGCSSTX r3:GSTDTTDT r4:DSXSCDGX r5:DCGSDXSD r6:SGDTTCCG
-#100 Lv07 T16 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=837p(384c)+9o 508ms
-  r0:TTXTSCXC r1:XGDXTCCD r2:SXGCSSXS r3:GSTDTTDT r4:DSXSCDGX r5:DCGSDXSD r6:SGDTTCCG
-#101 Lv07 T17 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=796p(384c)+9o 736ms
-  r0:TTXTSCTC r1:XGDXDCXD r2:SXGCGGCX r3:GSTDTXDT r4:DSXSCTGX r5:DCGSDXSD r6:SGDTTCCG
-#102 Lv07 T17 [bounty_draft] reply={"p":1} -> pick 1 | tok=688p(384c)+5o 435ms
-#103 Lv08 T01 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=887p(384c)+9o 493ms
-  r0:TTXTXSST r1:GCDTSGTX r2:CCSCTCGT r3:GDDSDSXC r4:XSXGDXCT r5:CTTXSGSS r6:DXCTDGCX
-#104 Lv08 T02 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=876p(384c)+9o 399ms
-  r0:TCTCDDTT r1:GTXTXGTX r2:CCDTTCGT r3:GCSCSSXC r4:XSXGDXCT r5:CTTXSGSS r6:DXCTDGCX
-#105 Lv08 T03 [combat] reply={"m":8} -> move 8 | tok=892p(384c)+5o 429ms
-  r0:CTGXTCTT r1:GXXCDDTX r2:CCDTXGGT r3:GCCTTCXC r4:XSXGDXCT r5:CTTXSGSS r6:DXCTDGCX
-#106 Lv08 T04 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=934p(384c)+9o 464ms
-  r0:CTGXTTCX r1:GXXCDCTT r2:CCDTXDTX r3:GCCTTGGT r4:XSXGDCXC r5:CTTXGXCT r6:DXCTDGCX
-#107 Lv08 T05 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=947p(384c)+9o 424ms
-  r0:CCXGTTCX r1:CDCCDCTT r2:GTGTXDTX r3:GCDTTGGT r4:XSXGDCXC r5:CTTXGXCT r6:DXCTDGCX
-#108 Lv08 T06 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=842p(384c)+9o 470ms
-  r0:DSXCTXCX r1:CDXGDCTT r2:GTGTXDTX r3:GCDTTGGT r4:XSXGDCXC r5:CTTXGXCT r6:DXCTDGCX
-#109 Lv08 T07 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=833p(384c)+9o 500ms
-  r0:DSXCTXDD r1:CDXGDCXD r2:GTGTXDSG r3:GCDTTGCG r4:XSXGDCTC r5:CTTXGXCT r6:DXCTDGCX
-#110 Lv08 T08 [combat] reply={"t":0,"m":3} -> tmove 0 3 | tok=930p(384c)+9o 421ms
-  r0:DSXCTTDC r1:CDXGDXDD r2:GTGTXCXD r3:GCDTTDDG r4:XSXGDGXG r5:CTTXGXST r6:DXCTDGTX
-#111 Lv08 T09 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=842p(384c)+9o 489ms
-  r0:DSXCTTCC r1:CDXGDXXD r2:GTGTXCTX r3:GCDTTDSG r4:XSXGDGXG r5:CTTXGXST r6:DXCTDGTX
-#112 Lv08 T10 [combat] reply={"t":0,"m":6} -> tmove 0 6 | tok=880p(384c)+9o 374ms
-  r0:DSXCDGTC r1:CDXGDTCD r2:GTGTGCTX r3:GCDTSTSG r4:XSXGTGXG r5:CTTXGXST r6:DXCTDGTX
-#113 Lv08 T11 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=879p(384c)+9o 500ms
-  r0:DCTSDGTC r1:CDGXDTCD r2:GSXCGCTX r3:GDXGSTSG r4:XTGTTGXG r5:CCDTGXST r6:DSCGDGTX
-#114 Lv08 T12 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=910p(384c)+9o 503ms
-  r0:XDCGTXDC r1:DDTXXGTD r2:CCSCCGCX r3:GDSGDTTG r4:GSXTGCSG r5:XDGGDTXT r6:DSDTDSST
-#115 Lv08 T13 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=853p(384c)+9o 525ms
-  r0:XGCXDCDC r1:DCTGTGTD r2:CSSCCGCX r3:GCSGDTTG r4:GSXTGCSG r5:XDGGDTXT r6:DSDTDSST
-#116 Lv08 T14 [combat] reply={"t":1,"m":3} -> tmove 1 3 | tok=802p(384c)+9o 497ms
-  r0:GCGXDCDC r1:XCCGTGTD r2:DDTCCGCX r3:CDSGDTTG r4:GGCTGCSG r5:GCXGDTXT r6:XSGTDSST
-#117 Lv08 T15 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=795p(384c)+9o 453ms
-  r0:GCGXSGCC r1:XCCGDCDD r2:DDTCTGTX r3:CDSGXGCG r4:GGCTDCSG r5:GCXGCTXT r6:XSGTGSST
-#118 Lv08 T16 [combat] reply={"m":0} -> move 0 | tok=818p(384c)+5o 495ms
-  r0:GSDTTGGD r1:XSGXSSCC r2:DDTGTXTX r3:CCSGXSCG r4:GGCTDCSG r5:GCXGCTXT r6:XSGTGSST
-#119 Lv08 T17 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=860p(384c)+9o 491ms
-  r0:GSDCTGGD r1:XSCTSSCC r2:DDTGTXTX r3:CCSTXSCG r4:GGCTDCSG r5:GCXGCTXT r6:XSGTGSST
-#120 Lv08 T18 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=1033p(384c)+9o 425ms
-  r0:GSTSGSCD r1:XSDSTSCC r2:DDCCSXTX r3:CCSCXSCG r4:GGCGDCSG r5:GCXGCTXT r6:XSGTGSST
-#121 Lv08 T18 [bounty_draft] reply={"p":1} -> pick 1 | tok=688p(384c)+5o 461ms
-#122 Lv09 T01 [combat] reply={"m":5} -> move 5 | tok=1012p(384c)+5o 415ms
-  r0:DCTDCCDD r1:TSGGXDXC r2:STSTGSTX r3:TCSSTGSS r4:TXTDTCST r5:XTTDGDXX r6:CXGTDGCG
-#123 Lv09 T02 [combat] reply={"t":0,"m":9} -> tmove 0 9 | tok=985p(384c)+9o 397ms
-  r0:TCTDCCDD r1:TSGGXDXC r2:CSSTGSTX r3:CCSSTGSS r4:DXTDTCST r5:XTTDGDXX r6:CXGTDGCG
-#124 Lv09 T03 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=1048p(384c)+9o 632ms
-  r0:TCTTDDXS r1:TSGDCXDD r2:CXSGXCXC r3:CCSTGDTX r4:DSTSTGST r5:TSTDTCXX r6:CCGTGGCG
-#125 Lv09 T04 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=794p(384c)+9o 441ms
-  r0:TCSCSXTT r1:TGXTXSTS r2:CXGDCSXD r3:CCTGXDTX r4:DSXTGDST r5:TSGSTGXX r6:CCTDTCCG
-#126 Lv09 T05 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=841p(384c)+9o 411ms
-  r0:TCSGDTXT r1:TGXTSDDS r2:CXGDGTGD r3:CCTGCDGX r4:DSXTGDST r5:TSGSTGXX r6:CCTDTCCG
-#127 Lv09 T06 [combat] reply={"m":1} -> move 1 | tok=973p(384c)+5o 508ms
-  r0:TCSTXTST r1:TGXGGDSS r2:CXGTGGXD r3:CCTDDTTX r4:DSXGDDGT r5:TSGSSDSX r6:CCTDGGXG
-#128 Lv09 T07 [combat] reply={"t":0,"m":11} -> tmove 0 11 | tok=945p(384c)+9o 396ms
-  r0:TCXDCTST r1:TCSTXDSS r2:CXXTGGXD r3:CCTDDTTX r4:DSXGDDGT r5:TSGSSDSX r6:CCTDGGXG
-#129 Lv09 T08 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=811p(384c)+9o 371ms
-  r0:SGDGCDCG r1:TXTDTDCX r2:TSSTCSSC r3:CGXTXSSX r4:DSTDGTXT r5:TCXSDXGS r6:CCTDSTSD
+#001 Lv01 T01 [combat] reply={"m":4} -> move 4 | tok=820p(384c)+5o 449ms
+  r0:XGDSSDTS r1:TGDTCXGT r2:CDCTSTCD r3:GTCSCCTC r4:CGSDDXCS r5:DTTGDDGD r6:SGCXSCCG
+#002 Lv01 T02 [combat] reply={"m":0} -> move 0 | tok=841p(384c)+5o 488ms
+  r0:XGDSSDXX r1:TGDTSXSS r2:CDCTCDST r3:GTCSSXTD r4:CGSDDXGS r5:DTTGDDGD r6:SGCXSCCG
+#003 Lv01 T03 [combat] reply={"m":4} -> move 4 | tok=830p(384c)+5o 407ms
+  r0:XGDSSTCS r1:TGDTXCGT r2:CDCTCCST r3:GTCSSTTD r4:CGSDDTGS r5:DTTGDDGD r6:SGCXSCCG
+#004 Lv01 T04 [combat] reply={"m":11} -> move 11 | tok=861p(384c)+5o 495ms
+  r0:XGSTSDCS r1:TGDSXTGT r2:CDDSSCST r3:GTCTXCTD r4:CGCTCTGS r5:DTTGDTGD r6:SGCXSCCG
+#005 Lv01 T05 [combat] reply={"m":5} -> move 5 | tok=817p(384c)+5o 381ms
+  r0:XGGTSDGS r1:TDSDXTXT r2:CCDGSCST r3:GTCTXCCD r4:CGCSCTGS r5:DTGSDTSD r6:SGCXSCTC
+#006 Lv01 T06 [combat] reply={"t":0,"m":4} -> tmove 0 4 | tok=764p(384c)+9o 412ms
+  r0:XTSTSGCC r1:TTDDXGGS r2:CGCGSCXT r3:GGXTXGST r4:CDGSCDCD r5:DTSSDTGS r6:STDXSCSD
+#007 Lv01 T07 [combat] reply={"m":5} -> move 5 | tok=817p(384c)+5o 517ms
+  r0:XTSGGTCC r1:TTDXSGGS r2:CGCCXGXT r3:GGXSSCST r4:CDGTXGCD r5:DTSGCTGS r6:STDTXCSD
+#008 Lv01 T07 [bounty_draft] reply={"p":1} -> pick 1 | tok=664p(384c)+5o 1027ms
+#009 Lv02 T01 [combat] reply={"m":2} -> move 2 | tok=901p(384c)+5o 437ms
+  r0:DDGTGTXS r1:TTGGSSXC r2:TSSCXGDX r3:DCCSDXGX r4:GGTCCXSC r5:TGCSGSGD r6:CTDGSXXD
+#010 Lv02 T02 [combat] reply={"m":3} -> move 3 | tok=934p(384c)+5o 408ms
+  r0:DDGTGXXS r1:TTGGSGCG r2:TSSCGSDX r3:DCCSDTGS r4:GGTCCSSC r5:TGCSGSGD r6:CTDGSXXD
+#011 Lv02 T03 [combat] reply={"m":0} -> move 0 | tok=899p(384c)+5o 483ms
+  r0:DDTXSTXS r1:TTGTXSCG r2:TSSCTSDX r3:DCCSDTGS r4:GGTCCSSC r5:TGCSGSGD r6:CTDGSXXD
+#012 Lv02 T04 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=895p(384c)+9o 432ms
+  r0:CGXGSTXS r1:DDGXXSCG r2:TSSCTSDX r3:DCCSDTGS r4:GGTCCSSC r5:TGCSGSGD r6:CTDGSXXD
+#013 Lv02 T04 [bounty_draft] reply={"p":2} -> pick 2 | tok=655p(384c)+5o 472ms
+#014 Lv03 T01 [combat] reply={"m":4} -> move 4 | tok=836p(512c)+5o 411ms
+  r0:SXXCSXTT r1:TCDXTCTD r2:XCGCXDCG r3:DTCDXCXD r4:GTGSGCTX r5:CSGTSXTS r6:CSSDCDDT
+#015 Lv03 T02 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=955p(512c)+9o 480ms
+  r0:SXXCSGTT r1:TCDXTXTD r2:XCGCXSDG r3:DTCDXGXD r4:GTGSGXTX r5:CSGTSXTS r6:CSSDCDDT
+#016 Lv03 T03 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=861p(384c)+9o 584ms
+  r0:STXXSGXC r1:TCDCTGTD r2:XCGCXSDG r3:DTCDGGXD r4:GTGSGXTX r5:CSGTSSTS r6:CSSDCDDT
+#017 Lv03 T04 [combat] reply={"t":0,"m":3} -> tmove 0 3 | tok=916p(384c)+9o 417ms
+  r0:STGSCSXG r1:TTGDTGXC r2:XCTCXTTD r3:DTDDSCDG r4:GTTSGCTD r5:CSDTSSTS r6:CSSDCDDT
+#018 Lv03 T05 [combat] reply={"t":0,"m":10} -> tmove 0 10 | tok=939p(384c)+9o 546ms
+  r0:STXGCSXG r1:SGGSTGXC r2:TDGDXTTD r3:XGCCSCDG r4:GCTSGCTD r5:CSDTSSTS r6:CSSDCDDT
+#019 Lv03 T06 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=962p(384c)+9o 448ms
+  r0:STTXTDTG r1:SGXGSSXC r2:TDGSXSXD r3:XGGDTGDG r4:GCTGTCTD r5:CSDTXSTS r6:CSSDCDDT
+#020 Lv03 T07 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=774p(384c)+9o 385ms
+  r0:SXSDGSDG r1:SDXSTCTC r2:TDCDXDXD r3:XGXDXSXG r4:GCTGTGDD r5:CSDTTCTS r6:CSSCXSTT
+#021 Lv03 T08 [combat] reply={"t":0,"m":3} -> tmove 0 3 | tok=764p(384c)+9o 398ms
+  r0:SXSDTSDG r1:SDXCGSTC r2:TDCTTCXD r3:XGXTXDXG r4:GCTSXSDD r5:CSDGTGCS r6:CSSCXSTT
+#022 Lv03 T09 [combat] reply={"t":0,"m":3} -> tmove 0 3 | tok=869p(384c)+9o 416ms
+  r0:SXSDCTGD r1:SDDGCTDG r2:TDCCTSTC r3:XGXTSGXD r4:GCTTGCXG r5:CSDSGSCS r6:CSSCTSTT
+#023 Lv03 T10 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=854p(384c)+9o 477ms
+  r0:SXSXCGGD r1:SDDGSTDG r2:TDCGDTTC r3:XGXSXSXD r4:GCTDSCXG r5:CSDSGSCS r6:CSSCTSTT
+#024 Lv03 T11 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=807p(384c)+9o 393ms
+  r0:SXSXCGDC r1:SDDGCDGD r2:TDCGSTDG r3:XGXSDGTC r4:GCTDXGXD r5:CSDSCTXG r6:CSSCGTCS
+#025 Lv03 T12 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=864p(384c)+9o 388ms
+  r0:TXSXCXGX r1:XDDGCGGC r2:XDCGSTDG r3:SGXSDGTC r4:SGTDXGXD r5:TSDSCTXG r6:XSSCGTCS
+#026 Lv03 T13 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=747p(384c)+9o 403ms
+  r0:TTSXCTDG r1:TDDGCXGX r2:XDCGSTDC r3:SGXSDGTC r4:SGTDXGXD r5:TSDSCTXG r6:XSSCGTCS
+#027 Lv03 T14 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=716p(384c)+9o 496ms
+  r0:CGCXCTDG r1:GDSGCXGX r2:TXDGSTDC r3:STCSDGTC r4:GDTDXGXD r5:TDDSCTXG r6:XGSCGTCS
+#028 Lv03 T15 [combat] reply={"m":0} -> move 0 | tok=789p(384c)+5o 486ms
+  r0:TSGDCTDG r1:CGTXCXGX r2:GGCGSTDC r3:TDSGDGTC r4:SXDSXGXD r5:GDCSCTXG r6:XGSCGTCS
+#029 Lv03 T16 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=807p(384c)+9o 520ms
+  r0:TTSGCTDG r1:CDTXCXGX r2:GTCGSTDC r3:TDGDDGTC r4:SXDXXGXD r5:GDCGCTXG r6:XGSCGTCS
+#030 Lv03 T17 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=838p(384c)+9o 481ms
+  r0:TTCDSXXG r1:CDGGCGDX r2:GTGXTCDC r3:TDTGCCGC r4:SXCXSTTD r5:GDCGCTXG r6:XGSCGXCS
+#031 Lv03 T17 [bounty_draft] reply={"p":1} -> pick 1 | tok=664p(384c)+5o 408ms
+#032 Lv04 T01 [combat] reply={"t":0,"m":7} -> tmove 0 7 | tok=857p(512c)+9o 518ms
+  r0:CCGGSDTT r1:DSTTGTCG r2:DCTGDSDX r3:GGCXXGDD r4:STDXXDXX r5:DSCTCSSX r6:TGDXGXDT
+#033 Lv04 T02 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=810p(384c)+9o 486ms
+  r0:CCGTSGXT r1:DSTGSDDS r2:DCTTGTSX r3:GGCGDSST r4:STDXXGCG r5:DSCTCSSD r6:TGDXGXDT
+#034 Lv04 T03 [combat] reply={"m":5} -> move 5 | tok=804p(384c)+5o 401ms
+  r0:CDDCDGXT r1:DSTCSDDS r2:DCSXTTSX r3:GGCTDSST r4:STDXXGCG r5:DSCTCSSD r6:TGDXGXDT
+#035 Lv04 T04 [combat] reply={"t":0,"m":8} -> tmove 0 8 | tok=895p(384c)+9o 478ms
+  r0:CDDGDDXT r1:DSTXGGDS r2:DCSTCSSX r3:GGCSTSST r4:STDCXGCG r5:DSCTCSSD r6:TGDXGXDT
+#036 Lv04 T05 [combat] reply={"t":0,"m":10} -> tmove 0 10 | tok=899p(384c)+9o 509ms
+  r0:CDCXCSGT r1:DSDXDDXS r2:DCTGDGDX r3:GGSCGSST r4:STCGCGCG r5:DSDXXSSD r6:TGDXGXDT
+#037 Lv04 T06 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=792p(384c)+9o 493ms
+  r0:CDXGSCTT r1:DSCDTSGS r2:DCDDTDXX r3:GGTXGSST r4:STSXCGCG r5:DSDGDSSD r6:TGDXGSDT
+#038 Lv04 T07 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=972p(384c)+9o 411ms
+  r0:CDGXSXTT r1:DDGDXSGS r2:DSXGSDXX r3:GCCDTSST r4:SGDXSCCG r5:DSSDCSSD r6:TGDGGDDT
+#039 Lv04 T08 [combat] reply={"m":5} -> move 5 | tok=839p(384c)+5o 481ms
+  r0:CDGSCTSD r1:DDXDSGSS r2:DSGXDCTX r3:GCCDSSGT r4:SGDXCDXG r5:DSSDTSSD r6:TGDGGDDT
+#040 Lv04 T09 [combat] reply={"m":4} -> move 4 | tok=794p(384c)+5o 379ms
+  r0:SSCXCTSD r1:STGSSGSS r2:CDGDDCTX r3:DSXXSSGT r4:DGGDCDXG r5:CDCXTSSD r6:TSDGGDDT
+#041 Lv04 T10 [combat] reply={"m":3} -> move 3 | tok=851p(384c)+5o 430ms
+  r0:SSDCCTSD r1:STTDSGSS r2:CDSTDCTX r3:DSCXSSGT r4:DGDSCDXG r5:CDCDTSSD r6:TSDGGDDT
+#042 Lv04 T11 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=746p(384c)+9o 461ms
+  r0:SDDXSGSD r1:SSDXCTSS r2:CTTCSGTX r3:DDSDDCGT r4:DSCTCDXG r5:CGDXTSSD r6:TSCGGDDT
+#043 Lv04 T12 [combat] reply={"m":0} -> move 0 | tok=857p(384c)+5o 477ms
+  r0:SDXCTGSD r1:SSDXSTSS r2:CTTXCGTX r3:DSTCSCGT r4:DSCTCDXG r5:CGDXTSSD r6:TSCGGDDT
+#044 Lv04 T13 [combat] reply={"m":2} -> move 2 | tok=912p(384c)+5o 416ms
+  r0:DGCXTSCD r1:SDGXGGTS r2:CTGGCSGX r3:DSCTSCGT r4:DSDDCDXG r5:CGDXTSSD r6:TSCGGDDT
+#045 Lv04 T13 [bounty_draft] reply={"p":2} -> pick 2 | tok=663p(384c)+5o 496ms
+#046 Lv05 T01 [combat] reply={"t":1,"m":13} -> tmove 1 13 | tok=945p(384c)+9o 630ms
+  r0:DGGTTXCD r1:CXGTTGGS r2:XDTDGTGS r3:XDSCXGXT r4:DCTGCDXS r5:SXDXXCDX r6:GSGDTSDS
+#047 Lv05 T02 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=917p(384c)+9o 496ms
+  r0:DGDTXDCD r1:CXGCTXGS r2:XDGTTGSS r3:XDTDGGCT r4:DCSCXDGS r5:SDTGCCGD r6:GSGDTSDS
+#048 Lv05 T03 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=811p(384c)+9o 467ms
+  r0:DSTGXXCD r1:SGDTXTGS r2:GXGCTGSS r3:DSGDGDCT r4:CGSCXXDS r5:SCTGCCGD r6:GSGDTSDS
+#049 Lv05 T04 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=865p(384c)+9o 498ms
+  r0:DSTCCGCD r1:SGDGTTGS r2:GXGCXGSS r3:DSGDGDCT r4:CGSCXXDS r5:SCTGCCGD r6:GSGDTSDS
+#050 Lv05 T05 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=824p(384c)+9o 489ms
+  r0:GDDTGXGD r1:DSTGTTGS r2:SXDCXGSS r3:DSGDGDCT r4:CGSCXXDS r5:SCTGCCGD r6:GSGDTSDS
+#051 Lv05 T06 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=912p(384c)+9o 504ms
+  r0:GDTDSSGD r1:DSDGGXGS r2:SXDCXGSS r3:DSGDGDCT r4:CGSCXXDS r5:SCTGCCGD r6:GSGDTSDS
+#052 Lv05 T07 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=902p(384c)+9o 486ms
+  r0:GDTCSSCD r1:DSDDSSGS r2:SXDCXXSS r3:DSGDGDCT r4:CGSCXXDS r5:SCTGCCGD r6:GSGDTSDS
+#053 Lv05 T08 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=824p(384c)+9o 517ms
+  r0:GDTCXDXC r1:DSDDSSCD r2:SXDCXXGS r3:DSGDGDCT r4:CGSCXXDS r5:SCTGCCGD r6:GSGDTSDS
+#054 Lv05 T09 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=774p(384c)+9o 503ms
+  r0:DCTSXDXC r1:GSTCSSCD r2:SXDCXXGS r3:DSGDGDCT r4:CGSCXXDS r5:SCTGCCGD r6:GSGDTSDS
+#055 Lv05 T10 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=748p(384c)+9o 492ms
+  r0:DCSTGDXC r1:GSTXSDCD r2:SXDSXXGS r3:DSGTGDCT r4:CGSDXXDS r5:SCTGCCGD r6:GSGDTSDS
+#056 Lv05 T11 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=769p(384c)+9o 486ms
+  r0:DCGXGXXC r1:GSSDCXCD r2:SXDSDGGS r3:DSGTSGCT r4:CGSDXXDS r5:SCTGCCGD r6:GSGDTSDS
+#057 Lv05 T12 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=795p(384c)+9o 393ms
+  r0:DSDTSDDC r1:GCTDSXCD r2:SXGGCGGS r3:DSGTSGCT r4:CGSDXXDS r5:SCTGCCGD r6:GSGDTSDS
+#058 Lv05 T13 [combat] reply={"t":0,"m":6} -> tmove 0 6 | tok=798p(384c)+9o 420ms
+  r0:DSDTTDGX r1:GCTDXGSG r2:SXGCTXTS r3:DSGTTGTT r4:CGSDXXDS r5:SCTGCCGD r6:GSGDTSDS
+#059 Lv05 T14 [combat] reply={"t":0,"m":4} -> tmove 0 4 | tok=771p(384c)+9o 500ms
+  r0:DSDTTCGX r1:GCTDDGCX r2:SXGCTDCS r3:DSGTTGGT r4:CGSDXXSS r5:SCTGCCTG r6:GSGDTSTS
+#060 Lv05 T14 [power_draft] reply={"p":2} -> pick 2 | tok=689p(384c)+5o 488ms
+#061 Lv06 T01 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=941p(384c)+9o 507ms
+  r0:SSXSCSDS r1:GDSCTDDC r2:DSSXTSXC r3:TCTGDGTG r4:GDCXGDSC r5:DGTDDGTD r6:DSDXGXGC
+#062 Lv06 T02 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=916p(384c)+9o 580ms
+  r0:XCDXCSDS r1:GDXCTDDC r2:DSCXTSXC r3:TCTGDGTG r4:GDCXGDSC r5:DGTDDGTD r6:DSDXGXGC
+#063 Lv06 T03 [combat] reply={"m":7} -> move 7 | tok=959p(384c)+5o 390ms
+  r0:XDSXCSDS r1:SCCDTDDC r2:SCGSTSXC r3:DDCGDGTG r4:XSDXGDSC r5:GGTDDGTD r6:GSDXGXGC
+#064 Lv06 T04 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=889p(384c)+9o 490ms
+  r0:XDSXGDXS r1:SCCDTXCC r2:SCGSTXDC r3:DDCGCSTG r4:XSDXTDSC r5:GGTDTSTD r6:GSDXGXGC
+#065 Lv06 T05 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=903p(384c)+9o 511ms
+  r0:XXTXGGDS r1:XDSDTTCC r2:SCCSTTDC r3:SCGGCSTG r4:XSCXTDSC r5:GGTDTSTD r6:GSDXGXGC
+#066 Lv06 T06 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=928p(384c)+9o 492ms
+  r0:GXXTGGDS r1:XDGDTTCC r2:SCTCTTDC r3:SCGGCSTG r4:XSCXTDSC r5:GGTDTSTD r6:GSDXGXGC
+#067 Lv06 T07 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=892p(384c)+9o 381ms
+  r0:DTGDSGDS r1:GDGDGGCC r2:SCTCTTDC r3:SCGGCSTG r4:XSCXTDSC r5:GGTDTSTD r6:GSDXGXGC
+#068 Lv06 T08 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=841p(384c)+9o 504ms
+  r0:DCDXGDCX r1:GTXTSSDS r2:SCSGSGDC r3:SCTGCSTG r4:XSCXTDSC r5:GGTDTSTD r6:GSDXGXGC
+#069 Lv06 T09 [combat] reply={"m":2} -> move 2 | tok=891p(384c)+5o 492ms
+  r0:DCDXCTSX r1:GTXTGDGD r2:SCSGSGGD r3:SCTGCSTG r4:XSCXTDSC r5:GGTDTSTD r6:GSDXGXGC
+#070 Lv06 T10 [combat] reply={"m":0} -> move 0 | tok=782p(384c)+5o 498ms
+  r0:DCDXSGCX r1:GTXXCTSD r2:SCSTSDGD r3:SCTGCSTG r4:XSCXTDSC r5:GGTDTSTD r6:GSDXGXGC
+#071 Lv06 T11 [combat] reply={"t":1,"m":7} -> tmove 1 7 | tok=831p(384c)+9o 501ms
+  r0:TDSTSGCX r1:DCDGCTSD r2:GDTTSDGD r3:STTGCSTG r4:XSCXTDSC r5:GGTDTSTD r6:GSDXGXGC
+#072 Lv06 T12 [combat] reply={"t":1,"m":8} -> tmove 1 8 | tok=952p(384c)+9o 814ms
+  r0:TDSTDXDS r1:DCDGSGDX r2:GDTTCXCD r3:STTGSGSD r4:XSCXCDGG r5:GGTDTGTC r6:GSDXGXGC
+#073 Lv06 T13 [combat] reply={"m":8} -> move 8 | tok=894p(384c)+5o 487ms
+  r0:TDSTDGXT r1:DCDGSXGS r2:GDTTCGDX r3:STTGSXGC r4:XSCXCDSD r5:GGTDTGTC r6:GSDXGXGC
+#074 Lv06 T14 [combat] reply={"t":1,"m":8} -> tmove 1 8 | tok=889p(384c)+9o 511ms
+  r0:TDTTDGXS r1:DCDGSXGC r2:GDGTCGDS r3:STSGSXGT r4:XSDXCDSS r5:GGCDTGTX r6:GSDXGXGD
+#075 Lv06 T15 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=815p(384c)+9o 487ms
+  r0:TGTXDGXS r1:SSXCSXGC r2:TTSTCGDS r3:DDXGSXGT r4:XCGXCDSS r5:GGCDTGTX r6:GSDXGXGD
+#076 Lv06 T16 [combat] reply={"m":4} -> move 4 | tok=895p(384c)+5o 475ms
+  r0:SXCDDGXS r1:CSCXSXGC r2:TGDGCGDS r3:DDGGSXGT r4:XCGXCDSS r5:GGCDTGTX r6:GSDXGXGD
+#077 Lv06 T17 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=929p(384c)+9o 558ms
+  r0:GCSCXGXS r1:TCCGSXGC r2:SSGCCGDS r3:XCTDSXGT r4:SSGGCDSS r5:CGTDTGTX r6:TSDXGXGD
+#078 Lv06 T18 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=868p(384c)+9o 440ms
+  r0:GDSCSXCS r1:TCTSSTXC r2:SSDGCGDS r3:XCTCSXGT r4:SSGTCDSS r5:CGTGTGTX r6:TSDXGXGD
+#079 Lv06 T18 [bounty_draft] reply={"p":0} -> pick 0 | tok=688p(384c)+5o 499ms
+#080 Lv07 T01 [combat] reply={"t":0,"m":10} -> tmove 0 10 | tok=959p(384c)+9o 395ms
+  r0:TDSCXXCS r1:TTSDXDXS r2:CDDGGSCG r3:GDDCXGTC r4:XTSGTTXX r5:GSSCXDXX r6:TCCGSXDS
+#081 Lv07 T02 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=959p(384c)+9o 508ms
+  r0:TDSCDTXG r1:TTSDTXCX r2:CDDGXDXD r3:GDDCGSCG r4:XTSGXGTC r5:GSSCTTXX r6:TCCGSDDS
+#082 Lv07 T03 [combat] reply={"m":6} -> move 6 | tok=1022p(384c)+5o 373ms
+  r0:TTCTDDSS r1:TDTCTTCG r2:CTDDXDXD r3:GDSGGSCG r4:XDCCXGTC r5:GTSGTTXX r6:TSSGSDDS
+#083 Lv07 T04 [combat] reply={"t":0,"m":7} -> tmove 0 7 | tok=889p(384c)+9o 422ms
+  r0:CTSTCCSS r1:TGCSDDCG r2:CSCCXDXD r3:GDSGGSCG r4:XTCCXGTC r5:GTSGTTXX r6:TSSGSDDS
+#084 Lv07 T05 [combat] reply={"t":0,"m":4} -> tmove 0 4 | tok=848p(384c)+9o 499ms
+  r0:CDSGDDGS r1:TTSTDCSG r2:CGCSXGXD r3:GSCCGSCG r4:XDSGXGTC r5:GTCCTTXX r6:TTSGGDDS
+#085 Lv07 T06 [combat] reply={"m":2} -> move 2 | tok=838p(384c)+5o 484ms
+  r0:CDSGDDGS r1:TTDTDCSG r2:CGXSXGXD r3:GSTCGSCG r4:XDGGXGTC r5:GTXCTTXX r6:TTCGGDDS
+#086 Lv07 T07 [combat] reply={"t":0,"m":3} -> tmove 0 3 | tok=818p(384c)+9o 507ms
+  r0:CDGTXSGS r1:TTSGDDSG r2:CGDTDCXD r3:GSXSXGCG r4:XDTCXSTC r5:GTXCTTXX r6:TTCGGDDS
+#087 Lv07 T08 [combat] reply={"t":0,"m":6} -> tmove 0 6 | tok=878p(384c)+9o 481ms
+  r0:CDGSCTXS r1:TTSGDXGG r2:CGDXDSSD r3:GSXDSDXG r4:XDTTXGTC r5:GTXGDSXX r6:TTGSGDDS
+#088 Lv07 T09 [combat] reply={"m":8} -> move 8 | tok=958p(384c)+5o 481ms
+  r0:XGDCCXTC r1:CSDTDXXG r2:TDTGCGGD r3:CCGCDTSG r4:XSGCSXXC r5:GDSSCSTX r6:TTXGDGXS
+#089 Lv07 T10 [combat] reply={"t":1,"m":8} -> tmove 1 8 | tok=963p(384c)+9o 395ms
+  r0:XGCDDTTC r1:CSDCCXXG r2:TDDTDXGD r3:CCTGCGSG r4:XSGCDTXC r5:GDGCCXTX r6:TTXGDGXS
+#090 Lv07 T11 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=864p(384c)+9o 402ms
+  r0:XCTSSCTX r1:CGCXCCTC r2:TSDTTXXG r3:CCTDGXGD r4:XSGSDGSG r5:GDGSCTTC r6:TTXGDGXS
+#091 Lv07 T12 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=817p(384c)+9o 419ms
+  r0:XCTTCCDG r1:CGCXXTGX r2:TSDTSGCG r3:CCTDTXXD r4:XSGSDXSG r5:GDGSCTTC r6:TTXGDGXS
+#092 Lv07 T13 [combat] reply={"t":1,"m":7} -> tmove 1 7 | tok=853p(384c)+9o 493ms
+  r0:XCTGSTDC r1:CGCTCCTS r2:TSDTSGCD r3:CCTDTXXD r4:XSGSDXSG r5:GDGSCTTC r6:TTXGDGXS
+#093 Lv07 T14 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=858p(384c)+9o 503ms
+  r0:CCGCSTDC r1:XGTGCCTS r2:CCTTSGCD r3:TGSTTXXD r4:CSGDDXSG r5:XCTSCTTC r6:GSCSXGXS
+#094 Lv07 T14 [bounty_draft] reply={"p":2} -> pick 2 | tok=690p(384c)+5o 471ms
+#095 Lv08 T01 [combat] reply={"m":10} -> move 10 | tok=1053p(384c)+5o 440ms
+  r0:GDDSXTXT r1:CSCDTTXT r2:TTGSXGDC r3:SDGDCXGX r4:DGDCDDST r5:CDDGDGSC r6:TDCDXCXG
+#096 Lv08 T02 [combat] reply={"m":5} -> move 5 | tok=907p(384c)+5o 771ms
+  r0:GTXSXTXT r1:CXCDTTXT r2:TGGSXGDC r3:SGDDCXGX r4:DDCCDDST r5:CSDGDGSC r6:TTCDXCXG
+#097 Lv08 T03 [combat] reply={"m":1} -> move 1 | tok=896p(384c)+5o 510ms
+  r0:GTGTGTXT r1:CXXGCTXT r2:TGXSTGDC r3:SGCDDTGX r4:DDGSSDST r5:CSDGDGSC r6:TTCDXCXG
+#098 Lv08 T04 [combat] reply={"t":0,"m":2} -> tmove 0 2 | tok=941p(384c)+9o 479ms
+  r0:GTGTGDXT r1:CXXGCSXT r2:TGXSGDDC r3:SGCDDGGX r4:DDGSSDST r5:CSDGDGSC r6:TTCDXCXG
+#099 Lv08 T05 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=916p(384c)+9o 503ms
+  r0:CTTDXDCT r1:DSDXGSCT r2:CTGTCTDC r3:TGXGGDXX r4:SGCSCDXT r5:CSGGDGSC r6:TTCDXCXG
+#100 Lv08 T06 [combat] reply={"t":0,"m":7} -> tmove 0 7 | tok=898p(384c)+9o 482ms
+  r0:CGGDXDCT r1:DTTDXSCT r2:CSDXGTDC r3:TTXTCDXX r4:SGCSCDXT r5:CSGGDGSC r6:TTCDXCXG
+#101 Lv08 T07 [combat] reply={"t":0,"m":6} -> tmove 0 6 | tok=881p(384c)+9o 415ms
+  r0:CGGDCXST r1:DTTDTDGT r2:CSDGGTSC r3:TTXTCDGX r4:SGCSCDTT r5:CSGGDGDC r6:TTCDXCSG
+#102 Lv08 T08 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=808p(384c)+9o 401ms
+  r0:CGXTCSXG r1:DTGXGTCT r2:CSTDCXST r3:TTDDTSGC r4:SGXTCXSX r5:CSCSCDDC r6:TTCDXCSG
+#103 Lv08 T09 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=769p(384c)+9o 482ms
+  r0:CGXTTSXG r1:DDGXGTCT r2:CXSDTXST r3:TGDDCSGC r4:SGXTGXSX r5:CSCSTDDC r6:TTCDXCSG
+#104 Lv08 T10 [combat] reply={"t":1,"m":3} -> tmove 1 3 | tok=889p(384c)+9o 440ms
+  r0:CGDGCCXG r1:DDXXCSCT r2:CXSGSXST r3:TGDXCSGC r4:SGXTGXSX r5:CSCSTDDC r6:TTCDXCSG
+#105 Lv08 T11 [combat] reply={"m":7} -> move 7 | tok=901p(384c)+5o 441ms
+  r0:GXSTCCXG r1:CSXGCSCT r2:CSSGSXST r3:TDDXCSGC r4:STXTGXSX r5:CSCSTDDC r6:TTCDXCSG
+#106 Lv08 T12 [combat] reply={"t":1,"m":6} -> tmove 1 6 | tok=829p(384c)+9o 410ms
+  r0:GXSTXDSG r1:CSXGDSXT r2:CSSGGXST r3:TDDXSSGC r4:STXTGXSX r5:CSCSTDDC r6:TTCDXCSG
+#107 Lv08 T13 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=854p(384c)+9o 483ms
+  r0:GXSTSGSG r1:CSXGXXST r2:CSSGDCCT r3:TDDXGCGC r4:STXTGDGX r5:CSCSTDDC r6:TTCDXCSG
+#108 Lv08 T14 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=837p(384c)+9o 505ms
+  r0:GXDGDDSG r1:CGCTSGST r2:CSGGDCCT r3:TDDXGCGC r4:STXTGDGX r5:CSCSTDDC r6:TTCDXCSG
+#109 Lv08 T15 [combat] reply={"t":1,"m":3} -> tmove 1 3 | tok=837p(384c)+9o 407ms
+  r0:GXTTCDCC r1:CGDGSDSS r2:CSCTDSST r3:TDDXCXGT r4:STXTSDGX r5:CSCSTGDC r6:TTCDXCSG
+#110 Lv08 T16 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=778p(384c)+9o 381ms
+  r0:GXTTXGCG r1:CGDGCDCC r2:CSCTDDST r3:TDDXCXGT r4:STXTSDGX r5:CSCSTGDC r6:TTCDXCSG
+#111 Lv08 T17 [combat] reply={"m":4} -> move 4 | tok=805p(384c)+5o 495ms
+  r0:GXTTXTGX r1:CGDGDGCG r2:CSCTDDTT r3:TDDXCXDT r4:STXTSDCX r5:CSCSTDSC r6:TTCDXCSG
+#112 Lv08 T18 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=821p(384c)+9o 419ms
+  r0:GXTTXXGX r1:CGDGDCCG r2:CSCTDCTT r3:TDDXCXXT r4:STXTSTCX r5:CSCSTGSC r6:TTCDXCSG
+#113 Lv08 T19 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=829p(384c)+9o 473ms
+  r0:GXTTSSTX r1:CGDTXXGG r2:CSCGDCCT r3:TDDTDDTT r4:STXTSTCX r5:CSCSTGSC r6:TTCDXCSG
+#114 Lv08 T20 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=782p(384c)+9o 427ms
+  r0:GXTSCXTX r1:CGDGSSGG r2:CSCTDCCT r3:TDDTDDTT r4:STXGSTCX r5:CSCSTGSC r6:TTCDXCSG
+#115 Lv08 T21 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=822p(384c)+9o 498ms
+  r0:GTXSDCTX r1:CGDGCXGG r2:CSCTDCCT r3:TDDTDDTT r4:STXGSTCX r5:CSCSTGSC r6:TTCDXCSG
+#116 Lv08 T22 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=815p(384c)+9o 478ms
+  r0:GTXSSDTX r1:CGDGGXGG r2:CSCTXDCT r3:TDDTXDTT r4:STXGSTCX r5:CSCSTGSC r6:TTCDXCSG
+#117 Lv08 T22 [bounty_draft] reply={"p":0} -> pick 0 | tok=681p(384c)+5o 512ms
+#118 Lv09 T01 [combat] reply={"t":0,"m":6} -> tmove 0 6 | tok=933p(384c)+9o 484ms
+  r0:TTGGXTXD r1:CCTDDSXC r2:XSGSCSST r3:CTXGDGTG r4:GTGGXXDS r5:TDDCGCXS r6:XXSSCDSG
+#119 Lv09 T02 [combat] reply={"t":0,"m":3} -> tmove 0 3 | tok=922p(384c)+9o 397ms
+  r0:CGCGCSGD r1:CXTDDXXC r2:XDGGDTXT r3:CSTDCSSG r4:GTGSDSTS r5:TTXGXCDS r6:XXSSDDSG
+#120 Lv09 T03 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=953p(384c)+9o 494ms
+  r0:CGCGCSGD r1:CXTDSXXC r2:XDGGXTXT r3:CSTCXSSG r4:GTGSCSTS r5:TTXGXCDS r6:XXSSDDSG
+#121 Lv09 T04 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=893p(384c)+9o 407ms
+  r0:SGGDDXGD r1:CGXCSGGC r2:CXCGTGXT r3:XDTDTDXG r4:CSTCDTTS r5:GTGGXCDS r6:TTSSDDSG
+#122 Lv09 T05 [combat] reply={"m":7} -> move 7 | tok=1019p(384c)+5o 485ms
+  r0:XXGGDGCD r1:XGGDTSGC r2:SGCCSXGT r3:SDTGSGXG r4:XSTCTGXS r5:GTGGXCDS r6:TTSSDDSG
+#123 Lv09 T06 [combat] reply={"m":0} -> move 0 | tok=967p(384c)+5o 520ms
+  r0:XXTXXTDS r1:XGGDTCGC r2:SGCCSSGT r3:SDTGSGCG r4:XSTCTSGS r5:GTGGXCDS r6:TTSSDDSG
+#124 Lv09 T06 [bounty_draft] reply={"p":2} -> pick 2 | tok=681p(384c)+5o 476ms
+#125 Lv10 T01 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=867p(512c)+9o 565ms
+  r0:XGGCDGGX r1:DSDXCTSX r2:GSDXGDXS r3:DCGSCTXT r4:CXTDTGGC r5:CDGXSCCS r6:TTCTTGTD
+#126 Lv10 T02 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=855p(384c)+9o 436ms
+  r0:SGGCDGGX r1:CSDXCTTS r2:GSDXGDCS r3:XDGSCTGT r4:DXTDTGGC r5:GDGXSCCS r6:TTCTTGTD
+#127 Lv10 T03 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=835p(384c)+9o 493ms
+  r0:DCGCDGGX r1:DCDXCTTS r2:XGDXGDCS r3:GCGSCTGT r4:CSTDTGGC r5:GSGXSCCS r6:TTCTTGTD
+#128 Lv10 T04 [combat] reply={"t":1,"m":9} -> tmove 1 9 | tok=927p(384c)+9o 498ms
+  r0:TTGCDTXG r1:CCGXCGGX r2:SCDXGTTS r3:XDDSCDCS r4:CSTDTTGT r5:GSGXSGGS r6:TTCTTGTD
+#129 Lv10 T05 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=817p(384c)+9o 517ms
+  r0:TTGSSCTG r1:CCGCSXTX r2:SCDXDDXS r3:XDDXCTCS r4:CSTSGTXT r5:GSGDCDGS r6:TTCXSGCD
+#130 Lv10 T06 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=811p(384c)+9o 480ms
+  r0:DSXSSDXT r1:TTGGSCTG r2:SCDXDDTS r3:XDDXCTCS r4:CSTSGTXT r5:GSGDCDGS r6:TTCXSGCD
+#131 Lv10 T07 [combat] reply={"m":3} -> move 3 | tok=859p(384c)+5o 447ms
+  r0:DXGXCDXT r1:TTXTSCTG r2:SCDXDDTS r3:XDDXCTCS r4:CSTSGTXT r5:GSGDCDGS r6:TTCXSGCD
+#132 Lv10 T08 [combat] reply={"m":5} -> move 5 | tok=812p(384c)+5o 447ms
+  r0:SSCTCDXT r1:DGSDSCTG r2:SXGTDDTS r3:XCDSCTCS r4:CSTSGTXT r5:GSGDCDGS r6:TTCXSGCD
+#133 Lv10 T09 [combat] reply={"m":5} -> move 5 | tok=854p(384c)+5o 504ms
+  r0:SSCTCXXC r1:DGSDSDXX r2:SXGTDCTD r3:XCDSCDCC r4:CSTSGTXG r5:GSGDCDGT r6:TTCXSGCD
+#134 Lv10 T10 [combat] reply={"m":0} -> move 0 | tok=845p(384c)+5o 471ms
+  r0:SSCTGXDC r1:DGSDCXDC r2:SXGTSDTX r3:XCDSDDTD r4:CSTSGTXG r5:GSGDCDGT r6:TTCXSGCD
+#135 Lv10 T11 [combat] reply={"m":1} -> move 1 | tok=846p(384c)+5o 393ms
+  r0:CGTTGXDC r1:DGCDCXDC r2:SXXTSDTX r3:XCDSDDTD r4:CSTSGTXG r5:GSGDCDGT r6:TTCXSGCD
+#136 Lv10 T12 [combat] reply={"m":7} -> move 7 | tok=907p(384c)+5o 420ms
+  r0:CTXTGXDC r1:CGDDCXDC r2:DGCDSDTX r3:SCDSDDTD r4:CSTSGTXG r5:GSGDCDGT r6:TTCXSGCD
+#137 Lv10 T13 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=833p(384c)+9o 386ms
+  r0:CTXXTSDC r1:CGDGGXDC r2:DGCGCXTX r3:SCSTSDTD r4:CSTSGTXG r5:GSGDCDGT r6:TTCXSGCD
+#138 Lv10 T14 [combat] reply={"m":10} -> move 10 | tok=886p(384c)+5o 426ms
+  r0:CTCTTSDC r1:CDXTDTDC r2:DGCDCXTX r3:SCSTSDTD r4:CSTSGTXG r5:GSGDCDGT r6:TTCXSGCD
+#139 Lv10 T15 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=855p(384c)+9o 480ms
+  r0:CTCTTCGG r1:CDXTDSGS r2:DGCDCSXC r3:SCSTSTCC r4:CSTSGXTD r5:GSGDCDTT r6:TTCXSGCD
+#140 Lv10 T16 [combat] reply={"m":3} -> move 3 | tok=857p(384c)+5o 490ms
+  r0:TXSGCCGG r1:CTSTDSGS r2:CGCDCSXC r3:DDCTSTCC r4:CCSSGXTD r5:CDTDCDTT r6:TTCXSGCD
+#141 Lv10 T17 [combat] reply={"m":0} -> move 0 | tok=882p(384c)+5o 390ms
+  r0:TXSTGXXD r1:CTSGCDSC r2:CGCTDCGS r3:DDCDCSXC r4:CCSSGSTD r5:CDTDCDTT r6:TTCXSGCD
+#142 Lv10 T18 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=801p(384c)+9o 412ms
+  r0:GDDTGXXD r1:CXSGCDSC r2:DTSTDCGS r3:GGCDCSXC r4:TDSSGSTD r5:DDTDCDTT r6:TTCXSGCD
+#143 Lv10 T19 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=847p(384c)+9o 519ms
+  r0:GDDSTXXD r1:CXDTGDSC r2:DTTGCCGS r3:GGDTCSXC r4:TDCSGSTD r5:DDTDCDTT r6:TTCXSGCD
+#144 Lv10 T20 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=767p(384c)+9o 466ms
+  r0:GTDDTTCD r1:CXSGGDTC r2:DGDTCXGS r3:GGSCGDXC r4:TDCTXCTD r5:DDTDGDTT r6:TTCXTSCD
+#145 Lv10 T21 [combat] reply={"m":3} -> move 3 | tok=810p(384c)+5o 393ms
+  r0:CTCDCCSD r1:GTDGGDCC r2:CXSTCXGS r3:DGDCGDXC r4:GGSTXCTD r5:TDCTGDTT r6:TTCXTSCD
+#146 Lv10 T22 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=767p(384c)+9o 416ms
+  r0:XGCXSTSD r1:CTXXGDCC r2:GTDDCXGS r3:CXSDGDXC r4:DGDSXCTD r5:TDCCGDTT r6:TTCXTSCD
+#147 Lv10 T23 [combat] reply={"t":0,"m":4} -> tmove 0 4 | tok=807p(384c)+9o 798ms
+  r0:XGSSGTSD r1:CTGDSDCC r2:GTCDGXGS r3:CXTTCDXC r4:DGCXGCTD r5:TDXCGDTT r6:TTDXTSCD
+#148 Lv10 T23 [power_draft] reply={"p":0} -> pick 0 | tok=725p(384c)+5o 487ms
+#149 Lv11 T01 [combat] reply={"m":6} -> move 6 | tok=961p(384c)+5o 403ms
+  r0:DXGTCSDC r1:STTGGXDX r2:CSXXTTSX r3:SCTDCSTG r4:XCTTDTDC r5:TSGXSTXX r6:GSSXTSXC
+#150 Lv11 T02 [combat] reply={"m":7} -> move 7 | tok=978p(384c)+5o 379ms
+  r0:DXGTCCGC r1:STTGGSDC r2:CSXXTSDX r3:SCTDCGSX r4:XCTTDTSG r5:TSGXSSDC r6:GSSXTSXC
+#151 Lv11 T03 [combat] reply={"t":0,"m":7} -> tmove 0 7 | tok=990p(384c)+9o 420ms
+  r0:DXTTDCGC r1:STGGCSDC r2:CSTGGSDX r3:SCXXTGSX r4:XCTTCDSG r5:TSGGSSDC r6:GSSDTSXC
+#152 Lv11 T04 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=970p(384c)+9o 496ms
+  r0:DTCCDXGC r1:SXTCTTDC r2:CXTGDXDX r3:SSGSCGSX r4:CCTGCSDG r5:TSGGSDDC r6:GSSDTCXC
+#153 Lv11 T05 [combat] reply={"m":6} -> move 6 | tok=1018p(384c)+5o 589ms
+  r0:CCTDTXGC r1:DXCTDTDC r2:DTTGTXDX r3:SXXDDGSX r4:CXTXCSDG r5:TSGCSDDC r6:GSSDTCXC
+#154 Lv11 T05 [bounty_draft] reply={"p":0} -> pick 0 | tok=708p(384c)+5o 379ms
+#155 Lv12 T01 [combat] reply={"t":1,"m":15} -> tmove 1 15 | tok=1115p(384c)+9o 416ms
+  r0:TSGDGDST r1:STXGGSCD r2:GSXSSDCD r3:DXDXTXDX r4:CGGDGXGD r5:TGXXTTXT r6:XXSXTCDS
+#156 Lv12 T02 [combat] reply={"t":1,"m":7} -> tmove 1 7 | tok=1010p(384c)+9o 408ms
+  r0:GGCTGDST r1:TSGDGSCD r2:STXGSDCD r3:GSXSTXDX r4:DXDXGXGD r5:CGGDTTXT r6:TGSXTCDS
+#157 Lv12 T03 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=998p(384c)+9o 705ms
+  r0:GGCTGDSD r1:TSGDGSCT r2:STXGSDCG r3:GSXSTXXD r4:DXDXGXGG r5:CGGDTTXX r6:TGSXTCDS
+#158 Lv12 T04 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=847p(384c)+9o 381ms
+  r0:GTXDGGSD r1:TGCTGTCT r2:SSGDSGCG r3:GTXGTDXD r4:DSDSGSGG r5:CGGDTDTX r6:TGSXTCDS
+#159 Lv12 T05 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=851p(384c)+9o 501ms
+  r0:GTXDSGSD r1:TGCTDTCT r2:SSGDCXCG r3:GTXGDDXD r4:DSDSCSGG r5:CGGDSDTX r6:TGSXGCDS
+#160 Lv12 T06 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=839p(384c)+9o 485ms
+  r0:SCXXSGSD r1:GDCGSTCT r2:SSXDTXCG r3:GTXGDDXD r4:DSDSCSGG r5:CGGDSDTX r6:TGSXGCDS
+#161 Lv12 T07 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=802p(384c)+9o 500ms
+  r0:SCTXTCXD r1:GDDGSGST r2:SSTDSTCG r3:GTCGTXCX r4:DSDSCSGG r5:CGGDSDTX r6:TGSXGCDS
+#162 Lv12 T08 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=836p(384c)+9o 479ms
+  r0:SCSGTCXD r1:GCTCSGST r2:SSTSSTCG r3:GTCXTXCX r4:DSDSCSGG r5:CGGDSDTX r6:TGSXGCDS
+#163 Lv12 T09 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=883p(384c)+9o 431ms
+  r0:SCDSSCXD r1:GCSGCGST r2:STTCXSCG r3:GTCXCXCX r4:DSDSCSGG r5:CGGDSDTX r6:TGSXGCDS
+#164 Lv12 T10 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=878p(384c)+9o 496ms
+  r0:SCDGXDXD r1:GCSSGCST r2:STTGCGCG r3:GTCXDSCX r4:DSDXCXGG r5:CGGDSDTX r6:TGSXGCDS
+#165 Lv12 T11 [combat] reply={"m":6} -> move 6 | tok=899p(384c)+5o 481ms
+  r0:SGXTDDXD r1:GTGCXCST r2:SCDDGGCG r3:GCSDCSCX r4:DTTCDXGG r5:CTCGCDTX r6:TGDDGCDS
+#166 Lv12 T12 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=917p(384c)+9o 871ms
+  r0:XGDTDDXD r1:SSCCXCST r2:GCGDGGCG r3:STDDCSCX r4:GGSCDXGG r5:DTTGCDTX r6:GCDDGCDS
+#167 Lv12 T13 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=825p(384c)+9o 438ms
+  r0:XGDSCCXD r1:SSXXTCXT r2:GCTTCDSG r3:STCDXSCX r4:GGSCDXGG r5:DTTGCDTX r6:GCDDGCDS
+#168 Lv12 T14 [combat] reply={"m":4} -> move 4 | tok=866p(384c)+5o 458ms
+  r0:SCGXSXXD r1:XGTSSCXT r2:GCDSCDSG r3:STCDCSCX r4:GGSCDXGG r5:DTTGCDTX r6:GCDDGCDS
+#169 Lv12 T15 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=886p(384c)+9o 429ms
+  r0:SCGXSXXD r1:XGTSXCXT r2:GCDSXDSG r3:STCDGSCX r4:GGSDSXGG r5:DTTGSDTX r6:GCDDGCDS
+#170 Lv12 T16 [combat] reply={"t":0,"m":4} -> tmove 0 4 | tok=832p(384c)+9o 401ms
+  r0:SCGCTTSD r1:XGTCDCXT r2:GCDGTDSG r3:STCSGSCX r4:GGSTSXGG r5:DTTGSDTX r6:GCDDGCDS
+#171 Lv12 T17 [combat] reply={"m":2} -> move 2 | tok=859p(384c)+5o 492ms
+  r0:STXGTTSD r1:GCGCDCXT r2:SGTCTDSG r3:SCDGGSCX r4:XTCSSXGG r5:GDSGSDTX r6:SCDDGCDS
+#172 Lv12 T18 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=868p(384c)+9o 504ms
+  r0:GDXDCCSD r1:TTXTDTXT r2:XCTXCDSG r3:TCDGTGCX r4:XTCSDXGG r5:GDSGTDTX r6:SCDDGCDS
+#173 Lv12 T18 [bounty_draft] reply={"p":1} -> pick 1 | tok=719p(384c)+5o 488ms
+#174 Lv13 T01 [combat] reply={"m":9} -> move 9 | tok=1038p(384c)+5o 392ms
+  r0:TDXXGSXX r1:DGCCXSTC r2:DSTCGXXG r3:SCXDDCCS r4:SDTCXCGG r5:CXCCDSCC r6:CCDXTDGC
+#175 Lv13 T02 [combat] reply={"m":2} -> move 2 | tok=979p(384c)+5o 378ms
+  r0:TTXXSSXX r1:TDXDGSTC r2:DGCCGXXG r3:DSTCDCCS r4:SCXDXCGG r5:SDTCDSCC r6:CXDXTDGC
+#176 Lv13 T03 [combat] reply={"m":4} -> move 4 | tok=914p(384c)+5o 426ms
+  r0:TTXXTDSX r1:TDXDTCGC r2:DGCCSSXG r3:DSTDGSTS r4:SCXDGCGG r5:SDTCDSCC r6:CXDXTDGC
+#177 Lv13 T04 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=925p(384c)+9o 474ms
+  r0:XSSTXTXG r1:TDXDTGSX r2:DGCCSDGC r3:DSTDGTXG r4:SCXDGDTS r5:SDTCDCGG r6:CXDXTDGC
+#178 Lv13 T05 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=891p(384c)+9o 404ms
+  r0:TSSGDSXG r1:DTXDXGSX r2:GGCCSDGC r3:XSTDGTXG r4:SCXDGDTS r5:SDTCDCGG r6:CXDXTDGC
+#179 Lv13 T06 [combat] reply={"t":0,"m":1} -> tmove 0 1 | tok=888p(384c)+9o 398ms
+  r0:TCGSTSXG r1:DTXCDGSX r2:GGCCSDGC r3:XSTDGTXG r4:SCXCGDTS r5:SDTGDCGG r6:CXDXTDGC
+#180 Lv13 T07 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=954p(384c)+9o 411ms
+  r0:TCGTXSXG r1:DTXXTSSX r2:GGCGDGGC r3:XSTSSDXG r4:SCXSGTTS r5:SDTGGCGG r6:CXDXTDGC
+#181 Lv13 T08 [combat] reply={"t":0,"m":6} -> tmove 0 6 | tok=1062p(384c)+9o 494ms
+  r0:CGCCDDTG r1:TCTCGSXX r2:DTDTTGGC r3:XTGCDDXG r4:SCXSGTTS r5:SDTGGCGG r6:CXDXTDGC
+#182 Lv13 T09 [combat] reply={"m":4} -> move 4 | tok=939p(384c)+5o 475ms
+  r0:CCSDCGXG r1:TGCSXDTX r2:DCDXDSXC r3:XTGTDDXG r4:SCXSGTTS r5:SDTGGCGG r6:CXDXTDGC
+#183 Lv13 T10 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=898p(384c)+9o 489ms
+  r0:CCSDTXTG r1:TGCSCGTT r2:DCDXXDDC r3:XTGTDSGG r4:SCXSGTTS r5:SDTGGCGG r6:CXDXTDGC
+#184 Lv13 T11 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=879p(384c)+9o 411ms
+  r0:XGDDTCCG r1:TGSSTXTT r2:DCDXCGTC r3:XTGTXSGG r4:SCXSGTTS r5:SDTGGCGG r6:CXDXTDGC
+#185 Lv13 T12 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=842p(384c)+9o 394ms
+  r0:XGDDTGSX r1:TGSSTCTG r2:DCDXCXST r3:XTGTXGXC r4:SCXSGSCG r5:SDTGGTDS r6:CXDXTDCG
+#186 Lv13 T13 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=845p(384c)+9o 513ms
+  r0:XGXSDXSX r1:TGSDTGTG r2:DCDSTCST r3:XTGTCGXC r4:SCXSGSCG r5:SDTGGTDS r6:CXDXTDCG
+#187 Lv13 T13 [bounty_draft] reply={"p":0} -> pick 0 | tok=717p(384c)+5o 394ms
+#188 Lv14 T01 [combat] reply={"t":2,"m":9} -> tmove 2 9 | tok=1069p(512c)+9o 398ms
+  r0:CGCTDDXC r1:CSSXDCCT r2:TXXDGGSG r3:XXSGGCDD r4:GGCDTXGX r5:GDSTDXXC r6:TDXCDCXC
+#189 Lv14 T02 [combat] reply={"t":2,"m":4} -> tmove 2 4 | tok=964p(384c)+9o 410ms
+  r0:CGCTGXSD r1:CSSXDDGC r2:TXXDDCST r3:XXSGGCXD r4:GGCDTGCX r5:GDSTDXSC r6:TDXCDCDC
+#190 Lv14 T03 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=1001p(384c)+9o 483ms
+  r0:CSXTSTGD r1:CGCXTXSC r2:TSSTCSGT r3:XXSDTXSD r4:GGCTSCXX r5:GDSTXXCC r6:TDXCGDDC
+#191 Lv14 T04 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=958p(384c)+9o 494ms
+  r0:CSXDSTCS r1:CGCXGSXX r2:TSSGSCCD r3:XXSGTCXC r4:GGCXCTST r5:GDSTDXGD r6:TDXCGDDC
+#192 Lv14 T05 [combat] reply={"m":0} -> move 0 | tok=965p(384c)+5o 503ms
+  r0:CSXTCSDD r1:CGCTDTCS r2:TSSXDCCD r3:XXSDTCXC r4:GGCXCTST r5:GDSTDXGD r6:TDXCGDDC
+#193 Lv14 T06 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=827p(384c)+9o 379ms
+  r0:CSXTCGDD r1:CGCTDGTS r2:TSSXDTCD r3:XXSDTXXC r4:GGCXCGTT r5:GDSTDXGD r6:TDXCGDDC
+#194 Lv14 T07 [combat] reply={"m":0} -> move 0 | tok=903p(384c)+5o 497ms
+  r0:XTSXDXDD r1:XCXGSGTS r2:TSXTDGCD r3:TGCTCXXC r4:GGCXCGTT r5:GDSTDXGD r6:TDXCGDDC
+#195 Lv14 T08 [combat] reply={"t":1,"m":11} -> tmove 1 11 | tok=983p(384c)+9o 399ms
+  r0:XTXCDXDD r1:XCSDSGTS r2:TSGGDGCD r3:TGDSCXXC r4:GGDGCGTT r5:GDSXDXGD r6:TDXCGDDC
+#196 Lv14 T09 [combat] reply={"t":1,"m":9} -> tmove 1 9 | tok=940p(384c)+9o 405ms
+  r0:GSDCCXTD r1:XCSDDXDS r2:TSGGSGTD r3:TTDSDGCC r4:GCGGCXXT r5:GSSXCGTD r6:TGXCGXGC
+#197 Lv14 T10 [combat] reply={"t":1,"m":9} -> tmove 1 9 | tok=976p(384c)+9o 412ms
+  r0:GSDCCDTD r1:XCDCSXDS r2:TSSDSXTD r3:TTDSCGCC r4:GCGGDXXT r5:GSSXSGTD r6:TGXGDXGC
+#198 Lv14 T11 [combat] reply={"t":1,"m":5} -> tmove 1 5 | tok=901p(384c)+9o 478ms
+  r0:GGXTCXTD r1:XCTDCXDS r2:TSSCSTTD r3:TCXCSDCC r4:CSXSCGXT r5:GTCXDGTD r6:TGTGDXGC
+#199 Lv14 T11 [bounty_draft] reply={"p":1} -> pick 1 | tok=719p(384c)+5o 398ms
+#200 Lv15 T01 [combat] reply={"t":1,"m":1} -> tmove 1 1 | tok=988p(384c)+9o 507ms
+  r0:DTCXDTGX r1:TXXCCXTS r2:GCSXCXST r3:XGDDGTXS r4:TXXCDCTD r5:DCTXGXCS r6:GGTTCGDC
+#201 Lv15 T02 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=938p(384c)+9o 490ms
+  r0:GDXXGTGX r1:DXCGSXTS r2:CTSDDXST r3:XTSXGTXS r4:TXCGDCTD r5:DCTCGXCS r6:GGTTCGDC
+#202 Lv15 T03 [combat] reply={"t":1,"m":4} -> tmove 1 4 | tok=943p(384c)+9o 496ms
+  r0:GTXCGTSG r1:DDCGSXSC r2:CTSDDXTT r3:XTSXGTTX r4:TXCGDCXD r5:DCTCGXCS r6:GGTTCGDC
+#203 Lv15 T04 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=993p(384c)+9o 490ms
+  r0:GTSTCTSG r1:DTXCDXSC r2:CDCGSXTT r3:XTSGGTTX r4:TTSXSCXD r5:DXTGGXCS r6:GGTTCGDC
+#204 Lv15 T05 [combat] reply={"t":1,"m":0} -> tmove 1 0 | tok=897p(384c)+9o 517ms
+  r0:GDSCCTSG r1:DXXGDXSC r2:CSCDSXTT r3:XTSTGTTX r4:TDSCSCXD r5:DXTXGXCS r6:GGTTCGDC
+#205 Lv15 T06 [combat] reply={"t":1,"m":6} -> tmove 1 6 | tok=1006p(384c)+9o 467ms
+  r0:XSGXCTSG r1:GGSCDXSC r2:CXCGSXTT r3:XCTDGTTX r4:TTSTSCXD r5:DDTCGXCS r6:GGTTCGDC
+#206 Lv15 T07 [combat] reply={"t":1,"m":2} -> tmove 1 2 | tok=968p(384c)+9o 522ms
+  r0:SCTXCTSG r1:XSGCDXSC r2:GGSGSXTT r3:CXXDGTTX r4:XCGSSCXD r5:DDSCGXCS r6:GGCTCGDC
+#207 Lv15 T08 [combat] reply={"t":0,"m":5} -> tmove 0 5 | tok=979p(384c)+9o 493ms
+  r0:TXGSCCXS r1:TCTXDSSG r2:XSSCSDSC r3:TCXDGTTX r4:SCGSSGCD r5:DDSCGTCS r6:GGCTCGDC
+#208 Lv15 T09 [combat] reply={"t":0,"m":0} -> tmove 0 0 | tok=959p(384c)+9o 487ms
+  r0:CXGSCCXS r1:SCTXDSSG r2:DSSCSDXC r3:XCXDGTXX r4:SCGSSGSD r5:DDSCGTSS r6:GGCTCGTD
+#209 Lv15 T10 [combat] reply={"t":0,"m":8} -> tmove 0 8 | tok=986p(384c)+9o 479ms
+  r0:CXGSGXCS r1:SCTXCCSG r2:DSSCSSGC r3:XCXDGTTX r4:SCGSSGSD r5:DDSCGTSS r6:GGCTCGTD
+#210 Lv15 T11 [combat] reply={"m":6} -> move 6 | tok=976p(384c)+5o 602ms
+  r0:CXGSCCSG r1:SCTSGDTS r2:DSSXGXSG r3:XCXCTSGX r4:SCGDGTTD r5:DDSCCTSS r6:GGCTCGTD
+#211 Lv15 T12 [combat] reply={"t":0,"m":2} -> tmove 0 2 | tok=869p(384c)+9o 507ms
+  r0:CXGXSDCG r1:SCGCGCSS r2:DSTGSDTG r3:XXSXDXSX r4:SCGDTSGD r5:DDSCGTSS r6:GGCTXGTD
 ```
 
 </details>

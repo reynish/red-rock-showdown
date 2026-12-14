@@ -21,7 +21,7 @@ on:
       agents:
         description: 'Agent personas to split games across (round-robin)'
         required: false
-        default: 'dps,tank,balanced'
+        default: 'balanced'
         type: string
       concurrency:
         description: 'Parallel worker threads'
@@ -62,7 +62,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run 15-game multi-agent deepseek-flash playtest (5x GUNSLINGER + 5x BULWARK + 5x DEPUTY)
+      - name: Run 15-game deepseek-flash playtest (DEPUTY balanced persona)
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           INPUT_GAMES: ${{ inputs.games }}
@@ -75,7 +75,7 @@ jobs:
           MAX_LEVEL="${INPUT_MAX_LEVEL:-15}"
           CONCURRENCY="${INPUT_CONCURRENCY:-5}"
           MODEL="${INPUT_MODEL:-deepseek-flash}"
-          AGENTS="${INPUT_AGENTS:-dps,tank,balanced}"
+          AGENTS="${INPUT_AGENTS:-balanced}"
 
           if [ -n "$DEEPSEEK_API_KEY" ]; then
             npm run playtest:agents -- \
