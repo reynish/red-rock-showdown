@@ -1,7 +1,7 @@
 import { SoundFX } from '../audio/sound-fx';
 import { getTargetEnemy, state } from '../engine/state';
 import { getEnemySVG } from '../graphics/enemy-sprites';
-import { MAX_HERO_POWERS, type AbilityTier } from '../types';
+import { MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier } from '../types';
 
 const TIER_ROMAN: Record<AbilityTier, string> = {
   1: 'TIER I',
@@ -15,36 +15,40 @@ const TIER_BADGE_CLASS: Record<AbilityTier, string> = {
   3: 'bg-purple-950/95 text-yellow-200 border-amber-300/90',
 };
 
-export function renderTopHUD(totalEncounters: number): void {
+export function renderTopHUD(): void {
   if (typeof document === 'undefined') return;
 
   const banner = document.getElementById('stage-banner-text');
   if (banner) {
-    banner.textContent = `STAGE ${state.stage} • LEVEL ${state.encounter} / ${totalEncounters}`;
+    const bestSuffix = state.bestEncounter > 1 ? ` • BEST ${state.bestEncounter}` : '';
+    banner.textContent = `STAGE ${state.stage} • LEVEL ${state.encounter}${bestSuffix}`;
   }
 
   const pips = document.getElementById('encounter-pips');
   if (pips) {
-    pips.innerHTML = Array.from({ length: totalEncounters }, (_, i) => {
-      const n = i + 1;
-      const isMilestone = n % 5 === 0;
-      const shapeCls = isMilestone ? 'rotate-45 rounded-[2px]' : 'rounded-full';
-      let colorCls = isMilestone
-        ? 'bg-[#3b2010] border-amber-500/75'
+    const stepInStage = ((state.encounter - 1) % POWER_UNLOCK_INTERVAL) + 1;
+    const stageStartLevel = (state.stage - 1) * POWER_UNLOCK_INTERVAL + 1;
+
+    pips.innerHTML = Array.from({ length: POWER_UNLOCK_INTERVAL }, (_, i) => {
+      const step = i + 1;
+      const levelNum = stageStartLevel + i;
+      const isFinale = step === POWER_UNLOCK_INTERVAL;
+
+      let colorCls = isFinale
+        ? 'bg-[#3b2010] border-amber-500/80 text-amber-300/80'
         : 'bg-[#2a170c] border-[#1a110b]';
 
-      if (n < state.encounter) {
-        colorCls = 'bg-amber-400 border-[#1a110b] shadow-[0_0_6px_#fbbf24]';
-      } else if (n === state.encounter) {
-        colorCls = 'bg-yellow-200 border-[#1a110b] scale-125 shadow-[0_0_8px_#fef08a]';
+      if (step < stepInStage) {
+        colorCls = 'bg-amber-400 border-[#1a110b] text-amber-950 shadow-[0_0_6px_#fbbf24]';
+      } else if (step === stepInStage) {
+        colorCls = 'bg-yellow-200 border-[#1a110b] text-amber-950 scale-125 shadow-[0_0_8px_#fef08a]';
       }
 
-      const pipHtml = `<div class="w-2 h-2 sm:w-2.5 sm:h-2.5 border-2 transition ${shapeCls} ${colorCls}" title="Level ${n}"></div>`;
-      const dividerHtml =
-        isMilestone && n < totalEncounters
-          ? `<span class="w-1 h-1 rounded-full bg-amber-300/65 mx-0.5"></span>`
-          : '';
-      return pipHtml + dividerHtml;
+      if (isFinale) {
+        return `<div class="w-3 h-3 sm:w-3.5 sm:h-3.5 rotate-45 rounded-[2px] border-2 flex items-center justify-center transition ${colorCls}" title="Level ${levelNum} — Stage ${state.stage} Finale & Power Draft"><span class="-rotate-45 text-[7px] font-black leading-none">★</span></div>`;
+      }
+
+      return `<div class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border-2 transition ${colorCls}" title="Level ${levelNum} (Stage ${state.stage} • ${step}/${POWER_UNLOCK_INTERVAL})"></div>`;
     }).join('');
   }
 }

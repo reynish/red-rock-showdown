@@ -359,30 +359,84 @@ export function createStarterAbilities(): HeroAbility[] {
   return [createAbility('snap_shot')];
 }
 
-export function rollPowerDraftChoices(ownedAbilities: HeroAbility[]): HeroAbility[] {
+function getStageTierWeights(stageCleared: number): Record<AbilityTier, number> {
+  if (stageCleared === 1) return { 1: 0.6, 2: 0.35, 3: 0.05 };
+  if (stageCleared === 2) return { 1: 0.25, 2: 0.5, 3: 0.25 };
+  if (stageCleared === 3) return { 1: 0.1, 2: 0.45, 3: 0.45 };
+  return { 1: 0.0, 2: 0.35, 3: 0.65 };
+}
+
+function sampleTargetTier(weights: Record<AbilityTier, number>): AbilityTier {
+  const roll = Math.random();
+  if (roll < weights[1]) return 1;
+  if (roll < weights[1] + weights[2]) return 2;
+  return 3;
+}
+
+function getTierFallbackOrder(
+  targetTier: AbilityTier,
+  weights: Record<AbilityTier, number>,
+): AbilityTier[] {
+  if (targetTier === 1) return [1, 2, 3];
+  if (targetTier === 3) return [3, 2, 1];
+  return weights[3] >= weights[1] ? [2, 3, 1] : [2, 1, 3];
+}
+
+export function rollPowerDraftChoices(
+  ownedAbilities: HeroAbility[],
+  encounterCleared = 5,
+): HeroAbility[] {
+  const stageCleared = Math.max(1, Math.floor(encounterCleared / 5));
+  const weights = getStageTierWeights(stageCleared);
+
   const ownedIds = new Set(ownedAbilities.map((a) => a.id));
   const ownedColors = new Set(ownedAbilities.map((a) => a.color));
+  const preferUnownedColors = ownedAbilities.length < 3;
+
+  const pickedIds = new Set<string>();
   const pickedColors = new Set<AbilityColor>();
   const choices: HeroAbility[] = [];
 
-  for (const tier of [1, 2, 3] as const) {
-    const unownedInTier = ABILITY_BLUEPRINTS.filter(
-      (b) => b.tier === tier && !ownedIds.has(b.id),
-    );
-    if (unownedInTier.length === 0) continue;
+  for (let i = 0; i < 3; i++) {
+    const targetTier = sampleTargetTier(weights);
+    const tierOrder = getTierFallbackOrder(targetTier, weights);
 
-    const freshDistinct = unownedInTier.filter(
-      (b) => !ownedColors.has(b.color) && !pickedColors.has(b.color),
-    );
-    const freshColor = unownedInTier.filter((b) => !ownedColors.has(b.color));
-    const pool =
-      freshDistinct.length > 0
-        ? freshDistinct
-        : freshColor.length > 0
-          ? freshColor
-          : unownedInTier;
+    let tierPool: AbilityBlueprint[] = [];
+    for (const tier of tierOrder) {
+      const available = ABILITY_BLUEPRINTS.filter(
+        (b) => b.tier === tier && !ownedIds.has(b.id) && !pickedIds.has(b.id),
+      );
+      if (available.length > 0) {
+        tierPool = available;
+        break;
+      }
+    }
 
-    const picked = pool[Math.floor(Math.random() * pool.length)];
+    if (tierPool.length === 0) break;
+
+    let candidatePool = tierPool;
+    if (preferUnownedColors) {
+      const freshDraftAndOwned = tierPool.filter(
+        (b) => !pickedColors.has(b.color) && !ownedColors.has(b.color),
+      );
+      const freshDraft = tierPool.filter((b) => !pickedColors.has(b.color));
+      const freshOwned = tierPool.filter((b) => !ownedColors.has(b.color));
+      if (freshDraftAndOwned.length > 0) {
+        candidatePool = freshDraftAndOwned;
+      } else if (freshDraft.length > 0) {
+        candidatePool = freshDraft;
+      } else if (freshOwned.length > 0) {
+        candidatePool = freshOwned;
+      }
+    } else {
+      const freshDraft = tierPool.filter((b) => !pickedColors.has(b.color));
+      if (freshDraft.length > 0) {
+        candidatePool = freshDraft;
+      }
+    }
+
+    const picked = candidatePool[Math.floor(Math.random() * candidatePool.length)];
+    pickedIds.add(picked.id);
     pickedColors.add(picked.color);
     choices.push(createAbility(picked.id));
   }
