@@ -43,6 +43,7 @@ concurrency:
 jobs:
   playtest:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,11 +60,15 @@ jobs:
       - name: Run 15-game deepseek-flash playtest
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          INPUT_GAMES: ${{ inputs.games }}
+          INPUT_MAX_LEVEL: ${{ inputs.max_level }}
+          INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+          INPUT_MODEL: ${{ inputs.model }}
         run: |
-          GAMES="${{ inputs.games || '15' }}"
-          MAX_LEVEL="${{ inputs.max_level || '15' }}"
-          CONCURRENCY="${{ inputs.concurrency || '5' }}"
-          MODEL="${{ inputs.model || 'deepseek-flash' }}"
+          GAMES="${INPUT_GAMES:-15}"
+          MAX_LEVEL="${INPUT_MAX_LEVEL:-15}"
+          CONCURRENCY="${INPUT_CONCURRENCY:-5}"
+          MODEL="${INPUT_MODEL:-deepseek-flash}"
 
           if [ -n "$DEEPSEEK_API_KEY" ]; then
             python3 playtest/llm_runner.py \

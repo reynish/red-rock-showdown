@@ -5,16 +5,18 @@ Zero-dependency Python 3 stateless LLM playtest runner for Deadeye Duel.
 Features:
 - Stateless single-turn decisions (`[system, state] -> compact json action`), zero chat history accumulation.
 - DeepSeek V4.1 `deepseek-flash` non-thinking optimization (`"thinking": {"type": "disabled"}`,
-  no `temperature`/`top_p`, `"max_tokens": 40`, `"response_format": {"type": "json_object"}`),
-  with automatic HTTP 400 field fallback for third-party OpenAI-compatible endpoints.
+  `"temperature": 0.2`, `"max_tokens": 40`, `"response_format": {"type": "json_object"}`),
+  with automatic HTTP 400/422 field fallback for third-party OpenAI-compatible endpoints.
 - Parallel N-game execution (`ThreadPoolExecutor`, default 15 games across 5 workers), each driving an
-  isolated `tsx playtest/cli.ts repl --json --board --max-level <N>` subprocess.
+  isolated `tsx playtest/cli.ts repl --json --board --max-level <N>` subprocess with background stderr draining
+  and per-game fault isolation.
 - Complete per-game Markdown traces (`game-01.md` .. `game-15.md` + `README.md` + `report.json`).
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 import http.client
@@ -29,17 +31,25 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
 SYSTEM_PROMPT = (
-    "Play Deadeye Duel (Match-3 tactical RPG, 8x7 shared board). Reply ONLY with valid json.\n"
-    "Rules: 3+ X(skull)=ATK dmg to *target; 4+ match or L/T=+1 EXTRA TURN; colored gems charge Powers "
-    "(auto-fire when full; outlaws also match on shared board).\n"
-    "Tactics: prioritize +TURN, FIRE/charge powers, lethal X, and focusing high-threat or low-HP outlaws.\n"
-    "Compact json action by phase:\n"
-    '- combat: {"m":0} or {"t":1,"m":0} (focus outlaw t then play move m) or {"s":[r1,c1,r2,c2]}\n'
-    '- bounty_draft: {"p":0} (0..2)\n'
-    '- power_draft: {"p":0} (0..2, or -1 to skip when 3/3; optional "r":0..2 slot to replace when 3/3)'
+    "You are an expert tactical player for Deadeye Duel, a Wild West Match-3 roguelike RPG on an 8x7 shared board "
+    "(rows r0..r6 top-to-bottom, cols c0..c7 left-to-right). Reply ONLY with a single compact json object.\n"
+    "Tile Legend: X=skull(ATK) D=dynamite G=gold S=star T=tonic C=cactus.\n"
+    "Core Mechanics:\n"
+    "- Matching 3+ X deals Hero ATK damage to the focused *target outlaw (4-match=1.45x, 5+=1.9x).\n"
+    "- Matching 4+ tiles or L/T shapes grants +1 EXTRA TURN (+TURN); otherwise outlaws take a turn on the shared board.\n"
+    "- Matching colored tiles charges Hero Powers of that color; Powers auto-fire when full. Outlaws also charge powers by matching.\n"
+    "- Legal moves are listed in board scan order (index 0 is NOT pre-ranked); inspect all listed moves and board rows.\n"
+    "Tactics: prioritize +TURN chains, FIRE/charging high-impact Powers, lethal X kills, denying charged outlaw colors, "
+    "and focusing low-HP or high-threat outlaws before attacking.\n"
+    "JSON Schema by Phase:\n"
+    '- combat: {"m":<moveIdx>} or {"t":<enemyIdx>,"m":<moveIdx>} (switch *target to living outlaw t BEFORE move m) '
+    'or {"s":[r1,c1,r2,c2]}\n'
+    '- bounty_draft: {"p":0..2} (stat/heal/cost upgrade)\n'
+    '- power_draft: {"p":0..2} when <3/3 slots (+20%HP); when 3/3 FULL use {"p":0..2,"r":0..2} to replace slot r (+20%HP) '
+    'or {"p":-1} to skip (+35%HP,+3ATK)'
 )
 
 JSON_OBJ_RE = re.compile(r"\{[^{}]*\}", re.DOTALL)
@@ -70,6 +80,8 @@ class HeadlessReplClient:
             cmd.append("--board")
         cmd.extend(["--max-level", str(max_level)])
 
+        self._stderr_tail: Deque[str] = deque(maxlen=20)
+        self._stderr_lock = threading.Lock()
         self.proc = subprocess.Popen(
             cmd,
             cwd=repo_root,
@@ -79,15 +91,37 @@ class HeadlessReplClient:
             text=True,
             bufsize=1,
         )
+        self._stderr_thread = threading.Thread(
+            target=self._drain_stderr,
+            name="deadeye-repl-stderr",
+            daemon=True,
+        )
+        self._stderr_thread.start()
+
+    def _drain_stderr(self) -> None:
+        stream = self.proc.stderr
+        if stream is None:
+            return
+        try:
+            for err_line in stream:
+                cleaned = err_line.rstrip("\r\n")
+                if cleaned:
+                    with self._stderr_lock:
+                        self._stderr_tail.append(cleaned)
+        except (OSError, ValueError):
+            pass
+
+    def get_recent_stderr(self) -> str:
+        with self._stderr_lock:
+            return "\n".join(self._stderr_tail).strip()
 
     def _read_json_line(self) -> Dict[str, Any]:
         assert self.proc.stdout is not None
         while True:
             line = self.proc.stdout.readline()
             if line == "":
-                stderr_out = ""
-                if self.proc.stderr is not None:
-                    stderr_out = self.proc.stderr.read().strip()
+                self._stderr_thread.join(timeout=0.2)
+                stderr_out = self.get_recent_stderr()
                 raise RuntimeError(
                     f"Headless REPL exited unexpectedly (code={self.proc.poll()}). {stderr_out}"
                 )
@@ -115,6 +149,16 @@ class HeadlessReplClient:
                 self.proc.wait(timeout=2.0)
             except subprocess.TimeoutExpired:
                 self.proc.terminate()
+                try:
+                    self.proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+        for stream in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+            if stream is not None:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
 
 
 def resolve_endpoint(args: argparse.Namespace) -> Tuple[str, str, str]:
@@ -221,19 +265,20 @@ def call_chat_completions(
         with _UNSUPPORTED_LOCK:
             disabled = set(_UNSUPPORTED_PAYLOAD_FIELDS) | local_disabled
 
+        # If thinking-disable was rejected and stripped, bump max_tokens >= 512 so reasoning tokens cannot starve content
+        effective_max_tokens = (
+            max(max_tokens, 512) if (deepseek_mode and "thinking" in disabled) else max_tokens
+        )
+
         payload: Dict[str, Any] = {
             "model": model,
             "messages": messages,
-            "max_tokens": max_tokens,
+            "max_tokens": effective_max_tokens,
         }
-        if deepseek_mode:
-            # DeepSeek V4.1 non-thinking mode: omit temperature & top_p, disable thinking
-            if "thinking" not in disabled:
-                payload["thinking"] = {"type": "disabled"}
-        else:
-            if "temperature" not in disabled:
-                payload["temperature"] = 0.2
-
+        if deepseek_mode and "thinking" not in disabled:
+            payload["thinking"] = {"type": "disabled"}
+        if "temperature" not in disabled:
+            payload["temperature"] = 0.2
         if "response_format" not in disabled:
             payload["response_format"] = {"type": "json_object"}
 
@@ -271,13 +316,16 @@ def call_chat_completions(
             except Exception:
                 pass
 
-            if exc.code == 400:
+            if exc.code in (401, 402, 403, 404):
+                raise RuntimeError(f"HTTP {exc.code} from {url}: {err_body}") from exc
+
+            if exc.code in (400, 422):
                 lowered = err_body.lower()
                 stripped_field: Optional[str] = None
                 if "thinking" in payload and "thinking" in lowered:
                     stripped_field = "thinking"
                 elif "response_format" in payload and (
-                    "response_format" in lowered or "json_object" in lowered or "json" in lowered
+                    "response_format" in lowered or "json_object" in lowered
                 ):
                     stripped_field = "response_format"
                 elif "temperature" in payload and "temperature" in lowered:
@@ -289,9 +337,6 @@ def call_chat_completions(
                         _UNSUPPORTED_PAYLOAD_FIELDS.add(stripped_field)
                     continue
 
-                raise RuntimeError(f"HTTP 400 from {url}: {err_body}") from exc
-
-            if exc.code in (401, 403, 404):
                 raise RuntimeError(f"HTTP {exc.code} from {url}: {err_body}") from exc
 
             # Transient 429 / 5xx backoff
@@ -389,24 +434,17 @@ def heuristic_decision(state_pkt: Dict[str, Any]) -> Dict[str, Any]:
                 best_idx = idx
         return {"p": best_idx}
 
-    # Combat phase
+    # Combat phase (legalMoves are in board scan order, so score moves tactically)
     moves = state_pkt.get("legalMoves") or []
-    move_idx = 0
-    best_skull_dmg = 0
-    if moves:
-        chosen_mv = moves[0]
-        for mv in moves:
-            best_skull_dmg = max(best_skull_dmg, int(mv.get("estimatedSkullDamage", 0)))
-            if mv.get("hasExtraTurn"):
-                chosen_mv = mv
-                break
-        move_idx = int(chosen_mv.get("index", 0))
+    best_skull_dmg = max((int(mv.get("estimatedSkullDamage", 0)) for mv in moves), default=0)
 
     enemies = snap.get("enemies") or []
     living = [e for e in enemies if int(e.get("hp", 0)) > 0]
     current_target = snap.get("targetEnemyIndex")
+    desired_target_idx: Optional[int] = current_target if isinstance(current_target, int) else None
+    target_enemy: Optional[Dict[str, Any]] = None
+
     if len(living) > 1:
-        # Focus killable or lowest-HP / power-charged enemy
         best_enemy = min(
             living,
             key=lambda e: (
@@ -414,9 +452,59 @@ def heuristic_decision(state_pkt: Dict[str, Any]) -> Dict[str, Any]:
                 int(e.get("hp", 999)) - len(e.get("abilities") or []) * 18,
             ),
         )
-        desired_idx = int(best_enemy.get("index", 0))
-        if current_target != desired_idx:
-            return {"t": desired_idx, "m": move_idx}
+        desired_target_idx = int(best_enemy.get("index", 0))
+        target_enemy = best_enemy
+    elif len(living) == 1:
+        target_enemy = living[0]
+
+    move_idx = 0
+    if moves:
+        hp_ratio = float(hero.get("hp", 180)) / max(1.0, float(hero.get("maxHp", 180)))
+        hero_shield = int(hero.get("shield", 0))
+        target_hp = int(target_enemy.get("hp", 999)) if target_enemy else 999
+        best_mv_score = -1e9
+        for mv in moves:
+            counts = mv.get("countsByType") or {}
+            est_dmg = int(mv.get("estimatedSkullDamage", 0))
+            skulls = int(counts.get("skull", 0))
+            sc = 0.0
+            if len(living) == 1 and target_enemy and est_dmg >= target_hp:
+                sc += 2500.0
+            if mv.get("hasExtraTurn"):
+                sc += 1100.0
+            if target_enemy and est_dmg >= target_hp:
+                sc += 360.0
+            for p in powers:
+                color = str(p.get("color", ""))
+                gain = int(counts.get(color, 0))
+                if gain <= 0:
+                    continue
+                cur = int(p.get("current", 0))
+                mx = max(1, int(p.get("max", 6)))
+                pid = str(p.get("id", ""))
+                sc += min(gain, max(1, mx - cur) + 1) * 24.0
+                if cur + gain >= mx:
+                    if pid in ("spur_jab", "quickdraw", "desperado"):
+                        sc += 680.0
+                    elif pid in ("dust_cloak", "cover", "ironclad_grit"):
+                        sc += (200.0 + (1.0 - hp_ratio) * 220.0) if hp_ratio < 0.7 else (95.0 if hero_shield == 0 else 35.0)
+                    elif pid in ("sawed_off", "buckshot", "gatling_volley"):
+                        sc += 95.0 * max(1, len(living))
+                    else:
+                        sc += 145.0
+            sc += est_dmg * 3.4 + skulls * 8.0
+            for en in living:
+                for eab in (en.get("abilities") or []):
+                    eg = int(counts.get(str(eab.get("color", "")), 0))
+                    if eg > 0:
+                        sc += 38.0 if (int(eab.get("current", 0)) + eg >= int(eab.get("max", 6))) else eg * 4.0
+            sc += int(mv.get("matchedCount", 3)) * 4.0 + (int(mv.get("r1", 0)) + int(mv.get("r2", 0))) * 0.4
+            if sc > best_mv_score:
+                best_mv_score = sc
+                move_idx = int(mv.get("index", 0))
+
+    if len(living) > 1 and desired_target_idx is not None and current_target != desired_target_idx:
+        return {"t": desired_target_idx, "m": move_idx}
 
     return {"m": move_idx}
 
@@ -519,9 +607,11 @@ def parse_model_action(
         return {"m": m_val}, False
 
     if t_val is not None and 0 <= t_val < 6 and m_val is None:
-        # Target-only reply: combine with top move 0 so every turn advances board state cleanly
-        top_move = 0 if (not valid_moves or 0 in valid_moves) else min(valid_moves)
-        return {"t": t_val, "m": top_move}, False
+        # Target-only reply: combine with tactical heuristic move so every turn advances board state cleanly
+        heur_move = int(heuristic_decision(state_pkt).get("m", 0))
+        if valid_moves and heur_move not in valid_moves:
+            heur_move = min(valid_moves)
+        return {"t": t_val, "m": heur_move}, False
 
     return heuristic_decision(state_pkt), True
 
@@ -599,27 +689,29 @@ def run_single_game(
     quiet: bool,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    client = HeadlessReplClient(
-        repo_root=repo_root,
-        include_board=include_board,
-        max_level=max_level,
-    )
-
     step_log: List[Dict[str, Any]] = []
     prompt_tokens_total = 0
     cached_tokens_total = 0
     completion_tokens_total = 0
     llm_calls = 0
     fallback_count = 0
+    state_pkt: Dict[str, Any] = {}
+    error_message: Optional[str] = None
+    client: Optional[HeadlessReplClient] = None
 
     try:
+        client = HeadlessReplClient(
+            repo_root=repo_root,
+            include_board=include_board,
+            max_level=max_level,
+        )
         state_pkt = client.send("new")
 
         for step_num in range(1, max_steps + 1):
             phase = str(state_pkt.get("phase", "combat"))
             telemetry = state_pkt.get("telemetry") or {}
-            outcome = str(telemetry.get("outcome", "in_progress"))
-            if phase in ("victory", "defeat") or outcome in ("victory", "defeat"):
+            raw_out = str(telemetry.get("outcome", "in_progress"))
+            if phase in ("victory", "defeat") or raw_out in ("victory", "defeat"):
                 break
 
             obs = str(state_pkt.get("observation", "")).strip()
@@ -631,6 +723,7 @@ def run_single_game(
             step_cached_tok = 0
             step_c_tok = 0
             used_fallback = False
+            fallback_reason = ""
             call_t0 = time.time()
 
             if dry_run:
@@ -659,18 +752,24 @@ def run_single_game(
                 decision, used_fallback = parse_model_action(raw_reply, state_pkt)
                 if used_fallback:
                     fallback_count += 1
+                    raw_preview = re.sub(r"\s+", " ", raw_reply).strip()[:80]
+                    fallback_reason = f"invalid/out-of-range reply; raw={raw_preview or '<empty>'}"
 
             cmd = decision_to_cli_cmd(decision)
             next_pkt = client.send(cmd)
 
             # Engine-side validation fallback so an invalid raw coordinate swap never stalls a game
             if not next_pkt.get("ok", True):
+                err_detail = str(next_pkt.get("error") or "rejected action").strip()
+                raw_preview = re.sub(r"\s+", " ", raw_reply).strip()[:80]
                 fallback_decision = heuristic_decision(state_pkt)
                 cmd = decision_to_cli_cmd(fallback_decision)
                 next_pkt = client.send(cmd)
                 decision = fallback_decision
+                if not used_fallback:
+                    fallback_count += 1
                 used_fallback = True
-                fallback_count += 1
+                fallback_reason = f"{err_detail}; raw={raw_preview or '<empty>'}"
 
             events = next_pkt.get("events") or []
             action_label = str(next_pkt.get("actionSummary", cmd))
@@ -696,6 +795,7 @@ def run_single_game(
                     "resolved_command": cmd,
                     "action_label": action_label,
                     "used_fallback": used_fallback,
+                    "fallback_reason": fallback_reason,
                     "events": events,
                     "prompt_tokens": step_p_tok,
                     "cached_tokens": step_cached_tok,
@@ -706,22 +806,44 @@ def run_single_game(
 
             state_pkt = next_pkt
 
-        final_telemetry = state_pkt.get("telemetry") or {}
-        final_snap = state_pkt.get("snapshot") or {}
+    except Exception as exc:
+        error_message = f"{type(exc).__name__}: {exc}"
     finally:
-        client.close()
+        if client is not None:
+            client.close()
 
+    final_telemetry = state_pkt.get("telemetry") or {}
+    final_snap = state_pkt.get("snapshot") or {}
     elapsed = round(time.time() - t0, 2)
-    outcome = str(final_telemetry.get("outcome", state_pkt.get("phase", "in_progress")))
-    lv_reached = int(final_telemetry.get("levelReached", state_pkt.get("encounter", 1)))
-    cap_display = str(max_level) if max_level > 0 else "inf"
-    outcome_badge = (
-        f"CLEARED LV {lv_reached}"
-        if outcome == "victory"
-        else f"DEFEAT @ LV {lv_reached}"
-        if outcome == "defeat"
-        else f"STOPPED @ LV {lv_reached}"
+
+    raw_outcome = str(final_telemetry.get("outcome", state_pkt.get("phase", "in_progress")))
+    phase_end = str(state_pkt.get("phase", "in_progress"))
+    lv_reached = int(
+        final_telemetry.get(
+            "levelReached",
+            state_pkt.get("encounter", step_log[-1]["level"] if step_log else 1),
+        )
     )
+    stg_reached = int(
+        final_telemetry.get(
+            "stageReached",
+            step_log[-1]["stage"] if step_log else ((max(1, lv_reached) - 1) // 5 + 1),
+        )
+    )
+    cap_display = str(max_level) if max_level > 0 else "inf"
+
+    if error_message is not None:
+        outcome = "error"
+        outcome_badge = f"ERROR @ LV {lv_reached}"
+    elif raw_outcome == "victory" or phase_end == "victory":
+        outcome = "victory"
+        outcome_badge = f"CLEARED LV {lv_reached}"
+    elif raw_outcome == "defeat" or phase_end == "defeat":
+        outcome = "defeat"
+        outcome_badge = f"DEFEAT @ LV {lv_reached}"
+    else:
+        outcome = "stopped"
+        outcome_badge = f"STOPPED @ LV {lv_reached} (CAP {max_steps})"
 
     cache_pct = (
         round((cached_tokens_total / prompt_tokens_total) * 100.0, 1)
@@ -733,21 +855,23 @@ def run_single_game(
         if dry_run
         else f"{prompt_tokens_total + completion_tokens_total:,} tok ({cache_pct:.0f}% cache)"
     )
+    err_suffix = f" | {error_message}" if error_message else ""
     log_line(
-        f"  [Game {game_id:02d}/{total_games:02d}] {outcome_badge:<16} | "
+        f"  [Game {game_id:02d}/{total_games:02d}] {outcome_badge:<24} | "
         f"Lv {lv_reached}/{cap_display} | {final_telemetry.get('totalPlayerSwaps', 0):2d} swaps | "
-        f"{len(step_log):2d} steps | {tok_msg} | {elapsed:.2f}s",
+        f"{len(step_log):3d} steps | {tok_msg} | {elapsed:.2f}s{err_suffix}",
         quiet=quiet,
     )
 
-    return {
+    result_entry: Dict[str, Any] = {
         "game_id": game_id,
         "trace_file": f"game-{game_id:02d}.md",
         "outcome": outcome,
         "outcome_badge": outcome_badge,
         "level_reached": lv_reached,
-        "stage_reached": int(final_telemetry.get("stageReached", 1)),
+        "stage_reached": stg_reached,
         "steps": len(step_log),
+        "max_steps": max_steps,
         "llm_calls": llm_calls,
         "fallbacks": fallback_count,
         "elapsed_sec": elapsed,
@@ -762,6 +886,9 @@ def run_single_game(
         "telemetry": final_telemetry,
         "step_log": step_log,
     }
+    if error_message is not None:
+        result_entry["error"] = error_message
+    return result_entry
 
 
 def md_cell(val: Any) -> str:
@@ -799,9 +926,16 @@ def write_game_trace_md(
     lines.append(f"# Game {gid:02d} — {game['outcome_badge']}")
     lines.append("")
     lines.append(f"- **Model:** `{model_label}` (stateless single-turn)")
+    outcome_detail = ""
+    if game["outcome"] == "stopped":
+        outcome_detail = f" — step cap `{game.get('max_steps', 400)}` reached while `in_progress` (not a hero defeat)"
+    elif game["outcome"] == "error":
+        outcome_detail = " — aborted due to runtime/API error (partial trace preserved)"
     lines.append(
-        f"- **Outcome:** **{game['outcome_badge']}** (Level `{game['level_reached']}/{cap_str}`, Stage `{game['stage_reached']}`)"
+        f"- **Outcome:** **{game['outcome_badge']}** (`{game['outcome']}`, Level `{game['level_reached']}/{cap_str}`, Stage `{game['stage_reached']}`){outcome_detail}"
     )
+    if game.get("error"):
+        lines.append(f"- **Error Diagnostic:** `{md_cell(game['error'])}`")
     lines.append(
         f"- **Final Hero:** LV `{hero.get('lv', 1)}` | HP `{hero.get('hp', 0)}/{hero.get('maxHp', 180)}` | "
         f"SHD `{hero.get('shield', 0)}` | ATK `{hero.get('atk', 18)}` | Mult `{hero.get('abilityMult', 1)}x`"
@@ -821,8 +955,8 @@ def write_game_trace_md(
     lines.append("")
     lines.append("## Turn-by-Turn Decision Trace")
     lines.append("")
-    lines.append("| # | Lv | Phase | Hero | Outlaws | Move / Pick Chosen | Outcome Events |")
-    lines.append("|---:|---:|:------|:-----|:--------|:-------------------|:---------------|")
+    lines.append("| # | Lv | Phase | Hero (Pre) | Outlaws (Pre) | Move / Pick Chosen | Outcome Events |")
+    lines.append("|---:|---:|:------|:-----------|:--------------|:-------------------|:---------------|")
 
     for s in game["step_log"]:
         shd_part = f" +{s['hero_shield']}shd" if s["hero_shield"] > 0 else ""
@@ -830,7 +964,11 @@ def write_game_trace_md(
         if s["powers_summary"] and s["powers_summary"] != "none":
             hero_cell += f" · {s['powers_summary']}"
 
-        fb_tag = " [fallback]" if s["used_fallback"] else ""
+        if s["used_fallback"]:
+            fb_reason = s.get("fallback_reason") or f"raw={s.get('agent_raw_reply', '')}"
+            fb_tag = f" [fallback: {fb_reason}]"
+        else:
+            fb_tag = ""
         chosen_cell = f"`{s['resolved_command']}` — {s['action_label']}{fb_tag}"
         events_cell = "; ".join(s["events"]) if s["events"] else "—"
 
@@ -880,6 +1018,9 @@ def build_aggregate_and_write_summary(
 ) -> Dict[str, Any]:
     num_games = len(games)
     clears = sum(1 for g in games if g["outcome"] == "victory")
+    defeats = sum(1 for g in games if g["outcome"] == "defeat")
+    stopped_games = sum(1 for g in games if g["outcome"] == "stopped")
+    error_games = sum(1 for g in games if g["outcome"] == "error")
     win_rate = clears / max(1, num_games)
 
     levels = [int(g["level_reached"]) for g in games]
@@ -905,6 +1046,7 @@ def build_aggregate_and_write_summary(
 
     table_max_lv = max_level if max_level > 0 else max(15, best_level)
     deaths_by_level: Dict[int, int] = {lv: 0 for lv in range(1, table_max_lv + 1)}
+    stopped_by_level: Dict[int, int] = {lv: 0 for lv in range(1, table_max_lv + 1)}
     reached_by_level: Dict[int, int] = {lv: 0 for lv in range(1, table_max_lv + 1)}
     cleared_by_level: Dict[int, int] = {lv: 0 for lv in range(1, table_max_lv + 1)}
 
@@ -914,15 +1056,19 @@ def build_aggregate_and_write_summary(
     bounty_clears: Dict[str, int] = {}
 
     for g in games:
-        won = g["outcome"] == "victory"
+        outcome = g["outcome"]
+        won = outcome == "victory"
         fin_lv = int(g["level_reached"])
-        if not won:
+        if outcome == "defeat" and fin_lv >= 1:
             deaths_by_level[fin_lv] = deaths_by_level.get(fin_lv, 0) + 1
-        for lv in range(1, table_max_lv + 1):
-            if fin_lv >= lv:
-                reached_by_level[lv] += 1
-            if won or fin_lv > lv:
-                cleared_by_level[lv] += 1
+        elif outcome == "stopped" and fin_lv >= 1:
+            stopped_by_level[fin_lv] = stopped_by_level.get(fin_lv, 0) + 1
+        if fin_lv >= 1:
+            for lv in range(1, table_max_lv + 1):
+                if fin_lv >= lv:
+                    reached_by_level[lv] += 1
+                if won or fin_lv > lv:
+                    cleared_by_level[lv] += 1
 
         tel = g["telemetry"]
         drafted = set(tel.get("powersDrafted") or [])
@@ -961,6 +1107,9 @@ def build_aggregate_and_write_summary(
         "aggregate": {
             "games": num_games,
             "clears": clears,
+            "defeats": defeats,
+            "stopped": stopped_games,
+            "errors": error_games,
             "winRate": round(win_rate, 4),
             "avgLevelReached": round(avg_level, 2),
             "medianLevelReached": round(median_level, 2),
@@ -982,6 +1131,7 @@ def build_aggregate_and_write_summary(
                 "avgCompletionTokensPerDecision": round(avg_comp_per_call, 1),
             },
             "deathsByLevel": {str(k): v for k, v in deaths_by_level.items()},
+            "stoppedByLevel": {str(k): v for k, v in stopped_by_level.items()},
             "survivalRateByLevel": {
                 str(lv): round(cleared_by_level[lv] / max(1, num_games), 4)
                 for lv in range(1, table_max_lv + 1)
@@ -1004,6 +1154,7 @@ def build_aggregate_and_write_summary(
                 "elapsedSeconds": g["elapsed_sec"],
                 "usage": g["usage"],
                 "telemetry": g["telemetry"],
+                **({"error": g["error"]} if "error" in g else {}),
             }
             for g in games
         ],
@@ -1037,6 +1188,10 @@ def build_aggregate_and_write_summary(
         md.append(
             f"| **Clears / Win Rate (Lv {cap_label} cap)** | **{clears}/{num_games} ({win_rate * 100.0:.1f}%)** |"
         )
+        outcome_breakdown = f"{clears} cleared · {defeats} defeated · {stopped_games} stopped (step cap {max_steps})"
+        if error_games > 0:
+            outcome_breakdown += f" · {error_games} error"
+        md.append(f"| **Outcome Breakdown** | {outcome_breakdown} |")
         md.append(
             f"| **Level Reached (Avg / Median / Best)** | **{avg_level:.2f}** / **{median_level:.1f}** / **{best_level}** |"
         )
@@ -1095,14 +1250,14 @@ def build_aggregate_and_write_summary(
         md.append("")
         md.append("## Level Survival & Death Distribution")
         md.append("")
-        md.append("| Lv | Stage | Reached | Cleared | Survival % | Deaths |")
-        md.append("|---:|------:|--------:|--------:|-----------:|-------:|")
+        md.append("| Lv | Stage | Reached | Cleared | Survival % | Defeats | Stopped (Cap) |")
+        md.append("|---:|------:|--------:|--------:|-----------:|--------:|--------------:|")
         for lv in range(1, table_max_lv + 1):
             stg = (lv - 1) // 5 + 1
             surv_pct = (cleared_by_level[lv] / max(1, num_games)) * 100.0
             md.append(
                 f"| {lv} | {stg} | {reached_by_level[lv]} | {cleared_by_level[lv]} | "
-                f"{surv_pct:.1f}% | {deaths_by_level.get(lv, 0)} |"
+                f"{surv_pct:.1f}% | {deaths_by_level.get(lv, 0)} | {stopped_by_level.get(lv, 0)} |"
             )
 
         md.append("")
@@ -1148,7 +1303,7 @@ def main() -> int:
     parser.add_argument("--model", default=None, help="Model ID (defaults to deepseek-flash with DEEPSEEK_API_KEY)")
     parser.add_argument("--base-url", default=None, help="OpenAI-compatible API base URL")
     parser.add_argument("--api-key", default=None, help="API key (defaults to DEEPSEEK_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY)")
-    parser.add_argument("--max-steps", type=int, default=250, help="Safety cap on decisions per game (default: 250)")
+    parser.add_argument("--max-steps", type=int, default=400, help="Safety cap on decisions per game (default: 400)")
     parser.add_argument("--max-tokens", type=int, default=40, help="Max completion tokens per decision (default: 40)")
     parser.add_argument(
         "--trace-dir",
@@ -1211,7 +1366,41 @@ def main() -> int:
             for gid in range(1, num_games + 1)
         }
         for fut in as_completed(futures):
-            results.append(fut.result())
+            gid = futures[fut]
+            try:
+                results.append(fut.result())
+            except Exception as exc:
+                err_text = f"{type(exc).__name__}: {exc}"
+                log_line(
+                    f"  [Game {gid:02d}/{num_games:02d}] {'ERROR (UNHANDLED)':<24} | {err_text}",
+                    quiet=args.quiet,
+                )
+                results.append(
+                    {
+                        "game_id": gid,
+                        "trace_file": f"game-{gid:02d}.md",
+                        "outcome": "error",
+                        "outcome_badge": "ERROR @ LV 0",
+                        "level_reached": 0,
+                        "stage_reached": 1,
+                        "steps": 0,
+                        "max_steps": args.max_steps,
+                        "llm_calls": 0,
+                        "fallbacks": 0,
+                        "elapsed_sec": 0.0,
+                        "usage": {
+                            "prompt_tokens": 0,
+                            "cached_tokens": 0,
+                            "cache_hit_pct": 0.0,
+                            "completion_tokens": 0,
+                            "total_tokens": 0,
+                        },
+                        "final_hero": {},
+                        "telemetry": {},
+                        "step_log": [],
+                        "error": err_text,
+                    }
+                )
 
     results.sort(key=lambda r: int(r["game_id"]))
     elapsed_wall = time.time() - t0
@@ -1236,9 +1425,11 @@ def main() -> int:
 
     agg = report["aggregate"]
     usage = agg["usage"]
+    err_part = f" | errors: {agg['errors']}" if agg["errors"] > 0 else ""
     print(
         f"\n=== Deadeye {num_games}-Game Summary ({model_label}) ===\n"
-        f"Clears / Win Rate : {agg['clears']}/{num_games} ({agg['winRate'] * 100.0:.1f}%) at Lv {cap_str} cap\n"
+        f"Clears / Win Rate : {agg['clears']}/{num_games} ({agg['winRate'] * 100.0:.1f}%) at Lv {cap_str} cap "
+        f"(defeats: {agg['defeats']} | stopped: {agg['stopped']}{err_part})\n"
         f"Level Reached     : avg {agg['avgLevelReached']:.2f} | median {agg['medianLevelReached']:.1f} | max {agg['maxLevelReached']}\n"
         f"Decisions / Time  : {agg['totalDecisions']:,} steps (fallbacks: {agg['totalFallbacks']}) in {elapsed_wall:.2f}s"
     )

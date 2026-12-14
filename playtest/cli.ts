@@ -1,9 +1,11 @@
 import * as readline from 'node:readline';
 import {
   DEFAULT_MAX_LEVEL,
+  DEFAULT_MAX_MOVES,
   HeadlessPlaytestSession,
   runBatchSimulation,
   type BaselinePolicyName,
+  type MoveOrdering,
   type TierPreference,
   type TurnActionResult,
 } from './headless';
@@ -11,6 +13,7 @@ import { state } from '../src/engine/state';
 
 const VALID_POLICIES = new Set<BaselinePolicyName>(['heuristic', 'random']);
 const VALID_TIERS = new Set<TierPreference>(['any', 'tier1', 'tier2', 'tier3']);
+const VALID_MOVE_ORDERINGS = new Set<MoveOrdering>(['board', 'ranked']);
 
 function parseMaxLevelArg(raw: string): number | null {
   const lowered = raw.trim().toLowerCase();
@@ -31,6 +34,8 @@ function parseFlags(argv: string[]): {
   policy: BaselinePolicyName;
   tier: TierPreference;
   maxTurnsPerLevel: number;
+  maxMoves: number;
+  moveOrdering: MoveOrdering;
   json: boolean;
   board: boolean;
 } {
@@ -40,6 +45,8 @@ function parseFlags(argv: string[]): {
   let policy: BaselinePolicyName = 'heuristic';
   let tier: TierPreference = 'any';
   let maxTurnsPerLevel = 120;
+  let maxMoves = DEFAULT_MAX_MOVES;
+  let moveOrdering: MoveOrdering = 'board';
   let json = false;
   let board = false;
 
@@ -63,10 +70,27 @@ function parseFlags(argv: string[]): {
     } else if (arg === '--max-turns' && argv[i + 1] !== undefined) {
       const parsed = Number.parseInt(argv[++i], 10);
       if (Number.isFinite(parsed) && parsed > 0) maxTurnsPerLevel = parsed;
+    } else if (arg === '--max-moves' && argv[i + 1] !== undefined) {
+      const parsed = Number.parseInt(argv[++i], 10);
+      if (Number.isFinite(parsed) && parsed > 0) maxMoves = parsed;
+    } else if (arg === '--move-ordering' && argv[i + 1] !== undefined) {
+      const val = argv[++i] as MoveOrdering;
+      if (VALID_MOVE_ORDERINGS.has(val)) moveOrdering = val;
     }
   }
 
-  return { subcommand, runs, maxLevel, policy, tier, maxTurnsPerLevel, json, board };
+  return {
+    subcommand,
+    runs,
+    maxLevel,
+    policy,
+    tier,
+    maxTurnsPerLevel,
+    maxMoves,
+    moveOrdering,
+    json,
+    board,
+  };
 }
 
 function makeSnapshotResult(
@@ -109,12 +133,18 @@ async function runSimCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
 async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
   const session = new HeadlessPlaytestSession({
     includeBoard: opts.board,
-    maxMoves: 10,
+    maxMoves: opts.maxMoves,
     maxLevel: opts.maxLevel,
+    moveOrdering: opts.moveOrdering,
   });
 
   if (!opts.json) {
-    const initial = session.reset({ includeBoard: opts.board, maxLevel: opts.maxLevel });
+    const initial = session.reset({
+      includeBoard: opts.board,
+      maxMoves: opts.maxMoves,
+      maxLevel: opts.maxLevel,
+      moveOrdering: opts.moveOrdering,
+    });
     console.log('=== Deadeye Duel Headless REPL ===');
     console.log(
       'Commands: new | state | move <idx> | tmove <targetIdx> <moveIdx> | swap <r1> <c1> <r2> <c2> | target <enemyIdx> | pick <choiceIdx> [replaceSlotIdx] | auto [steps] [policy] [tier] | telemetry | quit\n',
@@ -181,138 +211,171 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
       process.exit(0);
     }
 
-    let res: TurnActionResult;
-    let telemetryOnly = false;
+    try {
+      let res: TurnActionResult;
+      let telemetryOnly = false;
 
-    switch (cmd) {
-      case 'new': {
-        const customMax = args[0] !== undefined ? parseMaxLevelArg(args[0]) : opts.maxLevel;
-        res = session.reset({ includeBoard: opts.board, maxLevel: customMax });
-        break;
-      }
-      case 'state': {
-        res = makeSnapshotResult(session, true, 'Current state');
-        if (!opts.json) {
-          console.log(res.observation);
-          console.log('TELEMETRY:', JSON.stringify(session.getTelemetry()));
-          if (isTTY) rl.prompt();
-          continue;
+      switch (cmd) {
+        case 'new': {
+          const customMax = args[0] !== undefined ? parseMaxLevelArg(args[0]) : opts.maxLevel;
+          res = session.reset({
+            includeBoard: opts.board,
+            maxMoves: opts.maxMoves,
+            maxLevel: customMax,
+            moveOrdering: opts.moveOrdering,
+          });
+          break;
         }
-        break;
-      }
-      case 'telemetry': {
-        res = makeSnapshotResult(session, true, 'Telemetry snapshot');
-        telemetryOnly = true;
-        break;
-      }
-      case 'move': {
-        const idx = Number.parseInt(args[0] ?? '', 10);
-        if (Number.isNaN(idx)) {
-          res = makeSnapshotResult(session, false, 'move', 'Usage: move <idx>');
-        } else {
-          res = await session.stepMove(idx);
+        case 'state': {
+          res = makeSnapshotResult(session, true, 'Current state');
+          if (!opts.json) {
+            console.log(res.observation);
+            console.log('TELEMETRY:', JSON.stringify(session.getTelemetry()));
+            if (isTTY) rl.prompt();
+            continue;
+          }
+          break;
         }
-        break;
-      }
-      case 'tmove': {
-        const targetIdx = Number.parseInt(args[0] ?? '', 10);
-        const moveIdx = Number.parseInt(args[1] ?? '', 10);
-        if (Number.isNaN(targetIdx) || Number.isNaN(moveIdx)) {
+        case 'telemetry': {
+          res = makeSnapshotResult(session, true, 'Telemetry snapshot');
+          telemetryOnly = true;
+          break;
+        }
+        case 'move': {
+          const idx = Number.parseInt(args[0] ?? '', 10);
+          if (Number.isNaN(idx)) {
+            res = makeSnapshotResult(session, false, 'move', 'Usage: move <idx>');
+          } else {
+            res = await session.stepMove(idx);
+          }
+          break;
+        }
+        case 'tmove': {
+          const targetIdx = Number.parseInt(args[0] ?? '', 10);
+          const moveIdx = Number.parseInt(args[1] ?? '', 10);
+          if (Number.isNaN(targetIdx) || Number.isNaN(moveIdx)) {
+            res = makeSnapshotResult(
+              session,
+              false,
+              'tmove',
+              'Usage: tmove <targetIdx> <moveIdx>',
+            );
+          } else {
+            res = await session.stepTargetAndMove(targetIdx, moveIdx);
+          }
+          break;
+        }
+        case 'swap': {
+          const coords = args.slice(0, 4).map((x: string) => Number.parseInt(x, 10));
+          if (coords.length < 4 || coords.some((n: number) => Number.isNaN(n))) {
+            res = makeSnapshotResult(
+              session,
+              false,
+              'swap',
+              'Usage: swap <r1> <c1> <r2> <c2>',
+            );
+          } else {
+            res = await session.stepSwap(coords[0], coords[1], coords[2], coords[3]);
+          }
+          break;
+        }
+        case 'target': {
+          const enemyIdx = Number.parseInt(args[0] ?? '', 10);
+          if (Number.isNaN(enemyIdx)) {
+            res = makeSnapshotResult(session, false, 'target', 'Usage: target <enemyIdx>');
+          } else {
+            res = session.stepTarget(enemyIdx);
+          }
+          break;
+        }
+        case 'pick': {
+          const choiceIdx = Number.parseInt(args[0] ?? '', 10);
+          const replaceSlotRaw = args[1] !== undefined ? Number.parseInt(args[1], 10) : undefined;
+          if (
+            Number.isNaN(choiceIdx) ||
+            (replaceSlotRaw !== undefined && Number.isNaN(replaceSlotRaw))
+          ) {
+            res = makeSnapshotResult(
+              session,
+              false,
+              'pick',
+              'Usage: pick <choiceIdx|-1> [replaceSlotIdx]',
+            );
+          } else {
+            res = session.stepDraftChoice(choiceIdx, replaceSlotRaw);
+          }
+          break;
+        }
+        case 'auto': {
+          const steps = args[0] !== undefined ? Number.parseInt(args[0], 10) : 1;
+          const policyArg = (args[1] ?? 'heuristic') as BaselinePolicyName;
+          const tierArg = (args[2] ?? 'any') as TierPreference;
+          if (Number.isNaN(steps) || steps < 1) {
+            res = makeSnapshotResult(
+              session,
+              false,
+              'auto',
+              'Usage: auto [steps>=1] [heuristic|random] [any|tier1|tier2|tier3]',
+            );
+          } else if (!VALID_POLICIES.has(policyArg)) {
+            res = makeSnapshotResult(
+              session,
+              false,
+              'auto',
+              `Invalid policy '${policyArg}'. Expected heuristic or random.`,
+            );
+          } else if (!VALID_TIERS.has(tierArg)) {
+            res = makeSnapshotResult(
+              session,
+              false,
+              'auto',
+              `Invalid tier '${tierArg}'. Expected any, tier1, tier2, or tier3.`,
+            );
+          } else {
+            res = await session.stepAuto(steps, policyArg, tierArg);
+          }
+          break;
+        }
+        default: {
           res = makeSnapshotResult(
             session,
             false,
-            'tmove',
-            'Usage: tmove <targetIdx> <moveIdx>',
+            cmd,
+            `Unknown command '${cmd}'. Valid: new, state, move, tmove, swap, target, pick, auto, telemetry, quit`,
           );
-        } else {
-          res = await session.stepTargetAndMove(targetIdx, moveIdx);
+          break;
         }
-        break;
       }
-      case 'swap': {
-        const coords = args.slice(0, 4).map((x: string) => Number.parseInt(x, 10));
-        if (coords.length < 4 || coords.some((n: number) => Number.isNaN(n))) {
-          res = makeSnapshotResult(
-            session,
-            false,
-            'swap',
-            'Usage: swap <r1> <c1> <r2> <c2>',
-          );
-        } else {
-          res = await session.stepSwap(coords[0], coords[1], coords[2], coords[3]);
-        }
-        break;
-      }
-      case 'target': {
-        const enemyIdx = Number.parseInt(args[0] ?? '', 10);
-        if (Number.isNaN(enemyIdx)) {
-          res = makeSnapshotResult(session, false, 'target', 'Usage: target <enemyIdx>');
-        } else {
-          res = session.stepTarget(enemyIdx);
-        }
-        break;
-      }
-      case 'pick': {
-        const choiceIdx = Number.parseInt(args[0] ?? '', 10);
-        const replaceSlotRaw = args[1] !== undefined ? Number.parseInt(args[1], 10) : undefined;
-        if (Number.isNaN(choiceIdx) || (replaceSlotRaw !== undefined && Number.isNaN(replaceSlotRaw))) {
-          res = makeSnapshotResult(
-            session,
-            false,
-            'pick',
-            'Usage: pick <choiceIdx|-1> [replaceSlotIdx]',
-          );
-        } else {
-          res = session.stepDraftChoice(choiceIdx, replaceSlotRaw);
-        }
-        break;
-      }
-      case 'auto': {
-        const steps = args[0] !== undefined ? Number.parseInt(args[0], 10) : 1;
-        const policyArg = (args[1] ?? 'heuristic') as BaselinePolicyName;
-        const tierArg = (args[2] ?? 'any') as TierPreference;
-        if (Number.isNaN(steps) || steps < 1) {
-          res = makeSnapshotResult(
-            session,
-            false,
-            'auto',
-            'Usage: auto [steps>=1] [heuristic|random] [any|tier1|tier2|tier3]',
-          );
-        } else if (!VALID_POLICIES.has(policyArg)) {
-          res = makeSnapshotResult(
-            session,
-            false,
-            'auto',
-            `Invalid policy '${policyArg}'. Expected heuristic or random.`,
-          );
-        } else if (!VALID_TIERS.has(tierArg)) {
-          res = makeSnapshotResult(
-            session,
-            false,
-            'auto',
-            `Invalid tier '${tierArg}'. Expected any, tier1, tier2, or tier3.`,
-          );
-        } else {
-          res = await session.stepAuto(steps, policyArg, tierArg);
-        }
-        break;
-      }
-      default: {
-        res = makeSnapshotResult(
-          session,
-          false,
-          cmd,
-          `Unknown command '${cmd}'. Valid: new, state, move, tmove, swap, target, pick, auto, telemetry, quit`,
-        );
-        break;
-      }
-    }
 
-    if (opts.json) {
-      emitJson(res);
-    } else {
-      emitText(res, telemetryOnly);
-      if (isTTY) rl.prompt();
+      if (opts.json) {
+        emitJson(res);
+      } else {
+        emitText(res, telemetryOnly);
+        if (isTTY) rl.prompt();
+      }
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (opts.json) {
+        try {
+          emitJson(makeSnapshotResult(session, false, cmd, errMsg));
+        } catch {
+          console.log(
+            JSON.stringify({
+              ok: false,
+              error: errMsg,
+              actionSummary: cmd,
+              events: [],
+              phase: state.phase,
+              encounter: state.encounter,
+              turnNumber: 1,
+              observation: '',
+            }),
+          );
+        }
+      } else {
+        console.error(`ERROR: ${errMsg}`);
+        if (isTTY) rl.prompt();
+      }
     }
   }
 }

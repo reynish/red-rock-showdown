@@ -43,11 +43,15 @@ export type {
 } from './types';
 
 export const DEFAULT_MAX_LEVEL = 15;
+export const DEFAULT_MAX_MOVES = 24;
+
+export type MoveOrdering = 'board' | 'ranked';
 
 export interface ObservationOptions {
   includeBoard?: boolean;
   maxMoves?: number;
   maxLevel?: number | null;
+  moveOrdering?: MoveOrdering;
 }
 
 const TILE_CHAR: Record<TileType, string> = {
@@ -161,12 +165,14 @@ export class HeadlessPlaytestSession {
   private includeBoard: boolean;
   private maxMoves: number;
   private maxLevel: number | null;
+  private moveOrdering: MoveOrdering;
   private telemetry: RunTelemetry;
 
   constructor(opts?: ObservationOptions) {
     this.includeBoard = opts?.includeBoard ?? false;
-    this.maxMoves = opts?.maxMoves ?? 10;
+    this.maxMoves = opts?.maxMoves ?? DEFAULT_MAX_MOVES;
     this.maxLevel = normalizeMaxLevel(opts?.maxLevel, DEFAULT_MAX_LEVEL);
+    this.moveOrdering = opts?.moveOrdering ?? 'board';
     silenceHeadlessAudio();
     state.instantMode = true;
     this.telemetry = createEmptyTelemetry(this.maxLevel);
@@ -271,6 +277,7 @@ export class HeadlessPlaytestSession {
     if (opts?.maxLevel !== undefined) {
       this.maxLevel = normalizeMaxLevel(opts.maxLevel, this.maxLevel);
     }
+    if (opts?.moveOrdering !== undefined) this.moveOrdering = opts.moveOrdering;
 
     silenceHeadlessAudio();
     state.instantMode = true;
@@ -309,9 +316,10 @@ export class HeadlessPlaytestSession {
     };
   }
 
-  public getLegalMoves(): LegalMoveSummary[] {
+  public getLegalMoves(moveOrdering?: MoveOrdering): LegalMoveSummary[] {
     if (state.phase !== 'combat') return [];
 
+    const ordering = moveOrdering ?? this.moveOrdering;
     const candidates = findAllValidMoves();
     const scored = candidates.map((m) => {
       const countsByType: Record<string, number> = {};
@@ -405,7 +413,7 @@ export class HeadlessPlaytestSession {
     });
 
     scored.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
+      if (ordering === 'ranked' && b.score !== a.score) return b.score - a.score;
       if (a.r1 !== b.r1) return a.r1 - b.r1;
       if (a.c1 !== b.c1) return a.c1 - b.c1;
       if (a.r2 !== b.r2) return a.r2 - b.r2;
@@ -452,6 +460,7 @@ export class HeadlessPlaytestSession {
   public formatObservation(opts?: ObservationOptions): string {
     const includeBoard = opts?.includeBoard ?? this.includeBoard;
     const maxMoves = opts?.maxMoves ?? this.maxMoves;
+    const moveOrdering = opts?.moveOrdering ?? this.moveOrdering;
     const lines: string[] = [];
 
     const turnNum = this.getCurrentTurnNumber();
@@ -493,12 +502,10 @@ export class HeadlessPlaytestSession {
 
       if (includeBoard && state.board.length === ROWS) {
         const rowTokens = this.getBoardRowStrings().map((s, r) => `r${r}:${s}`);
-        lines.push(
-          `Board(r0..r6, X=skull D=dyn G=gold S=star T=tonic C=cactus): ${rowTokens.join(' ')}`,
-        );
+        lines.push(`Board: ${rowTokens.join(' ')}`);
       }
 
-      const moves = this.getLegalMoves();
+      const moves = this.getLegalMoves(moveOrdering);
       const shown = moves.slice(0, Math.max(1, maxMoves));
       const moveStrs = shown.map((m) => `${m.index}:${m.label}`);
       lines.push(`Moves(${shown.length}/${moves.length}): ${moveStrs.join(' | ')}`);
@@ -810,17 +817,51 @@ export class HeadlessPlaytestSession {
       );
     }
 
-    let switchedLabel: string | null = null;
-    if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < state.enemies.length) {
-      const desired = state.enemies[targetIndex];
-      const current = getTargetEnemy();
-      if (desired && desired.hp > 0 && (!current || current.id !== desired.id)) {
-        selectTargetEnemy(desired.id);
-        switchedLabel = `Targeted [${targetIndex}] ${desired.name}`;
-      }
+    // Resolve chosenMove BEFORE switching target so moveIndex cannot shift if moveOrdering === 'ranked'
+    const moves = this.getLegalMoves();
+    const chosenMove = Number.isInteger(moveIndex) ? moves[moveIndex] : undefined;
+    if (!chosenMove) {
+      return this.makeResult(
+        false,
+        `tmove ${targetIndex} ${moveIndex}`,
+        [],
+        `Move index ${moveIndex} out of range (0..${Math.max(0, moves.length - 1)}).`,
+      );
     }
 
-    const res = await this.stepMove(moveIndex);
+    const enemy = Number.isInteger(targetIndex) ? state.enemies[targetIndex] : undefined;
+    if (!enemy) {
+      return this.makeResult(
+        false,
+        `tmove ${targetIndex} ${moveIndex}`,
+        [],
+        `Enemy index ${targetIndex} out of range (0..${Math.max(0, state.enemies.length - 1)}).`,
+      );
+    }
+
+    if (enemy.hp <= 0) {
+      return this.makeResult(
+        false,
+        `tmove ${targetIndex} ${moveIndex}`,
+        [],
+        `Enemy [${targetIndex}] ${enemy.name} is already defeated.`,
+      );
+    }
+
+    let switchedLabel: string | null = null;
+    const current = getTargetEnemy();
+    if (!current || current.id !== enemy.id) {
+      selectTargetEnemy(enemy.id);
+      switchedLabel = `Targeted [${targetIndex}] ${enemy.name}`;
+    }
+
+    const res = await this.executeTrackedSwap(
+      chosenMove.r1,
+      chosenMove.c1,
+      chosenMove.r2,
+      chosenMove.c2,
+      chosenMove.label,
+    );
     if (res.ok && switchedLabel) {
       return {
         ...res,
@@ -1042,17 +1083,22 @@ export class HeadlessPlaytestSession {
   private pickPolicyMoveIndex(
     policy: BaselinePolicyName,
     moves: LegalMoveSummary[],
+    plannedTargetIndex?: number | null,
   ): number {
     if (moves.length <= 1) return 0;
     if (policy === 'random') {
       return Math.floor(Math.random() * moves.length);
     }
 
-    const target = getTargetEnemy();
+    const plannedEnemy =
+      plannedTargetIndex !== undefined && plannedTargetIndex !== null
+        ? state.enemies[plannedTargetIndex]
+        : undefined;
+    const target = plannedEnemy && plannedEnemy.hp > 0 ? plannedEnemy : getTargetEnemy();
     const livingEnemies = state.enemies.filter((e) => e.hp > 0);
     const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
 
-    let bestIdx = 0;
+    let bestIdx = moves[0].index;
     let bestScore = -Infinity;
 
     for (const m of moves) {
@@ -1090,7 +1136,8 @@ export class HeadlessPlaytestSession {
         }
       }
 
-      score += m.estimatedSkullDamage * 3.4;
+      const skulls = m.countsByType.skull ?? 0;
+      score += m.estimatedSkullDamage * 3.4 + skulls * 8;
 
       for (const e of livingEnemies) {
         for (const eab of e.abilities) {
@@ -1327,7 +1374,7 @@ export class HeadlessPlaytestSession {
         if (moves.length === 0) break;
 
         const targetIdx = this.pickPolicyTargetIndex(policy, moves);
-        const moveIdx = this.pickPolicyMoveIndex(policy, moves);
+        const moveIdx = this.pickPolicyMoveIndex(policy, moves, targetIdx);
         const res =
           targetIdx !== null
             ? await this.stepTargetAndMove(targetIdx, moveIdx)
@@ -1407,8 +1454,9 @@ export async function runBatchSimulation(opts?: {
 
   const session = new HeadlessPlaytestSession({
     includeBoard: false,
-    maxMoves: 10,
+    maxMoves: DEFAULT_MAX_MOVES,
     maxLevel,
+    moveOrdering: 'board',
   });
 
   for (let r = 0; r < runs; r++) {
