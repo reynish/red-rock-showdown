@@ -250,6 +250,28 @@ class HeadlessReplClient:
                     pass
 
 
+def load_dotenv(repo_root: str) -> None:
+    """Stdlib-only `.env` loader: sets repo-root `.env` KEY=VALUE pairs as env defaults
+    (real environment variables always take precedence). Lets local runs keep
+    `DEEPSEEK_API_KEY` in a gitignored `.env` file instead of exporting it manually."""
+    env_path = os.path.join(repo_root, ".env")
+    if not os.path.isfile(env_path):
+        return
+    try:
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#") or "=" not in stripped:
+                    continue
+                key, _, value = stripped.partition("=")
+                key = key.strip()
+                value = value.strip().strip('"').strip("'")
+                if key and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key) and key not in os.environ:
+                    os.environ[key] = value
+    except OSError:
+        pass
+
+
 def resolve_endpoint(args: argparse.Namespace) -> Tuple[str, str, str]:
     """
     Return (base_url, api_key, model) with priority:
@@ -1537,6 +1559,7 @@ def main() -> int:
     include_board = not args.no_board
 
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    load_dotenv(repo_root)
     base_url, api_key, model = resolve_endpoint(args)
     model_label = "dry-run-heuristic" if args.dry_run else model
     mode_desc = "dry-run (local heuristic)" if args.dry_run else f"{model} @ {base_url}"

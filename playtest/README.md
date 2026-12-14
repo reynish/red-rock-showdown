@@ -71,8 +71,10 @@ python3 playtest/llm_runner.py --games 6  --agents dps            # 6 DPS only
 ```
 
 ### 1. Run 15 Games with `deepseek-flash` (`DEEPSEEK_API_KEY`)
+
+The runner auto-loads a gitignored repo-root `.env` file (stdlib-only, real env vars take precedence), so for local runs you can drop the key in once:
 ```bash
-export DEEPSEEK_API_KEY="sk-..."
+echo 'DEEPSEEK_API_KEY=sk-...' > .env
 python3 playtest/llm_runner.py \
   --games 15 \
   --max-level 15 \
@@ -81,6 +83,7 @@ python3 playtest/llm_runner.py \
   --agents dps,tank,balanced \
   --trace-dir playtest/traces/latest
 ```
+(exporting `DEEPSEEK_API_KEY` directly also works, e.g. in CI.)
 
 ### 2. Local Dry-Run Smoke Test (Zero API Keys)
 ```bash
