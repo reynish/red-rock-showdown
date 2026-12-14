@@ -26,6 +26,42 @@ export interface DraftOptionSummary {
   desc: string;
 }
 
+export interface StateSnapshot {
+  level: number;
+  maxLevel: number | null;
+  stage: number;
+  phase: GamePhase;
+  turnNumber: number;
+  hero: {
+    lv: number;
+    hp: number;
+    maxHp: number;
+    shield: number;
+    atk: number;
+    abilityMult: number;
+    powers: {
+      slot: number;
+      id: string;
+      name: string;
+      tier: AbilityTier;
+      color: AbilityColor;
+      current: number;
+      max: number;
+    }[];
+  };
+  targetEnemyIndex: number | null;
+  enemies: {
+    index: number;
+    name: string;
+    hp: number;
+    maxHp: number;
+    atk: number;
+    isTarget: boolean;
+    abilities: { name: string; color: AbilityColor; current: number; max: number }[];
+  }[];
+  boardRows: string[];
+}
+
 export interface TurnActionResult {
   ok: boolean;
   error?: string;
@@ -39,13 +75,21 @@ export interface TurnActionResult {
 
 export interface RunTelemetry {
   outcome: 'in_progress' | 'victory' | 'defeat';
+  maxLevel: number | null;
   levelReached: number;
   stageReached: number;
   totalPlayerSwaps: number;
   extraTurnsEarned: number;
   totalDamageDealt: number;
   totalDamageTaken: number;
-  equippedPowers: { id: string; name: string; tier: AbilityTier; color: AbilityColor; max: number }[];
+  equippedPowers: {
+    id: string;
+    name: string;
+    tier: AbilityTier;
+    color: AbilityColor;
+    max: number;
+  }[];
+  powersDrafted: string[];
   bountiesPicked: string[];
   hpByLevelStart: Record<number, number>;
   turnsPerLevel: Record<number, number>;
@@ -53,6 +97,7 @@ export interface RunTelemetry {
 
 export interface BatchSimReport {
   runs: number;
+  maxLevel: number | null;
   policy: BaselinePolicyName;
   tierPreference: TierPreference;
   wins: number;

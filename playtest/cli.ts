@@ -1,5 +1,6 @@
 import * as readline from 'node:readline';
 import {
+  DEFAULT_MAX_LEVEL,
   HeadlessPlaytestSession,
   runBatchSimulation,
   type BaselinePolicyName,
@@ -11,9 +12,22 @@ import { state } from '../src/engine/state';
 const VALID_POLICIES = new Set<BaselinePolicyName>(['heuristic', 'random']);
 const VALID_TIERS = new Set<TierPreference>(['any', 'tier1', 'tier2', 'tier3']);
 
+function parseMaxLevelArg(raw: string): number | null {
+  const lowered = raw.trim().toLowerCase();
+  if (lowered === '0' || lowered === 'none' || lowered === 'null' || lowered === 'inf' || lowered === 'endless') {
+    return null;
+  }
+  const parsed = Number.parseInt(lowered, 10);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return parsed;
+  }
+  return DEFAULT_MAX_LEVEL;
+}
+
 function parseFlags(argv: string[]): {
   subcommand: string;
   runs: number;
+  maxLevel: number | null;
   policy: BaselinePolicyName;
   tier: TierPreference;
   maxTurnsPerLevel: number;
@@ -22,6 +36,7 @@ function parseFlags(argv: string[]): {
 } {
   const subcommand = argv[0] ?? 'sim';
   let runs = 100;
+  let maxLevel: number | null = DEFAULT_MAX_LEVEL;
   let policy: BaselinePolicyName = 'heuristic';
   let tier: TierPreference = 'any';
   let maxTurnsPerLevel = 120;
@@ -34,22 +49,24 @@ function parseFlags(argv: string[]): {
       json = true;
     } else if (arg === '--board') {
       board = true;
-    } else if (arg === '--runs' && argv[i + 1]) {
+    } else if (arg === '--runs' && argv[i + 1] !== undefined) {
       const parsed = Number.parseInt(argv[++i], 10);
       if (Number.isFinite(parsed) && parsed > 0) runs = parsed;
-    } else if (arg === '--policy' && argv[i + 1]) {
+    } else if (arg === '--max-level' && argv[i + 1] !== undefined) {
+      maxLevel = parseMaxLevelArg(argv[++i]);
+    } else if (arg === '--policy' && argv[i + 1] !== undefined) {
       const val = argv[++i] as BaselinePolicyName;
       if (VALID_POLICIES.has(val)) policy = val;
-    } else if (arg === '--tier' && argv[i + 1]) {
+    } else if (arg === '--tier' && argv[i + 1] !== undefined) {
       const val = argv[++i] as TierPreference;
       if (VALID_TIERS.has(val)) tier = val;
-    } else if (arg === '--max-turns' && argv[i + 1]) {
+    } else if (arg === '--max-turns' && argv[i + 1] !== undefined) {
       const parsed = Number.parseInt(argv[++i], 10);
       if (Number.isFinite(parsed) && parsed > 0) maxTurnsPerLevel = parsed;
     }
   }
 
-  return { subcommand, runs, policy, tier, maxTurnsPerLevel, json, board };
+  return { subcommand, runs, maxLevel, policy, tier, maxTurnsPerLevel, json, board };
 }
 
 function makeSnapshotResult(
@@ -76,6 +93,7 @@ function makeSnapshotResult(
 async function runSimCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
   const report = await runBatchSimulation({
     runs: opts.runs,
+    maxLevel: opts.maxLevel,
     policy: opts.policy,
     tierPreference: opts.tier,
     maxTurnsPerLevel: opts.maxTurnsPerLevel,
@@ -91,14 +109,15 @@ async function runSimCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
 async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
   const session = new HeadlessPlaytestSession({
     includeBoard: opts.board,
-    maxMoves: 12,
+    maxMoves: 10,
+    maxLevel: opts.maxLevel,
   });
 
   if (!opts.json) {
-    const initial = session.reset({ includeBoard: opts.board });
+    const initial = session.reset({ includeBoard: opts.board, maxLevel: opts.maxLevel });
     console.log('=== Deadeye Duel Headless REPL ===');
     console.log(
-      'Commands: new | state | move <idx> | swap <r1> <c1> <r2> <c2> | target <enemyIdx> | pick <choiceIdx> | auto [steps] [policy] [tier] | telemetry | quit\n',
+      'Commands: new | state | move <idx> | tmove <targetIdx> <moveIdx> | swap <r1> <c1> <r2> <c2> | target <enemyIdx> | pick <choiceIdx> [replaceSlotIdx] | auto [steps] [policy] [tier] | telemetry | quit\n',
     );
     console.log(initial.observation);
   }
@@ -119,6 +138,7 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
     console.log(
       JSON.stringify({
         ...res,
+        snapshot: session.getSnapshot(),
         telemetry: session.getTelemetry(),
         legalMoves: session.getLegalMoves(),
         draftOptions: session.getDraftOptions(),
@@ -166,7 +186,8 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
 
     switch (cmd) {
       case 'new': {
-        res = session.reset({ includeBoard: opts.board });
+        const customMax = args[0] !== undefined ? parseMaxLevelArg(args[0]) : opts.maxLevel;
+        res = session.reset({ includeBoard: opts.board, maxLevel: customMax });
         break;
       }
       case 'state': {
@@ -193,9 +214,24 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
         }
         break;
       }
+      case 'tmove': {
+        const targetIdx = Number.parseInt(args[0] ?? '', 10);
+        const moveIdx = Number.parseInt(args[1] ?? '', 10);
+        if (Number.isNaN(targetIdx) || Number.isNaN(moveIdx)) {
+          res = makeSnapshotResult(
+            session,
+            false,
+            'tmove',
+            'Usage: tmove <targetIdx> <moveIdx>',
+          );
+        } else {
+          res = await session.stepTargetAndMove(targetIdx, moveIdx);
+        }
+        break;
+      }
       case 'swap': {
-        const coords = args.slice(0, 4).map((x) => Number.parseInt(x, 10));
-        if (coords.length < 4 || coords.some((n) => Number.isNaN(n))) {
+        const coords = args.slice(0, 4).map((x: string) => Number.parseInt(x, 10));
+        if (coords.length < 4 || coords.some((n: number) => Number.isNaN(n))) {
           res = makeSnapshotResult(
             session,
             false,
@@ -218,10 +254,16 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
       }
       case 'pick': {
         const choiceIdx = Number.parseInt(args[0] ?? '', 10);
-        if (Number.isNaN(choiceIdx)) {
-          res = makeSnapshotResult(session, false, 'pick', 'Usage: pick <choiceIdx>');
+        const replaceSlotRaw = args[1] !== undefined ? Number.parseInt(args[1], 10) : undefined;
+        if (Number.isNaN(choiceIdx) || (replaceSlotRaw !== undefined && Number.isNaN(replaceSlotRaw))) {
+          res = makeSnapshotResult(
+            session,
+            false,
+            'pick',
+            'Usage: pick <choiceIdx|-1> [replaceSlotIdx]',
+          );
         } else {
-          res = session.stepDraftChoice(choiceIdx);
+          res = session.stepDraftChoice(choiceIdx, replaceSlotRaw);
         }
         break;
       }
@@ -260,7 +302,7 @@ async function runReplCli(opts: ReturnType<typeof parseFlags>): Promise<void> {
           session,
           false,
           cmd,
-          `Unknown command '${cmd}'. Valid: new, state, move, swap, target, pick, auto, telemetry, quit`,
+          `Unknown command '${cmd}'. Valid: new, state, move, tmove, swap, target, pick, auto, telemetry, quit`,
         );
         break;
       }
@@ -283,7 +325,7 @@ async function main(): Promise<void> {
     await runReplCli(opts);
   } else {
     console.error(
-      `Unknown subcommand '${opts.subcommand}'. Usage:\n  npx tsx playtest/cli.ts sim [--runs 200] [--policy heuristic|random] [--tier any|tier1|tier2|tier3] [--json]\n  npx tsx playtest/cli.ts repl [--board] [--json]`,
+      `Unknown subcommand '${opts.subcommand}'. Usage:\n  npx tsx playtest/cli.ts sim [--runs 200] [--max-level 15] [--policy heuristic|random] [--tier any|tier1|tier2|tier3] [--json]\n  npx tsx playtest/cli.ts repl [--max-level 15] [--board] [--json]`,
     );
     process.exit(1);
   }

@@ -1,147 +1,139 @@
 # Headless Agent Playtest Harness — Deadeye Duel
 
-Open-source agent playtest harness for **Red Rock Showdown (`Deadeye Duel`)**. Because every DOM renderer (`src/ui/*`) and Web Audio synthesizer (`src/audio/*`) is guarded for headless execution, LLM agents and Monte Carlo bots drive the real TypeScript combat, cascade, and draft engine directly in Node—no browser, Playwright, or screenshot loops required.
+Stateless agent playtest and Monte Carlo simulation harness for **Red Rock Showdown (`Deadeye Duel`)**. Every DOM renderer (`src/ui/*`) and Web Audio synthesizer (`src/audio/*`) is guarded for headless execution, allowing LLM agents (`deepseek-flash`, OpenRouter, OpenAI, Pi) and batch bots to drive the real endless TypeScript combat, cascade, and 3-slot draft engine directly in Node—zero browser, Playwright, or screenshot loops required.
 
 ---
 
-## Why Headless Legal-Move Observations? (~95% Token Savings)
+## Stateless Single-Turn `deepseek-flash` Design (~98% Token Savings)
 
-Browser/vision playtesting burns thousands of tokens per turn on DOM trees or 1080p screenshots and frequently hallucinates illegal Match-3 tile coordinates.
+Match-3 tactical decisions are **Markovian**: given the current hero HP/shield/ATK, 3 power slots & charges, outlaw HP/powers, `8×7` board, and ranked legal moves, prior turn chat history adds zero signal while inflating prompt tokens `O(T²)`.
 
-Our headless harness pre-computes **ranked legal moves** (with match counts, `4+` / `L/T` extra-turn flags, skull damage estimates, and gem-charge breakdown) and omits the raw `8×7` ASCII grid by default (`includeBoard: false`):
+Our v2 harness sends **strictly stateless single-turn requests** (`[system_prompt, compact_state] -> {"m":0}`), disables reasoning chain-of-thought (`"thinking": {"type": "disabled"}`), caps output to `max_tokens: 40`, and hits automatic prefix KV-caching on `SYSTEM_PROMPT` across all parallel workers:
 
-| Playtest Method | Input / Turn | 80-Turn Run Input | Output / Turn | Est. Cost / Full 15-Lv Run (`gemini-2.5-flash-lite` / `gpt-4o-mini` / `deepseek-chat`) |
+| Playtest Method | Input / Decision | 80-Step Game Input | Output / Step | 15-Game Suite (`deepseek-flash`) |
 | :--- | :---: | :---: | :---: | :---: |
-| Browser DOM + Screenshots | ~8,000–15,000 tok | ~750k–1.2M tok | ~250 tok | **$0.15 – $0.60+** (slow, ~3–6 min) |
-| Full Transcript Chat Agent (Pi) | ~350 -> 1,100 tok | ~40k–55k tok | ~35 tok | **~$0.004 – $0.008** (~20–35s) |
-| Sliding-Window Python Runner (`--window 4`) | **~350 tok (flat `O(1)`)** | **~28k–35k tok** | **~20 tok** | **<$0.003 – $0.005** (~12–25s) |
+| Browser DOM + Screenshots | ~8,000–15,000 tok | ~750k–1.2M tok | ~250 tok | **$2.25 – $9.00+** (~45+ min) |
+| Full Transcript Chat Agent | ~350 -> 1,200 tok | ~55k tok | ~35 tok | **~$0.08 – $0.15** (~4 min) |
+| **Stateless `deepseek-flash` (with `8×7` board!)** | **~250 tok (~40% KV-cached)** | **~18k–22k tok** | **~6–10 tok** | **<$0.01 total for 15 games** (~20–35s @ 5 workers) |
 | Monte Carlo Batch Sim (`500` runs) | 0 LLM tok | 0 LLM tok | 0 LLM tok | **$0.00** (<1 second in Node) |
 
+### Ultra-Compact Observation (~145–175 tokens *including* the 56-tile `8×7` board)
+
+```text
+LV 4/15 Stg1 T3 combat | Hero LV4 HP:152/180 SHD:0 ATK:22 Mult:1.0x
+Powers(1/3): [0]SNAP_SHOT(T1 gold 4/6: 1.65xATK)
+Outlaws: [0]*DUST_DRIFTER 34/81hp 11atk | [1]CATTLE_RUSTLER 98/98hp 12atk
+Board(r0..r6, X=skull D=dyn G=gold S=star T=tonic C=cactus): r0:GDXSTCGD r1:STCGGDXS r2:DXSTCGDX r3:TCGDXSTC r4:CGDXSTCG r5:GDXSTCGD r6:XSTCGDXS
+Moves(10/14): 0:(4,1-5,1) 4G +TURN FIRE:SNAP_SHOT | 1:(2,3-2,4) 3X ~22dmg | ...
+```
+
+### Single-Turn Compact JSON Action Schema
+- **`combat`**:
+  - `{"m":0}` — play ranked legal move `0`
+  - `{"t":1,"m":0}` — focus outlaw `1` **and** play move `0` in **one single turn** (`tmove 1 0`)
+  - `{"s":[r1,c1,r2,c2]}` — raw adjacent board coordinate swap
+- **`bounty_draft`**:
+  - `{"p":0}` — pick bounty reward `0..2`
+- **`power_draft`** (every 5 levels in endless progression):
+  - `{"p":0}` — draft power `0..2` (adds to open slot when `<3/3`, `+20% HP`)
+  - `{"p":1,"r":0}` — replace equipped slot `0..2` when `3/3` full (`+20% HP`)
+  - `{"p":-1}` — skip replacement when `3/3` full (`+35% HP, +3 ATK`)
+
 ---
 
-## Architecture: Agent <-> Headless Engine Loop
+## Option A: 15-Game Parallel `deepseek-flash` Runner + Full Markdown Traces
 
-```mermaid
-sequenceDiagram
-  participant Agent as Cheap LLM Agent (Pi or Python Runner)
-  participant Harness as Playtest Harness (Extension or JSONL Pipe)
-  participant Engine as Headless Deadeye Engine (src/engine/*)
+`playtest/llm_runner.py` uses **only the Python 3 standard library** (`urllib.request`, `concurrent.futures`, `subprocess`, `json`)—zero `pip install` required.
 
-  Agent->>Harness: Start run (deadeye_new_run / "new")
-  Harness->>Engine: Reset Hero (Lv 1, SNAP SHOT) & 8x7 Board
-  Engine-->>Harness: Compact Observation + Ranked Legal Moves
-  Harness-->>Agent: ~100-token state + moves [0..7]
+It runs `--games 15` episodes across `--concurrency 5` parallel workers (each driving an isolated `tsx playtest/cli.ts repl --json --board --max-level 15` process) and writes inspectable turn-by-turn Markdown traces:
 
-  loop Until Victory (Lv 15 El Diablo) or Defeat
-    Agent->>Harness: Pick move / target / draft choice (~20 tokens)
-    Harness->>Engine: Resolve swap -> cascades -> auto-fire powers -> enemy AI turn
-    Engine-->>Harness: Turn events + updated telemetry + next legal moves / 3-choice draft
-    Harness-->>Agent: Events + compact state (sliding window or tool result)
-  end
+- `<trace-dir>/README.md` — 15-game aggregate win rate, survival/death distribution, power & bounty pick frequencies, KV-cache token telemetry, and linked index table to all 15 games.
+- `<trace-dir>/game-01.md` .. `game-15.md` — Full decision-by-decision Markdown table (`Hero`, `Outlaws`, `Move / Pick Chosen`, `Outcome Events`) + collapsible `8×7` board & raw JSON reply snapshots for every turn.
+- `<trace-dir>/report.json` — Machine-readable aggregate + per-game telemetry.
 
-  opt Quantitative Cross-Check
-    Agent->>Harness: deadeye_batch_sim(runs=300)
-    Harness->>Engine: Simulate 300 full runs across Tier I/II/III
-    Engine-->>Agent: Win rate, survival curve Lv 1-15, power win rates
-  end
+### 1. Run 15 Games with `deepseek-flash` (`DEEPSEEK_API_KEY`)
+```bash
+export DEEPSEEK_API_KEY="sk-..."
+python3 playtest/llm_runner.py \
+  --games 15 \
+  --max-level 15 \
+  --concurrency 5 \
+  --model deepseek-flash \
+  --trace-dir playtest/traces/latest
+```
 
-  Agent-->>Agent: Emit Structured Balance Report
+### 2. Local Dry-Run Smoke Test (Zero API Keys)
+```bash
+python3 playtest/llm_runner.py \
+  --dry-run \
+  --games 3 \
+  --max-level 15 \
+  --concurrency 3 \
+  --trace-dir /tmp/test-traces
+```
+
+### 3. OpenRouter / OpenAI / Local Ollama Endpoints
+API key auto-detection priority: `DEEPSEEK_API_KEY` (`deepseek-flash`) -> `OPENROUTER_API_KEY` (`deepseek/deepseek-chat`) -> `OPENAI_API_KEY` (`gpt-4o-mini`).
+```bash
+# OpenRouter
+OPENROUTER_API_KEY="sk-or-..." python3 playtest/llm_runner.py --games 15 --model google/gemini-2.5-flash-lite
+
+# OpenAI
+OPENAI_API_KEY="sk-..." python3 playtest/llm_runner.py --games 15 --model gpt-4o-mini
+
+# Local Ollama
+python3 playtest/llm_runner.py --games 5 --base-url http://localhost:11434/v1 --model qwen2.5:7b
 ```
 
 ---
 
-## Option A: Native Pi (`pi`) Coding Agent Harness
+## Option B: GitHub Actions CI Playtest (`.github/workflows/agent-playtest.yml`)
 
-This repo ships a native [Pi](https://github.com/earendil-works/pi) extension (`.pi/extensions/playtest.ts`), a project skill (`.pi/skills/playtest/SKILL.md`), and an ultra-compact system prompt (`playtest/prompts/playtester-system.md`).
+Runs automatically on PRs to `main` touching `src/**` or `playtest/**` (ignoring `playtest/traces/**` and `playtest/README.md` to prevent recursive triggers) and supports manual `workflow_dispatch` (`games`, `max_level`, `model`, `concurrency`).
 
-### Registered Tools & Commands
-- `deadeye_new_run` — Starts/resets a 15-level run (`includeBoard?: boolean`, `maxMoves?: number`).
-- `deadeye_act` — Unified low-schema-overhead action tool (`action: 'move' | 'target' | 'pick' | 'swap' | 'auto' | 'state'`).
-- `deadeye_batch_sim` — Runs `100–1000` Monte Carlo runs in `<1s` to ground qualitative impressions in hard win-rate data.
-- `/playtest-sim [runs]` — Interactive slash command for an instant heuristic balance check.
+1. Add `DEEPSEEK_API_KEY` under **Repository Settings -> Secrets and variables -> Actions**.
+2. Each run executes 15 parallel `deepseek-flash` games capped at Level 15, publishes `playtest/traces/latest/README.md` directly to the GitHub Actions **Job Summary**, and uploads `deepseek-flash-playtest-traces` (`game-01.md`..`game-15.md` + `report.json`) as a downloadable workflow artifact.
 
-### One-Shot Cheap-Model Balance Audit
-Disable Pi's built-in file/bash tools (`--no-builtin-tools`) so the model sees **only** the 3 tiny `deadeye_*` tool schemas:
+---
+
+## Option C: Monte Carlo Batch Simulator & Interactive / JSONL REPL
+
+```bash
+# 500-run Monte Carlo simulation capped at Level 15 (default)
+npm run playtest:sim -- --runs 500 --max-level 15 --policy heuristic --tier any
+
+# Endless deeper-stage simulation (e.g. Level 25 cap testing 3-slot power replacement, or 0 for uncapped)
+npm run playtest:sim -- --runs 200 --max-level 25
+npm run playtest:sim -- --runs 100 --max-level 0
+
+# Interactive human terminal REPL
+npm run playtest:repl -- --board --max-level 15
+
+# Machine-readable single-line JSONL protocol
+npx tsx playtest/cli.ts repl --json --board --max-level 15
+```
+
+### JSONL REPL Commands (`stdin` -> single-line JSON `stdout`)
+- `new [maxLevel]` — Start a fresh run at Level 1 (`15` default, `0`/`none` for uncapped endless)
+- `state` — Return current observation, structured `snapshot`, telemetry, and legal moves
+- `move <idx>` — Execute ranked legal move `<idx>`
+- `tmove <targetIdx> <moveIdx>` — Focus living enemy `<targetIdx>` and execute `<moveIdx>` in one turn
+- `swap <r1> <c1> <r2> <c2>` — Swap two adjacent board coordinates
+- `target <idx>` — Focus enemy `<idx>`
+- `pick <choiceIdx|-1> [replaceSlotIdx]` — Pick Bounty (`0..2`) or Power (`0..2` with optional `replaceSlotIdx` `0..2` when `3/3` full, or `-1` to skip & heal `+35% HP, +3 ATK`)
+- `auto [steps] [policy] [tier]` — Fast-forward `<steps>` using `heuristic` or `random`
+- `quit` — Exit REPL cleanly
+
+---
+
+## Option D: Native Pi (`pi`) Coding Agent Extension
+
+`.pi/extensions/playtest.ts` registers three native Pi tools (`deadeye_new_run`, `deadeye_act`, `deadeye_batch_sim`) and `/playtest-sim [runs]`:
 
 ```bash
 pi --no-builtin-tools \
   -e ./.pi/extensions/playtest.ts \
   --system-prompt @playtest/prompts/playtester-system.md \
   --model openrouter/google/gemini-2.5-flash-lite \
-  -p "Play 1 full run through Deadeye Duel, run a 200-run batch sim to compare Tier I/II/III win rates, and write a Balance Report."
+  -p "Play 1 run capped at Level 15, run a 200-run batch sim, and write a concise Balance Report."
 ```
-
-Or launch Pi interactively inside the repository (where `.pi/extensions/` and `.pi/skills/` load automatically) and run `/playtest-sim` or `/skill:playtest`.
-
----
-
-## Option B: Zero-Dependency Python OpenAI / OpenRouter Harness
-
-`playtest/llm_runner.py` uses **only the Python 3 standard library** (`urllib.request`, `subprocess`, `json`)—zero `pip install` required. It spawns `npx tsx playtest/cli.ts repl --json` over persistent stdin/stdout pipes and keeps context **constant (`O(1)`, ~350 prompt tokens/turn)** via a 4-turn sliding window plus a compact `RunMemory` header.
-
-### 1. Test Locally with Zero API Keys (`--dry-run`)
-```bash
-python3 playtest/llm_runner.py --dry-run --out /tmp/deadeye-dry-run.json
-```
-
-### 2. Run with OpenRouter (`OPENROUTER_API_KEY`)
-```bash
-export OPENROUTER_API_KEY="sk-or-..."
-python3 playtest/llm_runner.py \
-  --model google/gemini-2.5-flash-lite \
-  --review \
-  --out playtest-report.json
-```
-
-### 3. Run with OpenAI (`OPENAI_API_KEY`)
-```bash
-export OPENAI_API_KEY="sk-..."
-python3 playtest/llm_runner.py --model gpt-4o-mini --review
-```
-
-### 4. Run with Local Ollama / Groq / DeepSeek / Any OpenAI-Compatible Endpoint
-```bash
-# Local Ollama (no API key needed)
-python3 playtest/llm_runner.py \
-  --base-url http://localhost:11434/v1 \
-  --model qwen2.5:7b
-
-# DeepSeek API
-python3 playtest/llm_runner.py \
-  --base-url https://api.deepseek.com/v1 \
-  --api-key "$DEEPSEEK_API_KEY" \
-  --model deepseek-chat \
-  --review
-```
-
----
-
-## Option C: Monte Carlo Batch Simulator & Interactive / JSONL REPL
-
-Run hundreds of automated runs or play manually in the terminal without any LLM:
-
-```bash
-# 500-run Monte Carlo simulation (survival curve + power pick/win table)
-npm run playtest:sim -- --runs 500 --policy heuristic --tier any
-
-# Compare Tier I vs Tier II vs Tier III draft bias
-npm run playtest:sim -- --runs 300 --tier tier1
-npm run playtest:sim -- --runs 300 --tier tier2
-npm run playtest:sim -- --runs 300 --tier tier3
-
-# Interactive human terminal REPL
-npm run playtest:repl
-
-# Machine-readable single-line JSONL protocol (for custom scripts in any language)
-npx tsx playtest/cli.ts repl --json
-```
-
-### JSONL REPL Commands (`stdin` -> single-line JSON `stdout`)
-- `new` — Start a fresh run at Level 1
-- `state` — Return current observation, telemetry, and legal moves
-- `move <idx>` — Execute ranked legal move `<idx>`
-- `swap <r1> <c1> <r2> <c2>` — Swap two adjacent board coordinates
-- `target <idx>` — Focus enemy `<idx>`
-- `pick <idx>` — Choose Bounty or Power draft card `0..2`
-- `auto <steps> <policy> <tier>` — Fast-forward `<steps>` using `heuristic` or `random`
-- `quit` — Exit REPL cleanly

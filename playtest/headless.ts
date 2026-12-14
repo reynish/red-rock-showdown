@@ -3,9 +3,9 @@ import { getAllAbilities } from '../src/data/abilities';
 import {
   COLS,
   MAX_HERO_POWERS,
+  POWER_UNLOCK_INTERVAL,
   ROWS,
   TILE_TYPES,
-  TOTAL_LEVELS,
   type AbilityColor,
   type AbilityTier,
   type GamePhase,
@@ -26,6 +26,7 @@ import type {
   DraftOptionSummary,
   LegalMoveSummary,
   RunTelemetry,
+  StateSnapshot,
   TierPreference,
   TurnActionResult,
 } from './types';
@@ -36,13 +37,17 @@ export type {
   DraftOptionSummary,
   LegalMoveSummary,
   RunTelemetry,
+  StateSnapshot,
   TierPreference,
   TurnActionResult,
 } from './types';
 
+export const DEFAULT_MAX_LEVEL = 15;
+
 export interface ObservationOptions {
   includeBoard?: boolean;
   maxMoves?: number;
+  maxLevel?: number | null;
 }
 
 const TILE_CHAR: Record<TileType, string> = {
@@ -54,27 +59,48 @@ const TILE_CHAR: Record<TileType, string> = {
   cactus: 'C',
 };
 
-const SHORT_POWER_DESC: Record<string, string> = {
-  snap_shot: '1.65x ATK target',
-  spur_jab: '0.9x ATK target + EXTRA TURN',
-  dust_cloak: 'heal 12% HP + 18 SHD',
-  sawed_off: '0.95x ATK ALL',
-  firecracker: '1.2x ATK target + 2x2 blast',
-  deadeye: '2.6x ATK target',
-  quickdraw: '1.45x ATK target + EXTRA TURN',
-  cover: 'heal 22% HP + 35 SHD',
-  buckshot: '1.5x ATK ALL',
-  dynamite_toss: '1.95x ATK target + 3x3 blast',
-  high_noon: '3.8x ATK target (1.5x spill)',
-  desperado: '2.2x ATK + EXTRA TURN +3 charge',
-  ironclad_grit: 'heal 38% HP + 65 SHD',
-  gatling_volley: '2.35x ATK ALL',
-  fan_hammer: '2.9x ATK target + 3x3 blast',
+const COMPACT_POWER_DESC: Record<string, string> = {
+  snap_shot: '1.65xATK',
+  spur_jab: '0.9xATK +TURN',
+  dust_cloak: '+12%HP +18SHD',
+  sawed_off: '0.95xATK ALL',
+  firecracker: '1.2xATK +2x2blast',
+  deadeye: '2.6xATK',
+  quickdraw: '1.45xATK +TURN',
+  cover: '+22%HP +35SHD',
+  buckshot: '1.5xATK ALL',
+  dynamite_toss: '1.95xATK +3x3blast',
+  high_noon: '3.8xATK(1.5xspill)',
+  desperado: '2.2xATK +TURN +3chg',
+  ironclad_grit: '+38%HP +65SHD',
+  gatling_volley: '2.35xATK ALL',
+  fan_hammer: '2.9xATK +3x3blast',
+};
+
+const COMPACT_BOUNTY_DESC: Record<string, string> = {
+  iron_sights: '+4ATK,+20%HP',
+  saloon_tonic: '+30MaxHP,+35%HP',
+  quick_holster: '-1 gem cost all(min5)',
+  hollow_points: '+25%AbilityPwr',
+  bandolier_charge: '+2ATK,+15%AbilityPwr,+25%HP',
 };
 
 const EXTRA_TURN_POWERS = new Set(['spur_jab', 'quickdraw', 'desperado']);
 const HEAL_POWERS = new Set(['dust_cloak', 'cover', 'ironclad_grit']);
 const AOE_POWERS = new Set(['sawed_off', 'buckshot', 'gatling_volley']);
+
+function normalizeMaxLevel(
+  val: number | null | undefined,
+  fallback: number | null,
+): number | null {
+  if (val === undefined) return fallback;
+  if (val === null || !Number.isFinite(val) || val <= 0) return null;
+  return Math.floor(val);
+}
+
+function slug(text: string): string {
+  return text.trim().replace(/\s+/g, '_');
+}
 
 let audioSilenced = false;
 function silenceHeadlessAudio(): void {
@@ -109,9 +135,10 @@ function snapshotEquippedPowers(): {
   }));
 }
 
-function createEmptyTelemetry(): RunTelemetry {
+function createEmptyTelemetry(maxLevel: number | null): RunTelemetry {
   return {
     outcome: 'in_progress',
+    maxLevel,
     levelReached: 1,
     stageReached: 1,
     totalPlayerSwaps: 0,
@@ -119,6 +146,7 @@ function createEmptyTelemetry(): RunTelemetry {
     totalDamageDealt: 0,
     totalDamageTaken: 0,
     equippedPowers: [],
+    powersDrafted: [],
     bountiesPicked: [],
     hpByLevelStart: {},
     turnsPerLevel: {},
@@ -130,23 +158,93 @@ function getPhase(): GamePhase {
 }
 
 export class HeadlessPlaytestSession {
-  private opts: Required<ObservationOptions>;
+  private includeBoard: boolean;
+  private maxMoves: number;
+  private maxLevel: number | null;
   private telemetry: RunTelemetry;
 
   constructor(opts?: ObservationOptions) {
-    this.opts = {
-      includeBoard: opts?.includeBoard ?? false,
-      maxMoves: opts?.maxMoves ?? 12,
-    };
+    this.includeBoard = opts?.includeBoard ?? false;
+    this.maxMoves = opts?.maxMoves ?? 10;
+    this.maxLevel = normalizeMaxLevel(opts?.maxLevel, DEFAULT_MAX_LEVEL);
     silenceHeadlessAudio();
     state.instantMode = true;
-    this.telemetry = createEmptyTelemetry();
+    this.telemetry = createEmptyTelemetry(this.maxLevel);
     this.reset();
+  }
+
+  public getMaxLevel(): number | null {
+    return this.maxLevel;
   }
 
   private getCurrentTurnNumber(): number {
     const swaps = this.telemetry.turnsPerLevel[state.encounter] ?? 0;
     return state.phase === 'combat' ? swaps + 1 : Math.max(1, swaps);
+  }
+
+  public getBoardRowStrings(): string[] {
+    if (state.board.length !== ROWS) return [];
+    const rows: string[] = [];
+    for (let r = 0; r < ROWS; r++) {
+      let rowStr = '';
+      for (let c = 0; c < COLS; c++) {
+        const cell = state.board[r][c];
+        rowStr += cell ? TILE_CHAR[cell] : '.';
+      }
+      rows.push(rowStr);
+    }
+    return rows;
+  }
+
+  public getSnapshot(): StateSnapshot {
+    const activeTarget = getTargetEnemy();
+    let targetEnemyIndex: number | null = null;
+    const enemies = state.enemies.map((e, idx) => {
+      const isTarget = Boolean(activeTarget && activeTarget.id === e.id && e.hp > 0);
+      if (isTarget) targetEnemyIndex = idx;
+      return {
+        index: idx,
+        name: e.name,
+        hp: e.hp,
+        maxHp: e.maxHp,
+        atk: e.atk,
+        isTarget,
+        abilities: e.abilities.map((a) => ({
+          name: a.name,
+          color: a.color,
+          current: a.current,
+          max: a.max,
+        })),
+      };
+    });
+
+    return {
+      level: state.encounter,
+      maxLevel: state.maxLevelCap,
+      stage: state.stage,
+      phase: state.phase,
+      turnNumber: this.getCurrentTurnNumber(),
+      hero: {
+        lv: state.hero.lv,
+        hp: state.hero.hp,
+        maxHp: state.hero.maxHp,
+        shield: state.hero.shield,
+        atk: state.hero.atk,
+        abilityMult: state.hero.abilityMult,
+        powers: state.hero.abilities.map((a, slot) => ({
+          slot,
+          id: a.id,
+          name: a.name,
+          tier: a.tier,
+          color: a.color,
+          current: a.current,
+          max: a.max,
+        })),
+      },
+      targetEnemyIndex,
+      enemies,
+      boardRows: this.getBoardRowStrings(),
+    };
   }
 
   private makeResult(
@@ -168,15 +266,21 @@ export class HeadlessPlaytestSession {
   }
 
   public reset(opts?: ObservationOptions): TurnActionResult {
-    if (opts?.includeBoard !== undefined) this.opts.includeBoard = opts.includeBoard;
-    if (opts?.maxMoves !== undefined) this.opts.maxMoves = opts.maxMoves;
+    if (opts?.includeBoard !== undefined) this.includeBoard = opts.includeBoard;
+    if (opts?.maxMoves !== undefined) this.maxMoves = opts.maxMoves;
+    if (opts?.maxLevel !== undefined) {
+      this.maxLevel = normalizeMaxLevel(opts.maxLevel, this.maxLevel);
+    }
 
     silenceHeadlessAudio();
     state.instantMode = true;
+    state.maxLevelCap = this.maxLevel;
     startNewGame();
+    state.maxLevelCap = this.maxLevel;
 
     this.telemetry = {
       outcome: 'in_progress',
+      maxLevel: this.maxLevel,
       levelReached: state.encounter,
       stageReached: state.stage,
       totalPlayerSwaps: 0,
@@ -184,18 +288,21 @@ export class HeadlessPlaytestSession {
       totalDamageDealt: 0,
       totalDamageTaken: 0,
       equippedPowers: snapshotEquippedPowers(),
+      powersDrafted: [],
       bountiesPicked: [],
       hpByLevelStart: { [state.encounter]: state.hero.hp },
       turnsPerLevel: { [state.encounter]: 0 },
     };
 
-    return this.makeResult(true, 'Started new run at Level 1', ['Started new run (Lv 1/15)']);
+    const capStr = this.maxLevel !== null ? `${state.encounter}/${this.maxLevel}` : `${state.encounter}/inf`;
+    return this.makeResult(true, 'Started new run at Level 1', [`Started new run (Lv ${capStr})`]);
   }
 
   public getTelemetry(): RunTelemetry {
     return {
       ...this.telemetry,
       equippedPowers: this.telemetry.equippedPowers.map((p) => ({ ...p })),
+      powersDrafted: [...this.telemetry.powersDrafted],
       bountiesPicked: [...this.telemetry.bountiesPicked],
       hpByLevelStart: { ...this.telemetry.hpByLevelStart },
       turnsPerLevel: { ...this.telemetry.turnsPerLevel },
@@ -222,49 +329,66 @@ export class HeadlessPlaytestSession {
         const cnt = countsByType[t];
         if (!cnt) continue;
         if (t === 'skull') {
-          matchParts.push(`${cnt}x skull (~${estimatedSkullDamage} dmg)`);
+          matchParts.push(`${cnt}X ~${estimatedSkullDamage}dmg`);
         } else {
-          matchParts.push(`${cnt}x ${t}`);
+          matchParts.push(`${cnt}${TILE_CHAR[t]}`);
         }
       }
 
       const tags: string[] = [];
-      if (m.res.hasExtraTurn) tags.push('+EXTRA TURN');
+      if (m.res.hasExtraTurn) tags.push('+TURN');
       for (const ab of state.hero.abilities) {
         const gain = countsByType[ab.color] ?? 0;
         if (gain > 0) {
-          const ready = ab.current + gain >= ab.max ? ' READY' : '';
-          tags.push(`+${gain} ${ab.name}${ready}`);
-        }
-      }
-
-      const tagStr = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
-      const label = `swap (${m.r1},${m.c1})<->(${m.r2},${m.c2}): ${matchParts.join(' + ')}${tagStr}`;
-
-      // Deterministic tactical ranking: Extra turn > Skull damage + Hero power charges > Total matched tiles
-      let score = 0;
-      if (m.res.hasExtraTurn) score += 1000;
-      score += estimatedSkullDamage * 3.2 + skulls * 18;
-
-      for (const ab of state.hero.abilities) {
-        const gain = countsByType[ab.color] ?? 0;
-        if (gain > 0) {
-          score += gain * 22;
+          const pSlug = slug(ab.name);
           if (ab.current + gain >= ab.max) {
-            score += EXTRA_TURN_POWERS.has(ab.id) ? 160 : 55;
+            tags.push(`FIRE:${pSlug}`);
+          } else {
+            tags.push(`+${gain}${ab.color}`);
           }
         }
       }
 
-      for (const enemy of state.enemies) {
-        if (enemy.hp <= 0) continue;
-        for (const eab of enemy.abilities) {
-          const eg = countsByType[eab.color] ?? 0;
-          if (eg > 0) score += eg * 3;
+      const tagStr = tags.length > 0 ? ` ${tags.join(' ')}` : '';
+      const label = `(${m.r1},${m.c1}-${m.r2},${m.c2}) ${matchParts.join('+')}${tagStr}`;
+
+      // Deterministic tactical ranking: Wave clear / Extra turn > Ready powers / Lethal skull > Charges & Damage
+      const target = getTargetEnemy();
+      const livingEnemies = state.enemies.filter((e) => e.hp > 0);
+      const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
+
+      let score = 0;
+      if (livingEnemies.length === 1 && target && estimatedSkullDamage >= target.hp) {
+        score += 2500;
+      }
+      if (m.res.hasExtraTurn) score += 1100;
+      if (target && estimatedSkullDamage >= target.hp) score += 360;
+
+      for (const ab of state.hero.abilities) {
+        const gain = countsByType[ab.color] ?? 0;
+        if (gain > 0) {
+          const needed = Math.max(1, ab.max - ab.current);
+          score += Math.min(gain, needed + 1) * 24;
+          if (ab.current + gain >= ab.max) {
+            if (EXTRA_TURN_POWERS.has(ab.id)) score += 680;
+            else if (HEAL_POWERS.has(ab.id)) {
+              score += hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : state.hero.shield === 0 ? 95 : 35;
+            } else if (AOE_POWERS.has(ab.id)) score += 95 * livingEnemies.length;
+            else score += 145;
+          }
         }
       }
 
-      score += m.res.matchedList.length * 5 + (m.r1 + m.r2) * 0.25;
+      score += estimatedSkullDamage * 3.4 + skulls * 8;
+
+      for (const enemy of livingEnemies) {
+        for (const eab of enemy.abilities) {
+          const eg = countsByType[eab.color] ?? 0;
+          if (eg > 0) score += eab.current + eg >= eab.max ? 38 : eg * 4;
+        }
+      }
+
+      score += m.res.matchedList.length * 4 + (m.r1 + m.r2) * 0.4;
 
       return {
         r1: m.r1,
@@ -326,83 +450,82 @@ export class HeadlessPlaytestSession {
   }
 
   public formatObservation(opts?: ObservationOptions): string {
-    const includeBoard = opts?.includeBoard ?? this.opts.includeBoard;
-    const maxMoves = opts?.maxMoves ?? this.opts.maxMoves;
+    const includeBoard = opts?.includeBoard ?? this.includeBoard;
+    const maxMoves = opts?.maxMoves ?? this.maxMoves;
     const lines: string[] = [];
 
     const turnNum = this.getCurrentTurnNumber();
-    lines.push(
-      `LV ${state.encounter}/${TOTAL_LEVELS} (Stage ${state.stage}) | PHASE: ${state.phase} | TURN: ${turnNum} | AP: ${state.ap}`,
-    );
-
+    const capStr = state.maxLevelCap !== null ? String(state.maxLevelCap) : 'inf';
     const h = state.hero;
+    const multStr = Number.isInteger(h.abilityMult)
+      ? `${h.abilityMult.toFixed(1)}x`
+      : `${+h.abilityMult.toFixed(2)}x`;
+    const apStr = state.phase === 'combat' && state.ap > 1 ? ` AP:${state.ap}` : '';
+
     lines.push(
-      `HERO LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Mult:${h.abilityMult.toFixed(2)}x`,
+      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Mult:${multStr}`,
     );
 
     if (h.abilities.length === 0) {
-      lines.push('POWERS: (none)');
+      lines.push(`Powers(0/${MAX_HERO_POWERS}): none`);
     } else {
       const powerStrs = h.abilities.map((ab, idx) => {
-        const shortDesc = SHORT_POWER_DESC[ab.id] ?? ab.desc.replace(/×/g, 'x');
-        return `[${idx}] ${ab.name} (T${ab.tier} ${ab.color} ${ab.current}/${ab.max} - ${shortDesc})`;
+        const shortDesc = COMPACT_POWER_DESC[ab.id] ?? ab.desc.replace(/×/g, 'x');
+        return `[${idx}]${slug(ab.name)}(T${ab.tier} ${ab.color} ${ab.current}/${ab.max}: ${shortDesc})`;
       });
-      lines.push(`POWERS: ${powerStrs.join(' | ')}`);
-    }
-
-    const activeTarget = getTargetEnemy();
-    const enemyStrs = state.enemies.map((e, idx) => {
-      if (e.hp <= 0) {
-        return `[${idx}] ${e.name} [DEAD]`;
-      }
-      const focusMark = activeTarget && activeTarget.id === e.id ? '*' : '';
-      const pwr =
-        e.abilities.length === 0
-          ? 'no powers'
-          : e.abilities.map((a) => `${a.name} ${a.color} ${a.current}/${a.max}`).join(', ');
-      return `[${idx}]${focusMark} ${e.name} HP:${e.hp}/${e.maxHp} ATK:${e.atk} (${pwr})`;
-    });
-    lines.push(`ENEMIES: ${enemyStrs.join(' | ')}`);
-
-    if (includeBoard && state.board.length === ROWS) {
-      lines.push('BOARD (X=skull D=dynamite G=gold S=star T=tonic C=cactus):');
-      lines.push('  0 1 2 3 4 5 6 7');
-      for (let r = 0; r < ROWS; r++) {
-        const rowChars: string[] = [];
-        for (let c = 0; c < COLS; c++) {
-          const cell = state.board[r][c];
-          rowChars.push(cell ? TILE_CHAR[cell] : '.');
-        }
-        lines.push(`${r} ${rowChars.join(' ')}`);
-      }
+      lines.push(`Powers(${h.abilities.length}/${MAX_HERO_POWERS}): ${powerStrs.join(' | ')}`);
     }
 
     if (state.phase === 'combat') {
+      const activeTarget = getTargetEnemy();
+      const enemyStrs = state.enemies.map((e, idx) => {
+        if (e.hp <= 0) {
+          return `[${idx}]DEAD`;
+        }
+        const focusMark = activeTarget && activeTarget.id === e.id ? '*' : '';
+        const pwr =
+          e.abilities.length === 0
+            ? ''
+            : ` (${e.abilities.map((a) => `${slug(a.name)} ${TILE_CHAR[a.color]}:${a.current}/${a.max}`).join(',')})`;
+        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp ${e.atk}atk${pwr}`;
+      });
+      lines.push(`Outlaws: ${enemyStrs.join(' | ')}`);
+
+      if (includeBoard && state.board.length === ROWS) {
+        const rowTokens = this.getBoardRowStrings().map((s, r) => `r${r}:${s}`);
+        lines.push(
+          `Board(r0..r6, X=skull D=dyn G=gold S=star T=tonic C=cactus): ${rowTokens.join(' ')}`,
+        );
+      }
+
       const moves = this.getLegalMoves();
       const shown = moves.slice(0, Math.max(1, maxMoves));
-      const livingEnemies = state.enemies.filter((e) => e.hp > 0).length;
-      const targetHint = livingEnemies > 1 ? '; target <enemyIdx> to switch focus' : '';
-      lines.push(`MOVES (top ${shown.length}/${moves.length}${targetHint}):`);
-      for (const m of shown) {
-        lines.push(`[${m.index}] ${m.label}`);
-      }
+      const moveStrs = shown.map((m) => `${m.index}:${m.label}`);
+      lines.push(`Moves(${shown.length}/${moves.length}): ${moveStrs.join(' | ')}`);
     } else if (state.phase === 'power_draft') {
-      const nextSlot = Math.min(MAX_HERO_POWERS, state.hero.abilities.length + 1);
-      lines.push(`DRAFT NEW POWER (Slot ${nextSlot}/${MAX_HERO_POWERS}, +20% HP):`);
-      for (const opt of this.getDraftOptions()) {
-        const shortDesc = SHORT_POWER_DESC[opt.id] ?? opt.desc.replace(/×/g, 'x');
+      const optsStrs = this.getDraftOptions().map((opt) => {
+        const shortDesc = COMPACT_POWER_DESC[opt.id] ?? opt.desc.replace(/×/g, 'x');
+        return `${opt.index}:${slug(opt.title)}(T${opt.tier} ${opt.color} ${opt.maxGems}g: ${shortDesc})`;
+      });
+      if (h.abilities.length >= MAX_HERO_POWERS) {
         lines.push(
-          `[${opt.index}] ${opt.title} (T${opt.tier} ${opt.color}, ${opt.maxGems} gems) - ${shortDesc}`,
+          `PowerDraft(3/3 FULL -> p:0..2 + r:0..2 [+20%HP] or -1:SKIP[+35%HP,+3ATK]): ${optsStrs.join(' | ')}`,
+        );
+      } else {
+        const nextSlot = h.abilities.length + 1;
+        lines.push(
+          `PowerDraft(slot ${nextSlot}/${MAX_HERO_POWERS}, +20%HP): ${optsStrs.join(' | ')}`,
         );
       }
     } else if (state.phase === 'bounty_draft') {
-      lines.push('PICK BOUNTY UPGRADE:');
-      for (const opt of this.getDraftOptions()) {
-        lines.push(`[${opt.index}] ${opt.title} - ${opt.desc}`);
-      }
+      const bountyStrs = this.getDraftOptions().map((opt) => {
+        const shortDesc = COMPACT_BOUNTY_DESC[opt.id] ?? opt.desc;
+        return `${opt.index}:${slug(opt.title)}(${shortDesc})`;
+      });
+      lines.push(`BountyDraft: ${bountyStrs.join(' | ')}`);
     } else {
       lines.push(
-        `RUN END: ${state.phase.toUpperCase()} on LV ${state.encounter}/${TOTAL_LEVELS} | Swaps:${this.telemetry.totalPlayerSwaps} ExtraTurns:${this.telemetry.extraTurnsEarned} DmgDealt:${this.telemetry.totalDamageDealt} DmgTaken:${this.telemetry.totalDamageTaken}`,
+        `END: ${state.phase.toUpperCase()} LV ${state.encounter}/${capStr} | Swaps:${this.telemetry.totalPlayerSwaps} Extra:${this.telemetry.extraTurnsEarned} Dealt:${this.telemetry.totalDamageDealt} Taken:${this.telemetry.totalDamageTaken}`,
       );
     }
 
@@ -674,6 +797,40 @@ export class HeadlessPlaytestSession {
     return this.executeTrackedSwap(chosen.r1, chosen.c1, chosen.r2, chosen.c2, chosen.label);
   }
 
+  public async stepTargetAndMove(
+    targetIndex: number,
+    moveIndex: number,
+  ): Promise<TurnActionResult> {
+    if (state.phase !== 'combat') {
+      return this.makeResult(
+        false,
+        `tmove ${targetIndex} ${moveIndex}`,
+        [],
+        `Cannot execute combat move during phase '${state.phase}'.`,
+      );
+    }
+
+    let switchedLabel: string | null = null;
+    if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < state.enemies.length) {
+      const desired = state.enemies[targetIndex];
+      const current = getTargetEnemy();
+      if (desired && desired.hp > 0 && (!current || current.id !== desired.id)) {
+        selectTargetEnemy(desired.id);
+        switchedLabel = `Targeted [${targetIndex}] ${desired.name}`;
+      }
+    }
+
+    const res = await this.stepMove(moveIndex);
+    if (res.ok && switchedLabel) {
+      return {
+        ...res,
+        actionSummary: `[target ${targetIndex}] ${res.actionSummary}`,
+        events: [switchedLabel, ...res.events],
+      };
+    }
+    return res;
+  }
+
   public async stepSwap(
     r1: number,
     c1: number,
@@ -685,7 +842,7 @@ export class HeadlessPlaytestSession {
       c1,
       r2,
       c2,
-      `swap (${r1},${c1})<->(${r2},${c2})`,
+      `swap (${r1},${c1}-${r2},${c2})`,
     );
   }
 
@@ -723,28 +880,85 @@ export class HeadlessPlaytestSession {
     return this.makeResult(true, summary, [`${summary} (HP:${enemy.hp}/${enemy.maxHp})`]);
   }
 
-  public stepDraftChoice(choiceIndex: number): TurnActionResult {
+  public stepDraftChoice(choiceIndex: number, replaceSlotIndex?: number): TurnActionResult {
     if (state.phase === 'power_draft') {
+      if (choiceIndex === -1) {
+        const hpBefore = state.hero.hp;
+        const atkBefore = state.hero.atk;
+        choosePower(-1);
+
+        this.telemetry.equippedPowers = snapshotEquippedPowers();
+        this.telemetry.levelReached = Math.max(this.telemetry.levelReached, state.encounter);
+        this.telemetry.stageReached = Math.max(this.telemetry.stageReached, state.stage);
+        this.telemetry.hpByLevelStart[state.encounter] = state.hero.hp;
+        this.telemetry.turnsPerLevel[state.encounter] = 0;
+
+        const summary = 'Skipped power draft (+35% HP, +3 ATK)';
+        return this.makeResult(true, summary, [
+          summary,
+          `Started Lv ${state.encounter} (HP ${hpBefore}->${state.hero.hp}, ATK ${atkBefore}->${state.hero.atk})`,
+        ]);
+      }
+
       const picked = state.pendingPowers[choiceIndex];
       if (!picked) {
         return this.makeResult(
           false,
           `pick ${choiceIndex}`,
           [],
-          `Power choice ${choiceIndex} out of range (0..${Math.max(0, state.pendingPowers.length - 1)}).`,
+          `Power choice ${choiceIndex} out of range (0..${Math.max(0, state.pendingPowers.length - 1)}, or -1 to skip).`,
         );
       }
 
-      const hpBefore = state.hero.hp;
-      choosePower(choiceIndex);
+      const wasFull = state.hero.abilities.length >= MAX_HERO_POWERS;
+      if (
+        wasFull &&
+        replaceSlotIndex !== undefined &&
+        (!Number.isInteger(replaceSlotIndex) ||
+          replaceSlotIndex < 0 ||
+          replaceSlotIndex >= MAX_HERO_POWERS)
+      ) {
+        return this.makeResult(
+          false,
+          `pick ${choiceIndex} ${replaceSlotIndex}`,
+          [],
+          `Replace slot ${replaceSlotIndex} out of range (0..${MAX_HERO_POWERS - 1}).`,
+        );
+      }
 
+      let replacedInfo = '';
+      if (wasFull) {
+        let slotIdx = 0;
+        if (
+          replaceSlotIndex !== undefined &&
+          replaceSlotIndex >= 0 &&
+          replaceSlotIndex < MAX_HERO_POWERS
+        ) {
+          slotIdx = replaceSlotIndex;
+        } else {
+          for (let i = 1; i < state.hero.abilities.length; i++) {
+            if (state.hero.abilities[i].tier < state.hero.abilities[slotIdx].tier) {
+              slotIdx = i;
+            }
+          }
+        }
+        const prev = state.hero.abilities[slotIdx];
+        if (prev) {
+          replacedInfo = ` replacing [${slotIdx}] ${prev.name} (T${prev.tier})`;
+        }
+      }
+
+      const hpBefore = state.hero.hp;
+      choosePower(choiceIndex, replaceSlotIndex);
+
+      this.telemetry.powersDrafted.push(picked.id);
       this.telemetry.equippedPowers = snapshotEquippedPowers();
       this.telemetry.levelReached = Math.max(this.telemetry.levelReached, state.encounter);
       this.telemetry.stageReached = Math.max(this.telemetry.stageReached, state.stage);
       this.telemetry.hpByLevelStart[state.encounter] = state.hero.hp;
       this.telemetry.turnsPerLevel[state.encounter] = 0;
 
-      const summary = `Drafted ${picked.name} (T${picked.tier} ${picked.color})`;
+      const summary = `Drafted ${picked.name} (T${picked.tier} ${picked.color})${replacedInfo}`;
       return this.makeResult(true, summary, [
         summary,
         `Started Lv ${state.encounter} (HP ${hpBefore}->${state.hero.hp})`,
@@ -806,13 +1020,10 @@ export class HeadlessPlaytestSession {
 
     for (const { e, idx } of livingIndices) {
       let score = 0;
-      // Eliminate enemies we can kill immediately with a skull match
       if (bestSkullDmg >= e.hp) {
         score += 220;
       }
-      // Focus down wounded / low-HP targets to reduce incoming enemy average & ability casts
       score += (1 - Math.min(1, e.hp / 260)) * 75 + (90 / Math.max(15, e.hp)) * 20;
-      // Prioritize high-threat / nearly-charged power users
       for (const ab of e.abilities) {
         const chargeRatio = ab.current / Math.max(1, ab.max);
         score += 14 + chargeRatio * 34;
@@ -847,7 +1058,6 @@ export class HeadlessPlaytestSession {
     for (const m of moves) {
       let score = 0;
 
-      // 1. Immediate wave clear or extra turn
       if (livingEnemies.length === 1 && target && m.estimatedSkullDamage >= target.hp) {
         score += 2500;
       }
@@ -855,12 +1065,10 @@ export class HeadlessPlaytestSession {
         score += 1100;
       }
 
-      // 2. Lethal skull hit on focused enemy
       if (target && m.estimatedSkullDamage >= target.hp) {
         score += 360;
       }
 
-      // 3. Charging & triggering equipped hero abilities
       for (const ab of state.hero.abilities) {
         const gain = m.countsByType[ab.color] ?? 0;
         if (gain <= 0) continue;
@@ -882,10 +1090,8 @@ export class HeadlessPlaytestSession {
         }
       }
 
-      // 4. Direct skull damage
       score += m.estimatedSkullDamage * 3.4;
 
-      // 5. Deny imminent enemy power casts on shared board
       for (const e of livingEnemies) {
         for (const eab of e.abilities) {
           const eg = m.countsByType[eab.color] ?? 0;
@@ -895,7 +1101,6 @@ export class HeadlessPlaytestSession {
         }
       }
 
-      // 6. Cascade potential (more tiles + deeper board rows)
       score += m.matchedCount * 4 + (m.r1 + m.r2) * 0.4;
 
       if (score > bestScore) {
@@ -948,20 +1153,108 @@ export class HeadlessPlaytestSession {
     return bestIdx;
   }
 
-  private pickPolicyPowerIndex(
+  private pickPolicyPowerDecision(
     policy: BaselinePolicyName,
     tierPreference: TierPreference,
-  ): number {
+  ): { choiceIndex: number; replaceSlotIndex?: number } {
     const options = state.pendingPowers;
-    if (options.length <= 1) return 0;
+    if (options.length === 0) return { choiceIndex: -1 };
+
+    const isFull = state.hero.abilities.length >= MAX_HERO_POWERS;
+
+    // When 3/3 slots are full:
+    if (isFull) {
+      if (policy === 'random') {
+        // Uniform random among skip (-1) and options 0..N-1 with random slot
+        const roll = Math.floor(Math.random() * (options.length + 1)) - 1;
+        if (roll === -1) return { choiceIndex: -1 };
+        return {
+          choiceIndex: roll,
+          replaceSlotIndex: Math.floor(Math.random() * MAX_HERO_POWERS),
+        };
+      }
+
+      // Find lowest-tier equipped power slot (preferring duplicate colors on tie)
+      const colorCounts: Record<string, number> = {};
+      for (const ab of state.hero.abilities) {
+        colorCounts[ab.color] = (colorCounts[ab.color] ?? 0) + 1;
+      }
+
+      let lowestSlot = 0;
+      for (let i = 1; i < state.hero.abilities.length; i++) {
+        const cur = state.hero.abilities[i];
+        const best = state.hero.abilities[lowestSlot];
+        if (cur.tier < best.tier) {
+          lowestSlot = i;
+        } else if (
+          cur.tier === best.tier &&
+          (colorCounts[cur.color] ?? 0) > (colorCounts[best.color] ?? 0)
+        ) {
+          lowestSlot = i;
+        }
+      }
+      const lowestTier = state.hero.abilities[lowestSlot].tier;
+
+      // Filter offered powers strictly higher tier than our lowest-tier slot
+      const higherIndices = options
+        .map((p, idx) => ({ p, idx }))
+        .filter(({ p }) => p.tier > lowestTier);
+
+      if (higherIndices.length === 0) {
+        // No higher-tier power offered -> pick -1 skip & heal (+35% HP, +3 ATK)
+        return { choiceIndex: -1 };
+      }
+
+      if (tierPreference !== 'any') {
+        const desiredTier: AbilityTier =
+          tierPreference === 'tier1' ? 1 : tierPreference === 'tier2' ? 2 : 3;
+        if (desiredTier <= lowestTier) {
+          return { choiceIndex: -1 };
+        }
+        const exact = higherIndices.find(({ p }) => p.tier === desiredTier);
+        if (exact) {
+          return { choiceIndex: exact.idx, replaceSlotIndex: lowestSlot };
+        }
+      }
+
+      const remainingColors = new Set(
+        state.hero.abilities.filter((_, i) => i !== lowestSlot).map((a) => a.color),
+      );
+      const hasHeal = state.hero.abilities.some(
+        (a, i) => i !== lowestSlot && HEAL_POWERS.has(a.id),
+      );
+      const hasExtraTurn = state.hero.abilities.some(
+        (a, i) => i !== lowestSlot && EXTRA_TURN_POWERS.has(a.id),
+      );
+      const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
+
+      let bestIdx = higherIndices[0].idx;
+      let bestScore = -Infinity;
+      for (const { p, idx } of higherIndices) {
+        let score = p.tier * 25;
+        if (!remainingColors.has(p.color)) score += 32;
+        if (EXTRA_TURN_POWERS.has(p.id)) score += hasExtraTurn ? 16 : 30;
+        if (HEAL_POWERS.has(p.id)) score += !hasHeal ? (hpRatio < 0.75 ? 34 : 24) : 6;
+        if (AOE_POWERS.has(p.id)) score += 24;
+        score += Math.random() * 10;
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = idx;
+        }
+      }
+
+      return { choiceIndex: bestIdx, replaceSlotIndex: lowestSlot };
+    }
+
+    // Fewer than 3 powers equipped: add a new slot
+    if (options.length === 1) return { choiceIndex: 0 };
 
     if (tierPreference !== 'any') {
       const desiredTier: AbilityTier =
         tierPreference === 'tier1' ? 1 : tierPreference === 'tier2' ? 2 : 3;
       const exactIdx = options.findIndex((p) => p.tier === desiredTier);
-      if (exactIdx !== -1) return exactIdx;
+      if (exactIdx !== -1) return { choiceIndex: exactIdx };
 
-      // Fallback to closest tier if desired tier is exhausted
       let closestIdx = 0;
       let bestDist = Infinity;
       options.forEach((p, idx) => {
@@ -971,11 +1264,11 @@ export class HeadlessPlaytestSession {
           closestIdx = idx;
         }
       });
-      return closestIdx;
+      return { choiceIndex: closestIdx };
     }
 
     if (policy === 'random') {
-      return Math.floor(Math.random() * options.length);
+      return { choiceIndex: Math.floor(Math.random() * options.length) };
     }
 
     const ownedColors = new Set(state.hero.abilities.map((a) => a.color));
@@ -996,7 +1289,6 @@ export class HeadlessPlaytestSession {
       else if (p.tier === 2) score += 12;
       else if (p.tier === 3) score += 8;
 
-      // Small tie-breaker jitter so batch simulations sample varied powers of comparable strength
       score += Math.random() * 14;
 
       if (score > bestScore) {
@@ -1005,7 +1297,7 @@ export class HeadlessPlaytestSession {
       }
     });
 
-    return bestIdx;
+    return { choiceIndex: bestIdx };
   }
 
   public async stepAuto(
@@ -1035,16 +1327,11 @@ export class HeadlessPlaytestSession {
         if (moves.length === 0) break;
 
         const targetIdx = this.pickPolicyTargetIndex(policy, moves);
-        if (targetIdx !== null) {
-          const desired = state.enemies[targetIdx];
-          const current = getTargetEnemy();
-          if (desired && (!current || current.id !== desired.id)) {
-            selectTargetEnemy(desired.id);
-          }
-        }
-
         const moveIdx = this.pickPolicyMoveIndex(policy, moves);
-        const res = await this.stepMove(moveIdx);
+        const res =
+          targetIdx !== null
+            ? await this.stepTargetAndMove(targetIdx, moveIdx)
+            : await this.stepMove(moveIdx);
         stepsTaken++;
         lastSummary = res.actionSummary;
         if (maxSteps <= 5) {
@@ -1061,8 +1348,8 @@ export class HeadlessPlaytestSession {
           }
         }
       } else if (ph === 'power_draft') {
-        const pickIdx = this.pickPolicyPowerIndex(policy, tierPreference);
-        const res = this.stepDraftChoice(pickIdx);
+        const decision = this.pickPolicyPowerDecision(policy, tierPreference);
+        const res = this.stepDraftChoice(decision.choiceIndex, decision.replaceSlotIndex);
         stepsTaken++;
         lastSummary = res.actionSummary;
         collectedEvents.push(res.actionSummary);
@@ -1095,41 +1382,45 @@ export class HeadlessPlaytestSession {
 
 export async function runBatchSimulation(opts?: {
   runs?: number;
+  maxLevel?: number | null;
   policy?: BaselinePolicyName;
   tierPreference?: TierPreference;
   maxTurnsPerLevel?: number;
 }): Promise<BatchSimReport> {
   const runs = Math.max(1, Math.floor(opts?.runs ?? 100));
+  const maxLevel = normalizeMaxLevel(opts?.maxLevel, DEFAULT_MAX_LEVEL);
   const policy: BaselinePolicyName = opts?.policy ?? 'heuristic';
   const tierPreference: TierPreference = opts?.tierPreference ?? 'any';
   const maxTurnsPerLevel = Math.max(10, Math.floor(opts?.maxTurnsPerLevel ?? 120));
-
-  const deathsByLevel: Record<number, number> = {};
-  const reachedByLevel: Record<number, number> = {};
-  const survivedByLevel: Record<number, number> = {};
-  for (let lv = 1; lv <= TOTAL_LEVELS; lv++) {
-    deathsByLevel[lv] = 0;
-    reachedByLevel[lv] = 0;
-    survivedByLevel[lv] = 0;
-  }
+  const endlessSafetyLevelCap = 200;
 
   const powerPickCounts: Record<string, number> = {};
   const powerWinCounts: Record<string, number> = {};
   const allAbilities = getAllAbilities();
   const abilityMeta = new Map(allAbilities.map((a) => [a.id, a]));
 
+  const runOutcomes: { won: boolean; finalLevel: number }[] = [];
   let wins = 0;
   let totalLevelsReached = 0;
   let totalTurnsAllRuns = 0;
+  let maxObservedLevel = maxLevel ?? DEFAULT_MAX_LEVEL;
 
-  const session = new HeadlessPlaytestSession({ includeBoard: false, maxMoves: 8 });
+  const session = new HeadlessPlaytestSession({
+    includeBoard: false,
+    maxMoves: 10,
+    maxLevel,
+  });
 
   for (let r = 0; r < runs; r++) {
-    session.reset();
+    session.reset({ maxLevel });
     let stalled = false;
 
     while (getPhase() !== 'victory' && getPhase() !== 'defeat') {
       const currentEncounter = state.encounter;
+      if (maxLevel === null && currentEncounter > endlessSafetyLevelCap) {
+        stalled = true;
+        break;
+      }
       const turnsThisLevel = session.getTelemetry().turnsPerLevel[currentEncounter] ?? 0;
       if (getPhase() === 'combat' && turnsThisLevel >= maxTurnsPerLevel) {
         stalled = true;
@@ -1144,31 +1435,47 @@ export async function runBatchSimulation(opts?: {
 
     if (won) {
       wins++;
-    } else {
-      deathsByLevel[finalLevel] = (deathsByLevel[finalLevel] ?? 0) + 1;
     }
+    if (finalLevel > maxObservedLevel) {
+      maxObservedLevel = finalLevel;
+    }
+    runOutcomes.push({ won, finalLevel });
 
     totalLevelsReached += finalLevel;
     totalTurnsAllRuns += tel.totalPlayerSwaps;
 
-    for (let lv = 1; lv <= TOTAL_LEVELS; lv++) {
+    const uniqueDrafted = new Set(tel.powersDrafted);
+    for (const pid of uniqueDrafted) {
+      powerPickCounts[pid] = (powerPickCounts[pid] ?? 0) + 1;
+      if (powerWinCounts[pid] === undefined) {
+        powerWinCounts[pid] = 0;
+      }
+      if (won) {
+        powerWinCounts[pid] += 1;
+      }
+    }
+  }
+
+  const tableMaxLevel = maxLevel !== null ? maxLevel : maxObservedLevel;
+  const deathsByLevel: Record<number, number> = {};
+  const reachedByLevel: Record<number, number> = {};
+  const survivedByLevel: Record<number, number> = {};
+  for (let lv = 1; lv <= tableMaxLevel; lv++) {
+    deathsByLevel[lv] = 0;
+    reachedByLevel[lv] = 0;
+    survivedByLevel[lv] = 0;
+  }
+
+  for (const { won, finalLevel } of runOutcomes) {
+    if (!won) {
+      deathsByLevel[finalLevel] = (deathsByLevel[finalLevel] ?? 0) + 1;
+    }
+    for (let lv = 1; lv <= tableMaxLevel; lv++) {
       if (finalLevel >= lv) {
         reachedByLevel[lv]++;
       }
       if (won || finalLevel > lv) {
         survivedByLevel[lv]++;
-      }
-    }
-
-    // Track drafted powers (slots 2 & 3 unlocked at Lv 5 & Lv 10; slot 0 is starter snap_shot)
-    const draftedPowers = tel.equippedPowers.slice(1);
-    for (const p of draftedPowers) {
-      powerPickCounts[p.id] = (powerPickCounts[p.id] ?? 0) + 1;
-      if (powerWinCounts[p.id] === undefined) {
-        powerWinCounts[p.id] = 0;
-      }
-      if (won) {
-        powerWinCounts[p.id] += 1;
       }
     }
   }
@@ -1178,24 +1485,25 @@ export async function runBatchSimulation(opts?: {
   const avgTurnsPerRun = totalTurnsAllRuns / runs;
 
   const survivalRateByLevel: Record<number, number> = {};
-  for (let lv = 1; lv <= TOTAL_LEVELS; lv++) {
+  for (let lv = 1; lv <= tableMaxLevel; lv++) {
     survivalRateByLevel[lv] = +(survivedByLevel[lv] / runs).toFixed(4);
   }
 
+  const capLabel = maxLevel !== null ? String(maxLevel) : 'Endless';
   const md: string[] = [];
-  md.push(`## Deadeye Duel Batch Simulation (${runs} runs)`);
+  md.push(`## Deadeye Duel Batch Simulation (${runs} runs, cap: ${capLabel})`);
   md.push(
-    `- **Policy:** \`${policy}\` | **Tier Preference:** \`${tierPreference}\` | **Max Turns/Lv:** \`${maxTurnsPerLevel}\``,
+    `- **Policy:** \`${policy}\` | **Tier Preference:** \`${tierPreference}\` | **Max Level:** \`${capLabel}\` | **Max Turns/Lv:** \`${maxTurnsPerLevel}\``,
   );
   md.push(
-    `- **Win Rate:** **${(winRate * 100).toFixed(1)}%** (${wins}/${runs}) | **Avg Level Reached:** **${avgLevelReached.toFixed(2)}** / ${TOTAL_LEVELS} | **Avg Swaps/Run:** **${avgTurnsPerRun.toFixed(1)}**`,
+    `- **Win Rate:** **${(winRate * 100).toFixed(1)}%** (${wins}/${runs}) | **Avg Level Reached:** **${avgLevelReached.toFixed(2)}**${maxLevel !== null ? ` / ${maxLevel}` : ''} | **Avg Swaps/Run:** **${avgTurnsPerRun.toFixed(1)}**`,
   );
   md.push('');
   md.push('### Level-by-Level Survival & Death Distribution');
   md.push('| Lv | Stage | Reached | Cleared | Survival % | Deaths |');
   md.push('|---:|------:|--------:|--------:|-----------:|-------:|');
-  for (let lv = 1; lv <= TOTAL_LEVELS; lv++) {
-    const stg = Math.ceil(lv / 5);
+  for (let lv = 1; lv <= tableMaxLevel; lv++) {
+    const stg = Math.ceil(lv / POWER_UNLOCK_INTERVAL);
     const survPct = (survivalRateByLevel[lv] * 100).toFixed(1);
     md.push(
       `| ${lv} | ${stg} | ${reachedByLevel[lv]} | ${survivedByLevel[lv]} | ${survPct}% | ${deathsByLevel[lv]} |`,
@@ -1232,6 +1540,7 @@ export async function runBatchSimulation(opts?: {
 
   return {
     runs,
+    maxLevel,
     policy,
     tierPreference,
     wins,
