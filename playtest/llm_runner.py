@@ -10,7 +10,10 @@ Features:
 - Parallel N-game execution (`ThreadPoolExecutor`, default 15 games across 5 workers), each driving an
   isolated `tsx playtest/cli.ts repl --json --board --max-level <N>` subprocess with background stderr draining
   and per-game fault isolation.
-- Complete per-game Markdown traces (`game-01.md` .. `game-15.md` + `README.md` + `report.json`).
+- Multi-persona agent splits (`--agents dps,tank,balanced`): games are divided equally round-robin across
+  GUNSLINGER (DPS), BULWARK (Tank), and DEPUTY (Balanced) personas, each with its own playstyle system-prompt
+  suffix and persona-weighted heuristic fallback. 15 games -> 5 games per persona.
+- Complete per-game Markdown traces (`game-01-dps.md` .. `game-15-balanced.md` + `README.md` + `report.json`).
 """
 
 from __future__ import annotations
@@ -33,7 +36,9 @@ import urllib.error
 import urllib.request
 from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
-SYSTEM_PROMPT = (
+# Shared rules/mechanics prefix. Persona playstyle directives are appended AFTER this block so the common
+# prefix stays byte-identical across personas and continues to hit provider-side prefix KV-caching.
+BASE_SYSTEM_PROMPT = (
     "You are an expert tactical player for Deadeye Duel, a Wild West Match-3 roguelike RPG on an 8x7 shared board "
     "(rows r0..r6 top-to-bottom, cols c0..c7 left-to-right). Reply ONLY with a single compact json object.\n"
     "Tile Legend: X=skull(ATK) D=dynamite G=gold S=star T=tonic C=cactus.\n"
@@ -51,6 +56,90 @@ SYSTEM_PROMPT = (
     '- power_draft: {"p":0..2} when <3/3 slots (+20%HP); when 3/3 FULL use {"p":0..2,"r":0..2} to replace slot r (+20%HP) '
     'or {"p":-1} to skip (+35%HP,+3ATK)'
 )
+
+# Playtest agent personas. Games are split across these round-robin via --agents (default: all three, so a
+# 15-game suite runs 5 games per persona). Each persona carries:
+#   - directive: playstyle system-prompt suffix (appended after the shared prefix for KV-cache reuse)
+#   - heur: scoring weights for the local heuristic policy (--dry-run and invalid-reply fallback)
+AGENT_PERSONAS: Dict[str, Dict[str, Any]] = {
+    "dps": {
+        "id": "dps",
+        "label": "GUNSLINGER",
+        "role": "DPS",
+        "directive": (
+            "\nPlaystyle Directive - GUNSLINGER (DPS): Maximize damage output above all else. "
+            "Prioritize skull (X) matches and 4/5-match damage multipliers, fire damage Powers the turn they charge, "
+            "and focus-fire one outlaw at a time for fast kills. Accept incoming damage to end fights quickly. "
+            "Bounty drafts: prefer ATK/damage bounties (iron_sights, hollow_points). "
+            "Power drafts: prefer direct-damage and board-clear powers "
+            "(quickdraw, desperado, spur_jab, buckshot, sawed_off, gatling_volley, high_noon) over defensive ones."
+        ),
+        "heur": {
+            "damage": 2.0,
+            "offense_power": 1.7,
+            "defense": 0.45,
+            "extra_turn": 0.9,
+            "denial": 0.75,
+            "power_dmg": 1.7,
+            "power_def": 0.45,
+            "bounty_affinity": {
+                "iron_sights": 1.5,
+                "hollow_points": 1.5,
+                "quick_holster": 1.1,
+                "bandolier_charge": 0.8,
+                "saloon_tonic": 0.55,
+            },
+        },
+    },
+    "tank": {
+        "id": "tank",
+        "label": "BULWARK",
+        "role": "Tank",
+        "directive": (
+            "\nPlaystyle Directive - BULWARK (Tank): Maximize survivability and damage mitigation above all else. "
+            "Prioritize +TURN chains (they deny outlaw turns entirely), keep defensive Powers "
+            "(dust_cloak, cover, ironclad_grit) charging and firing for heal/shield uptime, deny colors that charge "
+            "outlaw abilities, and take skull matches only when safe or lethal. "
+            "Bounty drafts: prefer HP/sustain bounties (saloon_tonic, bandolier_charge, quick_holster). "
+            "Power drafts: prefer defensive/sustain powers; when 3/3 full, replace only for a clear defensive "
+            "upgrade, otherwise skip for the +35%HP,+3ATK bonus."
+        ),
+        "heur": {
+            "damage": 0.7,
+            "offense_power": 0.55,
+            "defense": 2.3,
+            "extra_turn": 1.5,
+            "denial": 1.5,
+            "power_dmg": 0.6,
+            "power_def": 1.8,
+            "bounty_affinity": {
+                "saloon_tonic": 1.6,
+                "bandolier_charge": 1.35,
+                "quick_holster": 1.2,
+                "iron_sights": 0.8,
+                "hollow_points": 0.7,
+            },
+        },
+    },
+    "balanced": {
+        "id": "balanced",
+        "label": "DEPUTY",
+        "role": "Balanced",
+        "directive": (
+            "\nPlaystyle Directive - DEPUTY (Balanced): Balance offense and defense based on current HP. "
+            "While HP is high, lean aggressive with skull matches and damage Powers; when HP drops below half, "
+            "pivot to +TURN chains, defensive Powers, and sustain until stabilized. "
+            "Bounty drafts: mix ATK (iron_sights) and sustain (saloon_tonic, bandolier_charge) based on HP ratio. "
+            "Power drafts: keep a mix of at least one defensive and one damage power where possible."
+        ),
+        "heur": {},
+    },
+}
+
+DEFAULT_AGENT_ORDER: List[str] = ["dps", "tank", "balanced"]
+
+for _persona in AGENT_PERSONAS.values():
+    _persona["system_prompt"] = BASE_SYSTEM_PROMPT + _persona["directive"]
 
 JSON_OBJ_RE = re.compile(r"\{[^{}]*\}", re.DOTALL)
 BARE_INT_RE = re.compile(r"^[+-]?\d+$")
@@ -351,12 +440,26 @@ def call_chat_completions(
     raise RuntimeError(f"Chat completion failed after {attempt} attempts: {last_err}")
 
 
-def heuristic_decision(state_pkt: Dict[str, Any]) -> Dict[str, Any]:
-    """Fast local tactical decision (compact schema) used in --dry-run and invalid-output fallback."""
+def heuristic_decision(state_pkt: Dict[str, Any], persona: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Fast local tactical decision (compact schema) used in --dry-run and invalid-output fallback.
+
+    Persona scoring weights (``persona['heur']``) skew the policy so --dry-run exercises the same
+    GUNSLINGER/BULWARK/DEPUTY playstyle split as the LLM prompts.
+    """
     phase = state_pkt.get("phase", "combat")
     snap = state_pkt.get("snapshot") or {}
     hero = snap.get("hero") or {}
     powers = hero.get("powers") or []
+
+    heur = (persona or {}).get("heur") or {}
+    dmg_w = float(heur.get("damage", 1.0))
+    off_w = float(heur.get("offense_power", 1.0))
+    def_w = float(heur.get("defense", 1.0))
+    turn_w = float(heur.get("extra_turn", 1.0))
+    deny_w = float(heur.get("denial", 1.0))
+    pow_dmg_w = float(heur.get("power_dmg", 1.0))
+    pow_def_w = float(heur.get("power_def", 1.0))
+    bounty_aff = heur.get("bounty_affinity") or {}
 
     if phase == "power_draft":
         options = state_pkt.get("draftOptions") or []
@@ -378,7 +481,8 @@ def heuristic_decision(state_pkt: Dict[str, Any]) -> Dict[str, Any]:
                 higher,
                 key=lambda o: (
                     int(o.get("tier") or 1) * 10
-                    + (4 if str(o.get("id", "")) in ("quickdraw", "desperado", "high_noon", "gatling_volley", "ironclad_grit") else 0)
+                    + (4.0 * pow_dmg_w if str(o.get("id", "")) in ("quickdraw", "desperado", "high_noon", "gatling_volley") else 0.0)
+                    + (4.0 * pow_def_w if str(o.get("id", "")) == "ironclad_grit" else 0.0)
                 ),
             )
             return {"p": int(best.get("index", 0)), "r": lowest_slot}
@@ -396,9 +500,9 @@ def heuristic_decision(state_pkt: Dict[str, Any]) -> Dict[str, Any]:
             if color and color not in owned_colors:
                 score += 2.5
             if oid in ("dust_cloak", "cover", "ironclad_grit") and not has_heal:
-                score += 2.4
+                score += 2.4 * pow_def_w
             elif oid in ("quickdraw", "spur_jab", "desperado", "buckshot", "sawed_off", "gatling_volley"):
-                score += 1.8
+                score += 1.8 * pow_dmg_w
             if tier == 2:
                 score += 1.4
             elif tier == 1:
@@ -429,6 +533,7 @@ def heuristic_decision(state_pkt: Dict[str, Any]) -> Dict[str, Any]:
                 score = 3.3 if len(powers) >= 2 else 2.0
             elif oid == "hollow_points":
                 score = 2.8 if len(powers) >= 2 else 1.8
+            score *= float(bounty_aff.get(oid, 1.0))
             if score > best_score:
                 best_score = score
                 best_idx = idx
@@ -471,7 +576,7 @@ def heuristic_decision(state_pkt: Dict[str, Any]) -> Dict[str, Any]:
             if len(living) == 1 and target_enemy and est_dmg >= target_hp:
                 sc += 2500.0
             if mv.get("hasExtraTurn"):
-                sc += 1100.0
+                sc += 1100.0 * turn_w
             if target_enemy and est_dmg >= target_hp:
                 sc += 360.0
             for p in powers:
@@ -485,19 +590,19 @@ def heuristic_decision(state_pkt: Dict[str, Any]) -> Dict[str, Any]:
                 sc += min(gain, max(1, mx - cur) + 1) * 24.0
                 if cur + gain >= mx:
                     if pid in ("spur_jab", "quickdraw", "desperado"):
-                        sc += 680.0
+                        sc += 680.0 * off_w
                     elif pid in ("dust_cloak", "cover", "ironclad_grit"):
-                        sc += (200.0 + (1.0 - hp_ratio) * 220.0) if hp_ratio < 0.7 else (95.0 if hero_shield == 0 else 35.0)
+                        sc += ((200.0 + (1.0 - hp_ratio) * 220.0) if hp_ratio < 0.7 else (95.0 if hero_shield == 0 else 35.0)) * def_w
                     elif pid in ("sawed_off", "buckshot", "gatling_volley"):
-                        sc += 95.0 * max(1, len(living))
+                        sc += 95.0 * max(1, len(living)) * off_w
                     else:
                         sc += 145.0
-            sc += est_dmg * 3.4 + skulls * 8.0
+            sc += (est_dmg * 3.4 + skulls * 8.0) * dmg_w
             for en in living:
                 for eab in (en.get("abilities") or []):
                     eg = int(counts.get(str(eab.get("color", "")), 0))
                     if eg > 0:
-                        sc += 38.0 if (int(eab.get("current", 0)) + eg >= int(eab.get("max", 6))) else eg * 4.0
+                        sc += (38.0 if (int(eab.get("current", 0)) + eg >= int(eab.get("max", 6))) else eg * 4.0) * deny_w
             sc += int(mv.get("matchedCount", 3)) * 4.0 + (int(mv.get("r1", 0)) + int(mv.get("r2", 0))) * 0.4
             if sc > best_mv_score:
                 best_mv_score = sc
@@ -524,6 +629,7 @@ def _to_int(val: Any) -> Optional[int]:
 def parse_model_action(
     raw_text: str,
     state_pkt: Dict[str, Any],
+    persona: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], bool]:
     """
     Parse compact JSON (`{"m":0}`, `{"t":1,"m":0}`, `{"s":[r1,c1,r2,c2]}`, `{"p":1,"r":0}`)
@@ -567,7 +673,7 @@ def parse_model_action(
                 obj = None
 
     if obj is None:
-        return heuristic_decision(state_pkt), True
+        return heuristic_decision(state_pkt, persona), True
 
     if phase in ("bounty_draft", "power_draft"):
         p_val = _to_int(
@@ -578,7 +684,7 @@ def parse_model_action(
             if phase == "power_draft" and p_val >= 0 and r_val is not None and 0 <= r_val < 3:
                 return {"p": p_val, "r": r_val}, False
             return {"p": p_val}, False
-        return heuristic_decision(state_pkt), True
+        return heuristic_decision(state_pkt, persona), True
 
     # Combat phase
     coords = obj.get("s", obj.get("swap"))
@@ -608,12 +714,12 @@ def parse_model_action(
 
     if t_val is not None and 0 <= t_val < 6 and m_val is None:
         # Target-only reply: combine with tactical heuristic move so every turn advances board state cleanly
-        heur_move = int(heuristic_decision(state_pkt).get("m", 0))
+        heur_move = int(heuristic_decision(state_pkt, persona).get("m", 0))
         if valid_moves and heur_move not in valid_moves:
             heur_move = min(valid_moves)
         return {"t": t_val, "m": heur_move}, False
 
-    return heuristic_decision(state_pkt), True
+    return heuristic_decision(state_pkt, persona), True
 
 
 def decision_to_cli_cmd(decision: Dict[str, Any]) -> str:
@@ -687,7 +793,11 @@ def run_single_game(
     include_board: bool,
     dry_run: bool,
     quiet: bool,
+    persona: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
+    persona = persona or AGENT_PERSONAS["balanced"]
+    persona_id = str(persona["id"])
+    system_prompt = str(persona["system_prompt"])
     t0 = time.time()
     step_log: List[Dict[str, Any]] = []
     prompt_tokens_total = 0
@@ -727,13 +837,13 @@ def run_single_game(
             call_t0 = time.time()
 
             if dry_run:
-                decision = heuristic_decision(state_pkt)
+                decision = heuristic_decision(state_pkt, persona)
                 raw_reply = json.dumps(decision, separators=(",", ":"))
                 latency_ms = round((time.time() - call_t0) * 1000.0, 1)
             else:
-                # Strictly stateless single-turn prompt: [system, current observation]
+                # Strictly stateless single-turn prompt: [system (shared prefix + persona directive), current observation]
                 messages = [
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": system_prompt},
                     {"role": "user", "content": obs},
                 ]
                 raw_reply, step_p_tok, step_cached_tok, step_c_tok = call_chat_completions(
@@ -749,7 +859,7 @@ def run_single_game(
                 completion_tokens_total += step_c_tok
                 llm_calls += 1
 
-                decision, used_fallback = parse_model_action(raw_reply, state_pkt)
+                decision, used_fallback = parse_model_action(raw_reply, state_pkt, persona)
                 if used_fallback:
                     fallback_count += 1
                     raw_preview = re.sub(r"\s+", " ", raw_reply).strip()[:80]
@@ -762,7 +872,7 @@ def run_single_game(
             if not next_pkt.get("ok", True):
                 err_detail = str(next_pkt.get("error") or "rejected action").strip()
                 raw_preview = re.sub(r"\s+", " ", raw_reply).strip()[:80]
-                fallback_decision = heuristic_decision(state_pkt)
+                fallback_decision = heuristic_decision(state_pkt, persona)
                 cmd = decision_to_cli_cmd(fallback_decision)
                 next_pkt = client.send(cmd)
                 decision = fallback_decision
@@ -857,7 +967,7 @@ def run_single_game(
     )
     err_suffix = f" | {error_message}" if error_message else ""
     log_line(
-        f"  [Game {game_id:02d}/{total_games:02d}] {outcome_badge:<24} | "
+        f"  [Game {game_id:02d}/{total_games:02d} · {persona['label']}] {outcome_badge:<24} | "
         f"Lv {lv_reached}/{cap_display} | {final_telemetry.get('totalPlayerSwaps', 0):2d} swaps | "
         f"{len(step_log):3d} steps | {tok_msg} | {elapsed:.2f}s{err_suffix}",
         quiet=quiet,
@@ -865,7 +975,8 @@ def run_single_game(
 
     result_entry: Dict[str, Any] = {
         "game_id": game_id,
-        "trace_file": f"game-{game_id:02d}.md",
+        "persona": {"id": persona_id, "label": persona["label"], "role": persona["role"]},
+        "trace_file": f"game-{game_id:02d}-{persona_id}.md",
         "outcome": outcome,
         "outcome_badge": outcome_badge,
         "level_reached": lv_reached,
@@ -909,6 +1020,9 @@ def write_game_trace_md(
     tel = game["telemetry"]
     usage = game["usage"]
     hero = game["final_hero"]
+    persona = game.get("persona") or {}
+    persona_label = str(persona.get("label", "DEPUTY"))
+    persona_role = str(persona.get("role", "Balanced"))
     cap_str = str(max_level) if max_level > 0 else "inf"
 
     equipped = tel.get("equippedPowers") or []
@@ -923,8 +1037,9 @@ def write_game_trace_md(
     bounties_fmt = ", ".join(f"`{b}`" for b in bounties) if bounties else "_none_"
 
     lines: List[str] = []
-    lines.append(f"# Game {gid:02d} — {game['outcome_badge']}")
+    lines.append(f"# Game {gid:02d} · {persona_label} ({persona_role}) — {game['outcome_badge']}")
     lines.append("")
+    lines.append(f"- **Agent:** `{persona_label}` ({persona_role} persona)")
     lines.append(f"- **Model:** `{model_label}` (stateless single-turn)")
     outcome_detail = ""
     if game["outcome"] == "stopped":
@@ -1088,6 +1203,40 @@ def build_aggregate_and_write_summary(
             if won:
                 bounty_clears[bid] = bounty_clears.get(bid, 0) + 1
 
+    # Per-agent persona aggregates (order of first appearance = round-robin assignment order)
+    agent_order: List[str] = []
+    agent_stats: Dict[str, Dict[str, Any]] = {}
+    for g in games:
+        pid = str((g.get("persona") or {}).get("id", "balanced"))
+        if pid not in agent_stats:
+            agent_order.append(pid)
+            agent_stats[pid] = {
+                "label": str((g.get("persona") or {}).get("label", pid.upper())),
+                "games": 0,
+                "clears": 0,
+                "defeats": 0,
+                "stopped": 0,
+                "errors": 0,
+                "levels": [],
+                "damageDealt": [],
+                "damageTaken": [],
+                "totalTokens": 0,
+            }
+        st = agent_stats[pid]
+        st["games"] += 1
+        if g["outcome"] == "victory":
+            st["clears"] += 1
+        elif g["outcome"] == "defeat":
+            st["defeats"] += 1
+        elif g["outcome"] == "stopped":
+            st["stopped"] += 1
+        else:
+            st["errors"] += 1
+        st["levels"].append(int(g["level_reached"]))
+        st["damageDealt"].append(int(g["telemetry"].get("totalDamageDealt", 0)))
+        st["damageTaken"].append(int(g["telemetry"].get("totalDamageTaken", 0)))
+        st["totalTokens"] += int(g["usage"].get("total_tokens", 0))
+
     cap_label = str(max_level) if max_level > 0 else "Endless"
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -1098,6 +1247,7 @@ def build_aggregate_and_write_summary(
             "baseUrl": None if dry_run else base_url,
             "dryRun": dry_run,
             "games": num_games,
+            "agents": agent_order,
             "maxLevel": max_level if max_level > 0 else None,
             "concurrency": concurrency,
             "maxSteps": max_steps,
@@ -1139,11 +1289,29 @@ def build_aggregate_and_write_summary(
             "powerPickCounts": power_picks,
             "powerClearCounts": power_clears,
             "bountyPickCounts": bounty_picks,
+            "byAgent": {
+                pid: {
+                    "label": st["label"],
+                    "games": st["games"],
+                    "clears": st["clears"],
+                    "defeats": st["defeats"],
+                    "stopped": st["stopped"],
+                    "errors": st["errors"],
+                    "winRate": round(st["clears"] / max(1, st["games"]), 4),
+                    "avgLevelReached": round(sum(st["levels"]) / max(1, len(st["levels"])), 2),
+                    "maxLevelReached": max(st["levels"]) if st["levels"] else 0,
+                    "avgDamageDealt": round(sum(st["damageDealt"]) / max(1, len(st["damageDealt"])), 1),
+                    "avgDamageTaken": round(sum(st["damageTaken"]) / max(1, len(st["damageTaken"])), 1),
+                    "totalTokens": st["totalTokens"],
+                }
+                for pid, st in agent_stats.items()
+            },
             "elapsedWallSeconds": round(elapsed_wall_sec, 2),
         },
         "games": [
             {
                 "gameId": g["game_id"],
+                "persona": g.get("persona"),
                 "traceFile": g["trace_file"],
                 "outcome": g["outcome"],
                 "outcomeBadge": g["outcome_badge"],
@@ -1164,7 +1332,7 @@ def build_aggregate_and_write_summary(
         os.makedirs(trace_dir, exist_ok=True)
         # Remove any stale game-*.md files from larger prior runs in the same directory
         for existing in os.listdir(trace_dir):
-            if re.match(r"^game-\d+\.md$", existing):
+            if re.match(r"^game-\d+(?:-[a-z0-9_+-]+)?\.md$", existing):
                 try:
                     os.remove(os.path.join(trace_dir, existing))
                 except OSError:
@@ -1179,6 +1347,14 @@ def build_aggregate_and_write_summary(
         md.append(
             f"- **Model:** `{model_label}` | **Prompting:** Stateless Single-Turn (`state -> move`, non-thinking JSON) | "
             f"**Level Cap:** `{cap_label}` | **Concurrency:** `{concurrency}` | **Wall Time:** `{elapsed_wall_sec:.2f}s`"
+        )
+        md.append(
+            f"- **Agents:** "
+            + " + ".join(
+                f"**{agent_stats[pid]['label']}** (`{pid}`) x{agent_stats[pid]['games']}"
+                for pid in agent_order
+            )
+            + " (games split round-robin across personas)"
         )
         md.append("")
         md.append("## Aggregate Summary Metrics")
@@ -1218,18 +1394,40 @@ def build_aggregate_and_write_summary(
             )
 
         md.append("")
+        md.append("## Per-Agent Persona Breakdown")
+        md.append("")
+        md.append(
+            "| Agent Persona | Games | Clears (Win Rate) | Lv Reached (Avg / Best) | Avg Dmg Dealt / Taken | Tokens |"
+        )
+        md.append(
+            "|:--------------|------:|------------------:|------------------------:|----------------------:|-------:|"
+        )
+        for pid in agent_order:
+            st = agent_stats[pid]
+            a_games = max(1, st["games"])
+            avg_lv = sum(st["levels"]) / a_games
+            tok_cell = "dry-run" if dry_run else f"{st['totalTokens']:,}"
+            md.append(
+                f"| **{st['label']}** (`{pid}`) | {st['games']} | "
+                f"**{st['clears']}/{st['games']} ({(st['clears'] / a_games) * 100.0:.1f}%)** | "
+                f"{avg_lv:.1f} / {max(st['levels']) if st['levels'] else 0} | "
+                f"{sum(st['damageDealt']) / a_games:.0f} / {sum(st['damageTaken']) / a_games:.0f} | {tok_cell} |"
+            )
+
+        md.append("")
         md.append(f"## {num_games}-Game Trace Index")
         md.append("")
         md.append(
-            "| Game | Outcome | Lv | Swaps (+Extra) | Dmg Dealt / Taken | Final Powers (3 Slots) | Tokens (Cache%) | Time |"
+            "| Game | Agent | Outcome | Lv | Swaps (+Extra) | Dmg Dealt / Taken | Final Powers (3 Slots) | Tokens (Cache%) | Time |"
         )
         md.append(
-            "|:-----|:--------|---:|---------------:|------------------:|:-----------------------|----------------:|-----:|"
+            "|:-----|:------|:--------|---:|---------------:|------------------:|:-----------------------|----------------:|-----:|"
         )
         for g in games:
             gid = int(g["game_id"])
             tel = g["telemetry"]
             u = g["usage"]
+            agent_cell = str((g.get("persona") or {}).get("label", "DEPUTY"))
             powers_short = ", ".join(
                 f"{p.get('name')} (T{p.get('tier')})"
                 for p in (tel.get("equippedPowers") or [])
@@ -1240,7 +1438,7 @@ def build_aggregate_and_write_summary(
                 else f"{u['total_tokens']:,} ({u['cache_hit_pct']:.0f}%)"
             )
             md.append(
-                f"| [Game {gid:02d}](./{g['trace_file']}) | **{g['outcome_badge']}** | "
+                f"| [Game {gid:02d}](./{g['trace_file']}) | {agent_cell} | **{g['outcome_badge']}** | "
                 f"{g['level_reached']}/{cap_label} | "
                 f"{tel.get('totalPlayerSwaps', 0)} (+{tel.get('extraTurnsEarned', 0)}) | "
                 f"{tel.get('totalDamageDealt', 0)} / {tel.get('totalDamageTaken', 0)} | "
@@ -1298,6 +1496,12 @@ def main() -> int:
         description="Stateless single-turn parallel LLM playtest runner for Deadeye Duel."
     )
     parser.add_argument("--games", type=int, default=15, help="Number of games to playtest (default: 15)")
+    parser.add_argument(
+        "--agents",
+        default=",".join(DEFAULT_AGENT_ORDER),
+        help="Comma-separated agent personas to split games across round-robin "
+        "(choices: dps,tank,balanced; default: dps,tank,balanced -> 15 games = 5 per persona)",
+    )
     parser.add_argument("--max-level", type=int, default=15, help="Max encounter level cap (default: 15, 0=endless)")
     parser.add_argument("--concurrency", type=int, default=5, help="Parallel game workers (default: 5)")
     parser.add_argument("--model", default=None, help="Model ID (defaults to deepseek-flash with DEEPSEEK_API_KEY)")
@@ -1318,6 +1522,17 @@ def main() -> int:
     args = parser.parse_args()
 
     num_games = max(1, args.games)
+
+    agent_ids = [a.strip().lower() for a in str(args.agents).split(",") if a.strip()]
+    unknown_agents = [a for a in agent_ids if a not in AGENT_PERSONAS]
+    if unknown_agents:
+        raise SystemExit(
+            f"Unknown agent persona(s): {', '.join(unknown_agents)}. "
+            f"Available: {', '.join(AGENT_PERSONAS.keys())}"
+        )
+    if not agent_ids:
+        agent_ids = list(DEFAULT_AGENT_ORDER)
+
     concurrency = max(1, min(args.concurrency, num_games))
     include_board = not args.no_board
 
@@ -1338,9 +1553,16 @@ def main() -> int:
     )
 
     cap_str = str(args.max_level) if args.max_level > 0 else "endless"
+    agent_counts: Dict[str, int] = {}
+    for gid in range(1, num_games + 1):
+        pid = agent_ids[(gid - 1) % len(agent_ids)]
+        agent_counts[pid] = agent_counts.get(pid, 0) + 1
+    agent_split = " + ".join(
+        f"{AGENT_PERSONAS[pid]['label']} x{cnt}" for pid, cnt in agent_counts.items()
+    )
     print(
         f"[Deadeye Runner] {num_games} game(s) | cap: Lv {cap_str} | workers: {concurrency} | "
-        f"mode: {mode_desc} | stateless single-turn"
+        f"mode: {mode_desc} | stateless single-turn | agents: {agent_split}"
     )
 
     t0 = time.time()
@@ -1362,23 +1584,30 @@ def main() -> int:
                 include_board=include_board,
                 dry_run=args.dry_run,
                 quiet=args.quiet,
+                persona=AGENT_PERSONAS[agent_ids[(gid - 1) % len(agent_ids)]],
             ): gid
             for gid in range(1, num_games + 1)
         }
         for fut in as_completed(futures):
             gid = futures[fut]
+            err_persona = AGENT_PERSONAS[agent_ids[(gid - 1) % len(agent_ids)]]
             try:
                 results.append(fut.result())
             except Exception as exc:
                 err_text = f"{type(exc).__name__}: {exc}"
                 log_line(
-                    f"  [Game {gid:02d}/{num_games:02d}] {'ERROR (UNHANDLED)':<24} | {err_text}",
+                    f"  [Game {gid:02d}/{num_games:02d} · {err_persona['label']}] {'ERROR (UNHANDLED)':<24} | {err_text}",
                     quiet=args.quiet,
                 )
                 results.append(
                     {
                         "game_id": gid,
-                        "trace_file": f"game-{gid:02d}.md",
+                        "persona": {
+                            "id": err_persona["id"],
+                            "label": err_persona["label"],
+                            "role": err_persona["role"],
+                        },
+                        "trace_file": f"game-{gid:02d}-{err_persona['id']}.md",
                         "outcome": "error",
                         "outcome_badge": "ERROR @ LV 0",
                         "level_reached": 0,
@@ -1433,6 +1662,12 @@ def main() -> int:
         f"Level Reached     : avg {agg['avgLevelReached']:.2f} | median {agg['medianLevelReached']:.1f} | max {agg['maxLevelReached']}\n"
         f"Decisions / Time  : {agg['totalDecisions']:,} steps (fallbacks: {agg['totalFallbacks']}) in {elapsed_wall:.2f}s"
     )
+    for pid, ast in agg.get("byAgent", {}).items():
+        print(
+            f"  {ast['label']:<10} ({pid:<8}): {ast['clears']}/{ast['games']} clears "
+            f"({ast['winRate'] * 100.0:.1f}%) | avg Lv {ast['avgLevelReached']:.2f} | "
+            f"avg dmg {ast['avgDamageDealt']:.0f} dealt / {ast['avgDamageTaken']:.0f} taken"
+        )
     if not args.dry_run:
         print(
             f"Token Usage       : {usage['promptTokens']:,} prompt ({usage['cachedTokens']:,} cached, "
@@ -1440,7 +1675,7 @@ def main() -> int:
             f"({usage['avgPromptTokensPerDecision']:.1f}p + {usage['avgCompletionTokensPerDecision']:.1f}c tok/step)"
         )
     if trace_dir:
-        print(f"Traces Written    : {trace_dir} (README.md, report.json, game-01.md..game-{num_games:02d}.md)")
+        print(f"Traces Written    : {trace_dir} (README.md, report.json, game-01-<agent>.md..game-{num_games:02d}-<agent>.md)")
     if args.out:
         print(f"Extra JSON Report : {os.path.abspath(args.out)}")
 

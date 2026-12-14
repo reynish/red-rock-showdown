@@ -18,6 +18,11 @@ on:
         required: false
         default: 'deepseek-flash'
         type: string
+      agents:
+        description: 'Agent personas to split games across (round-robin)'
+        required: false
+        default: 'dps,tank,balanced'
+        type: string
       concurrency:
         description: 'Parallel worker threads'
         required: false
@@ -57,18 +62,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run 15-game deepseek-flash playtest
+      - name: Run 15-game multi-agent deepseek-flash playtest (5x GUNSLINGER + 5x BULWARK + 5x DEPUTY)
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           INPUT_GAMES: ${{ inputs.games }}
           INPUT_MAX_LEVEL: ${{ inputs.max_level }}
           INPUT_CONCURRENCY: ${{ inputs.concurrency }}
           INPUT_MODEL: ${{ inputs.model }}
+          INPUT_AGENTS: ${{ inputs.agents }}
         run: |
           GAMES="${INPUT_GAMES:-15}"
           MAX_LEVEL="${INPUT_MAX_LEVEL:-15}"
           CONCURRENCY="${INPUT_CONCURRENCY:-5}"
           MODEL="${INPUT_MODEL:-deepseek-flash}"
+          AGENTS="${INPUT_AGENTS:-dps,tank,balanced}"
 
           if [ -n "$DEEPSEEK_API_KEY" ]; then
             python3 playtest/llm_runner.py \
@@ -76,6 +83,7 @@ jobs:
               --max-level "$MAX_LEVEL" \
               --concurrency "$CONCURRENCY" \
               --model "$MODEL" \
+              --agents "$AGENTS" \
               --trace-dir playtest/traces/latest
           else
             echo "::notice::DEEPSEEK_API_KEY secret is not set; running local --dry-run fallback."
@@ -88,6 +96,7 @@ jobs:
               --games "$GAMES" \
               --max-level "$MAX_LEVEL" \
               --concurrency "$CONCURRENCY" \
+              --agents "$AGENTS" \
               --trace-dir playtest/traces/latest
           fi
 
@@ -105,3 +114,4 @@ jobs:
           name: deepseek-flash-playtest-traces
           path: playtest/traces/latest
           if-no-files-found: warn
+

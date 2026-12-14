@@ -47,9 +47,28 @@ Moves(10/14): 0:(4,1-5,1) 4G +TURN FIRE:SNAP_SHOT | 1:(2,3-2,4) 3X ~22dmg | ...
 
 It runs `--games 15` episodes across `--concurrency 5` parallel workers (each driving an isolated `tsx playtest/cli.ts repl --json --board --max-level 15` process) and writes inspectable turn-by-turn Markdown traces:
 
-- `<trace-dir>/README.md` — 15-game aggregate win rate, survival/death distribution, power & bounty pick frequencies, KV-cache token telemetry, and linked index table to all 15 games.
-- `<trace-dir>/game-01.md` .. `game-15.md` — Full decision-by-decision Markdown table (`Hero`, `Outlaws`, `Move / Pick Chosen`, `Outcome Events`) + collapsible `8×7` board & raw JSON reply snapshots for every turn.
-- `<trace-dir>/report.json` — Machine-readable aggregate + per-game telemetry.
+- `<trace-dir>/README.md` — 15-game aggregate win rate, **per-agent persona breakdown**, survival/death distribution, power & bounty pick frequencies, KV-cache token telemetry, and linked index table to all 15 games.
+- `<trace-dir>/game-01-dps.md` .. `<trace-dir>/game-15-balanced.md` — Full decision-by-decision Markdown table (`Hero`, `Outlaws`, `Move / Pick Chosen`, `Outcome Events`) + collapsible `8×7` board & raw JSON reply snapshots for every turn.
+- `<trace-dir>/report.json` — Machine-readable aggregate + per-game telemetry (including `aggregate.byAgent` per-persona stats).
+
+### Multi-Agent Personas (`--agents`, default `dps,tank,balanced`)
+
+Games are split **equally round-robin** across three playstyle personas (15 games -> **5 games each**). Each persona appends its own playstyle directive *after* the shared system-prompt prefix (so provider prefix KV-caching still hits the common prefix), and the local `--dry-run` heuristic policy is weighted by the same persona affinities:
+
+| Agent | Persona | Playstyle |
+|:------|:--------|:----------|
+| **GUNSLINGER** (`dps`) | Damage | Maximize damage: skull matches & 4/5-match multipliers, fire damage Powers on charge, focus-fire kills, ATK bounties (`iron_sights`, `hollow_points`), damage powers (`quickdraw`, `desperado`, `gatling_volley`). |
+| **BULWARK** (`tank`) | Sustain | Maximize survivability: +TURN chains to deny outlaw turns, defensive Powers (`dust_cloak`, `cover`, `ironclad_grit`), outlaw color denial, sustain bounties (`saloon_tonic`, `bandolier_charge`), skip weak 3/3 replacements for `+35% HP`. |
+| **DEPUTY** (`balanced`) | Hybrid | HP-aware mix of both: aggressive while healthy, pivots to +TURN/defense/sustain when HP drops below half. |
+
+```bash
+# Default: 15 games split 5/5/5 across dps,tank,balanced
+python3 playtest/llm_runner.py --games 15 --agents dps,tank,balanced
+
+# Subsets or custom mixes (round-robin; non-multiples split as evenly as possible)
+python3 playtest/llm_runner.py --games 10 --agents dps,tank        # 5 DPS + 5 Tank
+python3 playtest/llm_runner.py --games 6  --agents dps            # 6 DPS only
+```
 
 ### 1. Run 15 Games with `deepseek-flash` (`DEEPSEEK_API_KEY`)
 ```bash
@@ -59,6 +78,7 @@ python3 playtest/llm_runner.py \
   --max-level 15 \
   --concurrency 5 \
   --model deepseek-flash \
+  --agents dps,tank,balanced \
   --trace-dir playtest/traces/latest
 ```
 
@@ -89,10 +109,10 @@ python3 playtest/llm_runner.py --games 5 --base-url http://localhost:11434/v1 --
 
 ## Option B: GitHub Actions CI Playtest (`.github/workflows/agent-playtest.yml`)
 
-Runs automatically on PRs to `main` touching `src/**` or `playtest/**` (ignoring `playtest/traces/**` and `playtest/README.md` to prevent recursive triggers) and supports manual `workflow_dispatch` (`games`, `max_level`, `model`, `concurrency`).
+Runs automatically on PRs to `main` touching `src/**` or `playtest/**` (ignoring `playtest/traces/**` and `playtest/README.md` to prevent recursive triggers) and supports manual `workflow_dispatch` (`games`, `max_level`, `model`, `agents`, `concurrency`).
 
 1. Add `DEEPSEEK_API_KEY` under **Repository Settings -> Secrets and variables -> Actions**.
-2. Each run executes 15 parallel `deepseek-flash` games capped at Level 15, publishes `playtest/traces/latest/README.md` directly to the GitHub Actions **Job Summary**, and uploads `deepseek-flash-playtest-traces` (`game-01.md`..`game-15.md` + `report.json`) as a downloadable workflow artifact.
+2. Each run executes 15 parallel `deepseek-flash` games capped at Level 15, split **5 × GUNSLINGER (DPS) + 5 × BULWARK (Tank) + 5 × DEPUTY (Balanced)** via `--agents dps,tank,balanced`, publishes `playtest/traces/latest/README.md` directly to the GitHub Actions **Job Summary**, and uploads `deepseek-flash-playtest-traces` (`game-01-dps.md`..`game-15-balanced.md` + `report.json`) as a downloadable workflow artifact.
 
 ---
 
