@@ -78,7 +78,7 @@ jobs:
           AGENTS="${INPUT_AGENTS:-dps,tank,balanced}"
 
           if [ -n "$DEEPSEEK_API_KEY" ]; then
-            python3 playtest/llm_runner.py \
+            npm run playtest:agents -- \
               --games "$GAMES" \
               --max-level "$MAX_LEVEL" \
               --concurrency "$CONCURRENCY" \
@@ -91,7 +91,7 @@ jobs:
               echo "> **Note:** \`DEEPSEEK_API_KEY\` repository secret was not available for this run; executed local \`--dry-run\` heuristic fallback."
               echo ""
             } >> "$GITHUB_STEP_SUMMARY"
-            python3 playtest/llm_runner.py \
+            npm run playtest:agents -- \
               --dry-run \
               --games "$GAMES" \
               --max-level "$MAX_LEVEL" \

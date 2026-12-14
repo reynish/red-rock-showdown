@@ -27,7 +27,7 @@ When `.pi/extensions/playtest.ts` is active (auto-discovered in project `.pi/ext
 
 ---
 
-## 2. CLI & Stateless Parallel `deepseek-flash` Python Runner
+## 2. CLI & Stateless Parallel `deepseek-flash` TypeScript Runner
 
 If running via `bash` or running multi-game automated playtests:
 
@@ -42,6 +42,6 @@ If running via `bash` or running multi-game automated playtests:
   Commands on stdin: `new`, `state`, `move <idx>`, `tmove <targetIdx> <moveIdx>`, `target <idx>`, `pick <idx|-1> [replaceSlot]`, `swap <r1> <c1> <r2> <c2>`, `auto <steps> <policy> <tier>`, `quit`.
 - **15-Game Parallel Stateless `deepseek-flash` Runner + Markdown Traces**:
   ```bash
-  python3 playtest/llm_runner.py --dry-run --games 3 --max-level 15 --trace-dir /tmp/test-traces
-  DEEPSEEK_API_KEY=... python3 playtest/llm_runner.py --games 15 --max-level 15 --concurrency 5 --model deepseek-flash --trace-dir playtest/traces/latest
+  npm run playtest:agents -- --dry-run --games 3 --max-level 15 --trace-dir /tmp/test-traces
+  DEEPSEEK_API_KEY=... npm run playtest:agents -- --games 15 --max-level 15 --concurrency 5 --model deepseek-flash --trace-dir playtest/traces/latest
   ```

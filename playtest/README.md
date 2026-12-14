@@ -43,7 +43,7 @@ Moves(10/14): 0:(4,1-5,1) 4G +TURN FIRE:SNAP_SHOT | 1:(2,3-2,4) 3X ~22dmg | ...
 
 ## Option A: 15-Game Parallel `deepseek-flash` Runner + Full Markdown Traces
 
-`playtest/llm_runner.py` uses **only the Python 3 standard library** (`urllib.request`, `concurrent.futures`, `subprocess`, `json`)—zero `pip install` required.
+`playtest/llm_runner.ts` is a **pure TypeScript / Node.js runner** (`node:child_process`, `node:fs`, global `fetch`, executed via `tsx`)—zero runtime dependencies and no Python required, just like the rest of the harness.
 
 It runs `--games 15` episodes across `--concurrency 5` parallel workers (each driving an isolated `tsx playtest/cli.ts repl --json --board --max-level 15` process) and writes inspectable turn-by-turn Markdown traces:
 
@@ -63,11 +63,11 @@ Games are split **equally round-robin** across three playstyle personas (15 game
 
 ```bash
 # Default: 15 games split 5/5/5 across dps,tank,balanced
-python3 playtest/llm_runner.py --games 15 --agents dps,tank,balanced
+npm run playtest:agents -- --games 15 --agents dps,tank,balanced
 
 # Subsets or custom mixes (round-robin; non-multiples split as evenly as possible)
-python3 playtest/llm_runner.py --games 10 --agents dps,tank        # 5 DPS + 5 Tank
-python3 playtest/llm_runner.py --games 6  --agents dps            # 6 DPS only
+npm run playtest:agents -- --games 10 --agents dps,tank        # 5 DPS + 5 Tank
+npm run playtest:agents -- --games 6  --agents dps            # 6 DPS only
 ```
 
 ### 1. Run 15 Games with `deepseek-flash` (`DEEPSEEK_API_KEY`)
@@ -75,7 +75,7 @@ python3 playtest/llm_runner.py --games 6  --agents dps            # 6 DPS only
 The runner auto-loads a gitignored repo-root `.env` file (stdlib-only, real env vars take precedence), so for local runs you can drop the key in once:
 ```bash
 echo 'DEEPSEEK_API_KEY=sk-...' > .env
-python3 playtest/llm_runner.py \
+npm run playtest:agents -- \
   --games 15 \
   --max-level 15 \
   --concurrency 5 \
@@ -87,7 +87,7 @@ python3 playtest/llm_runner.py \
 
 ### 2. Local Dry-Run Smoke Test (Zero API Keys)
 ```bash
-python3 playtest/llm_runner.py \
+npm run playtest:agents -- \
   --dry-run \
   --games 3 \
   --max-level 15 \
@@ -99,13 +99,13 @@ python3 playtest/llm_runner.py \
 API key auto-detection priority: `DEEPSEEK_API_KEY` (`deepseek-flash`) -> `OPENROUTER_API_KEY` (`deepseek/deepseek-chat`) -> `OPENAI_API_KEY` (`gpt-4o-mini`).
 ```bash
 # OpenRouter
-OPENROUTER_API_KEY="sk-or-..." python3 playtest/llm_runner.py --games 15 --model google/gemini-2.5-flash-lite
+OPENROUTER_API_KEY="sk-or-..." npm run playtest:agents -- --games 15 --model google/gemini-2.5-flash-lite
 
 # OpenAI
-OPENAI_API_KEY="sk-..." python3 playtest/llm_runner.py --games 15 --model gpt-4o-mini
+OPENAI_API_KEY="sk-..." npm run playtest:agents -- --games 15 --model gpt-4o-mini
 
 # Local Ollama
-python3 playtest/llm_runner.py --games 5 --base-url http://localhost:11434/v1 --model qwen2.5:7b
+npm run playtest:agents -- --games 5 --base-url http://localhost:11434/v1 --model qwen2.5:7b
 ```
 
 ---

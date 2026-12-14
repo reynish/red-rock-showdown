@@ -169,4 +169,4 @@ npm run playtest:repl # Interactive headless playtest REPL (human or JSONL)
 
 ## Headless Agent Playtesting
 
-For low-token automated playtesting and balance auditing with **Pi (`pi`)**, cheap OpenAI/OpenRouter models (`playtest/llm_runner.py`), or batch Monte Carlo simulation, see [playtest/README.md](playtest/README.md).
+For low-token automated playtesting and balance auditing with **Pi (`pi`)**, cheap OpenAI/OpenRouter models (`playtest/llm_runner.ts`), or batch Monte Carlo simulation, see [playtest/README.md](playtest/README.md).

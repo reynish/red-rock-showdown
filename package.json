@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "playtest:check": "tsc --noEmit -p tsconfig.playtest.json",
     "playtest:sim": "tsx playtest/cli.ts sim",
-    "playtest:repl": "tsx playtest/cli.ts repl"
+    "playtest:repl": "tsx playtest/cli.ts repl",
+    "playtest:agents": "tsx playtest/llm_runner.ts"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
