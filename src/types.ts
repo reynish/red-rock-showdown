@@ -1,6 +1,5 @@
 export const COLS = 8;
 export const ROWS = 7;
-export const TOTAL_LEVELS = 15;
 export const MAX_HERO_POWERS = 3;
 export const POWER_UNLOCK_INTERVAL = 5;
 
@@ -105,7 +104,9 @@ export interface DragStartState extends BoardCoord {
 
 export interface GameState {
   encounter: number;
+  bestEncounter: number;
   stage: number;
+  maxLevelCap: number | null;
   phase: GamePhase;
   turn: TurnSide;
   ap: number;

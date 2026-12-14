@@ -1,7 +1,7 @@
 import { SoundFX } from '../audio/sound-fx';
 import { createStarterAbilities, rollPowerDraftChoices } from '../data/abilities';
 import { rollBountyChoices } from '../data/bounties';
-import { ENCOUNTERS, makeEnemy } from '../data/enemies';
+import { getEncounterWave, makeEnemy } from '../data/enemies';
 import { MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type TileType } from '../types';
 import { renderBoard } from '../ui/board-view';
 import { showCallout } from '../ui/fx';
@@ -22,21 +22,21 @@ import {
   initBoard,
   swapCells,
 } from './board';
-import { getTargetEnemy, state, wait } from './state';
+import { getTargetEnemy, saveBestEncounter, state, wait } from './state';
 
 function checkEncounterEnd(): boolean {
   if (state.enemies.every((e) => e.hp <= 0)) {
     state.isBusy = true;
     SoundFX.victory();
-    if (state.encounter >= ENCOUNTERS.length) {
+    saveBestEncounter(state.encounter);
+    if (state.maxLevelCap !== null && state.encounter >= state.maxLevelCap) {
       state.phase = 'victory';
-      showEndModal(true, ENCOUNTERS.length, startNewGame);
-    } else if (
-      state.encounter % POWER_UNLOCK_INTERVAL === 0 &&
-      state.hero.abilities.length < MAX_HERO_POWERS
-    ) {
+      showEndModal(true, startNewGame);
+      return true;
+    }
+    if (state.encounter % POWER_UNLOCK_INTERVAL === 0) {
       state.phase = 'power_draft';
-      state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
+      state.pendingPowers = rollPowerDraftChoices(state.hero.abilities, state.encounter);
       showPowerDraftModal(state.pendingPowers, choosePower);
     } else {
       state.phase = 'bounty_draft';
@@ -49,7 +49,7 @@ function checkEncounterEnd(): boolean {
     state.isBusy = true;
     state.phase = 'defeat';
     SoundFX.defeat();
-    showEndModal(false, ENCOUNTERS.length, startNewGame);
+    showEndModal(false, startNewGame);
     return true;
   }
   return false;
@@ -258,14 +258,47 @@ export function selectTargetEnemy(id: string): boolean {
   return true;
 }
 
-export function choosePower(index: number): void {
+export function choosePower(choiceIndex: number, replaceSlotIndex?: number): void {
   if (state.phase !== 'power_draft') return;
-  const picked = state.pendingPowers[index];
+
+  if (choiceIndex === -1) {
+    state.hero.hp = Math.min(
+      state.hero.maxHp,
+      state.hero.hp + Math.round(state.hero.maxHp * 0.35),
+    );
+    state.hero.atk += 3;
+    state.hero.lv++;
+    SoundFX.heal();
+    state.pendingPowers = [];
+    hideModal();
+    startEncounter(state.encounter + 1);
+    return;
+  }
+
+  const picked = state.pendingPowers[choiceIndex];
   if (!picked) return;
 
   if (state.hero.abilities.length < MAX_HERO_POWERS) {
     state.hero.abilities.push({ ...picked, current: 0 });
+  } else {
+    let slotIdx: number;
+    if (
+      replaceSlotIndex !== undefined &&
+      replaceSlotIndex >= 0 &&
+      replaceSlotIndex < MAX_HERO_POWERS
+    ) {
+      slotIdx = replaceSlotIndex;
+    } else {
+      slotIdx = 0;
+      for (let i = 1; i < state.hero.abilities.length; i++) {
+        if (state.hero.abilities[i].tier < state.hero.abilities[slotIdx].tier) {
+          slotIdx = i;
+        }
+      }
+    }
+    state.hero.abilities[slotIdx] = { ...picked, current: 0 };
   }
+
   state.hero.hp = Math.min(
     state.hero.maxHp,
     state.hero.hp + Math.round(state.hero.maxHp * 0.2),
@@ -292,6 +325,9 @@ export function chooseBounty(index: number): void {
 
 export function startEncounter(num: number): void {
   state.encounter = num;
+  if (num > state.bestEncounter) {
+    saveBestEncounter(num);
+  }
   state.stage = Math.ceil(num / POWER_UNLOCK_INTERVAL);
   state.phase = 'combat';
   state.turn = 'player';
@@ -306,12 +342,12 @@ export function startEncounter(num: number): void {
     a.current = 0;
   });
 
-  const keys = ENCOUNTERS[num - 1];
+  const keys = getEncounterWave(num);
   state.enemies = keys.map((k) => makeEnemy(k, num));
   state.targetEnemyId = state.enemies[0]?.id ?? null;
 
   initBoard();
-  renderTopHUD(ENCOUNTERS.length);
+  renderTopHUD();
   updateTurnBadges();
   renderHeroHUD();
   renderAbilityTray();

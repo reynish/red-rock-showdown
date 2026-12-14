@@ -12,10 +12,10 @@ Wild West Match-3 Tactical RPG (`Deadeye Duel`) — Vite, TypeScript, Tailwind C
 
 ## Structure (`src/`)
 
-- `types.ts` — shared types and constants (`8x7` board, 6 tile types, `15` levels across 3 stages, `3` hero power slots, `AbilityTier` 1–3)
-- `engine/` — `state.ts` (store + speed-scaled/instant `wait`), `board.ts` (grid/match/gravity), `actions.ts` (damage/heal/board blast), `combat.ts` (turn/cascade loop + Lv 5/10 power drafts & bounty progression), `ai.ts` (enemy move scoring)
-- `data/` — `abilities.ts` (Tier I–III hero powers), `enemies.ts` (Stage 1 0-power drifters -> Stage 2 1-power outlaws -> Stage 3 elites & El Diablo across 15 waves), `bounties.ts`
-- `ui/` — `hud.ts` (15-pip 3-stage banner + 3-slot tiered ability tray), `board-view.ts` (click/drag swap input), `fx.ts` (animations/callouts), `modals.ts` (bounty & power draft modals) — all guarded with headless DOM/window checks
+- `types.ts` — shared types and constants (`8x7` board, 6 tile types, endless `5`-level stages via `POWER_UNLOCK_INTERVAL = 5`, `3` hero power slots, `AbilityTier` 1–3)
+- `engine/` — `state.ts` (store + speed-scaled/instant `wait`), `board.ts` (grid/match/gravity), `actions.ts` (damage/heal/board blast), `combat.ts` (turn/cascade loop + endless 5-level stage progression, add/replace power drafts & bounty rewards), `ai.ts` (enemy move scoring)
+- `data/` — `abilities.ts` (Tier I–III hero powers with stage-scaled draft odds), `enemies.ts` (Stage 1 0-power drifters -> Stage 2 1-power outlaws -> Stage 3+ multi-power elites & endless stage bosses), `bounties.ts`
+- `ui/` — `hud.ts` (5-pip current-stage banner with `BEST` tracker + 3-slot tiered ability tray), `board-view.ts` (click/drag swap input), `fx.ts` (animations/callouts), `modals.ts` (bounty, add/replace power draft, field guide & endless end modals) — all guarded with headless DOM/window checks
 - `graphics/` — inline SVG art (`backdrop.ts`, `hero-sprites.ts`, `enemy-sprites.ts` with 9 palettes, `tiles.ts`)
 - `audio/sound-fx.ts` — Web Audio API synthesizer (window-guarded for headless Node runs)
 - `styles/main.css` — `@import "tailwindcss";` + western wood/comic theme

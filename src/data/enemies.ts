@@ -216,12 +216,37 @@ export const ENCOUNTERS: EnemySpriteType[][] = [
   ['boss', 'dynakid', 'rattler'],
 ];
 
+const ENDLESS_ELITE_SQUADS: EnemySpriteType[][] = [
+  ['hunter', 'brute', 'rattler'],
+  ['brute', 'dynakid', 'dynakid'],
+  ['hunter', 'hunter', 'outlaw'],
+  ['brute', 'brute', 'hunter'],
+];
+
+const ENDLESS_BOSS_WAVES: EnemySpriteType[][] = [
+  ['boss', 'brute', 'hunter'],
+  ['boss', 'hunter', 'dynakid'],
+];
+
+export function getEncounterWave(level: number): EnemySpriteType[] {
+  const lv = Math.max(1, Math.floor(level));
+  if (lv <= ENCOUNTERS.length) {
+    return [...ENCOUNTERS[lv - 1]];
+  }
+  if (lv % 5 === 0) {
+    const stage = Math.floor(lv / 5);
+    return [...ENDLESS_BOSS_WAVES[stage % ENDLESS_BOSS_WAVES.length]];
+  }
+  return [...ENDLESS_ELITE_SQUADS[(lv - 16) % ENDLESS_ELITE_SQUADS.length]];
+}
+
 export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
   const id = `enemy-${level}-${Math.random().toString(36).slice(2, 6)}`;
   const d = ENEMY_DEFS[key];
-  const hpScale = 1 + (level - 1) * 0.065;
-  const atkScale = 1 + (level - 1) * 0.045;
+  const hpScale = 1 + (level - 1) * 0.065 + Math.max(0, level - 15) * 0.035;
+  const atkScale = 1 + (level - 1) * 0.045 + Math.max(0, level - 15) * 0.025;
   const scaledHp = Math.round(d.hp * hpScale);
+  const maxReduction = level > 15 ? Math.min(2, Math.floor((level - 11) / 5)) : 0;
   return {
     id,
     name: d.name,
@@ -231,6 +256,10 @@ export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
     hp: scaledHp,
     maxHp: scaledHp,
     atk: Math.round(d.atk * atkScale),
-    abilities: d.abilities.map((a) => ({ ...a, current: 0 })),
+    abilities: d.abilities.map((a) => ({
+      ...a,
+      max: Math.max(6, a.max - maxReduction),
+      current: 0,
+    })),
   };
 }
