@@ -15,6 +15,40 @@ const TIER_BADGE_CLASS: Record<AbilityTier, string> = {
   3: 'bg-purple-950/95 text-yellow-200 border-amber-300/90',
 };
 
+let openPowerCard: HTMLButtonElement | null = null;
+
+function closePowerDescription(): void {
+  if (!openPowerCard) return;
+  openPowerCard.setAttribute('aria-expanded', 'false');
+  openPowerCard = null;
+  const description = document.getElementById('power-description');
+  if (description) description.hidden = true;
+}
+
+export function initPowerDescriptions(): void {
+  if (typeof document === 'undefined') return;
+  const description = document.getElementById('power-description');
+  if (!description) return;
+
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element) || description.contains(event.target)) return;
+    const card = event.target.closest<HTMLButtonElement>('button.ability-card');
+    const content = card?.querySelector('.card-tooltip');
+    const wasOpen = card === openPowerCard;
+    closePowerDescription();
+    if (!card || !content || wasOpen) return;
+
+    description.innerHTML = content.innerHTML;
+    description.hidden = false;
+    card.setAttribute('aria-expanded', 'true');
+    openPowerCard = card;
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closePowerDescription();
+  });
+}
+
 export function renderTopHUD(): void {
   if (typeof document === 'undefined') return;
 
@@ -144,20 +178,17 @@ export function renderAbilityTray(): void {
 
   const tray = document.getElementById('ability-tray');
   if (!tray) return;
+  if (tray.contains(openPowerCard)) closePowerDescription();
 
   tray.innerHTML = Array.from({ length: MAX_HERO_POWERS }, (_, slotIdx) => {
     const ab = state.hero.abilities[slotIdx];
     if (!ab) {
-      const unlockAfterLv = slotIdx === 1 ? 5 : 10;
-      const unlockAtLv = slotIdx === 1 ? 6 : 11;
+      const unlockAtLv = slotIdx * POWER_UNLOCK_INTERVAL + 1;
       return `
-        <div class="rounded-lg border-2 border-dashed border-amber-900/70 bg-[#22130a]/80 opacity-70 p-2 flex flex-col items-center justify-center gap-1 min-h-[84px] shadow-inner">
+        <div class="locked-ability rounded-lg border-2 border-dashed border-amber-900/70 bg-[#22130a]/80 opacity-70 p-2 flex flex-col items-center justify-center gap-1 min-h-[84px] shadow-inner">
           <div class="text-sm leading-none text-amber-400/80">🔒 ★</div>
           <div class="font-western text-[9px] sm:text-[10px] tracking-wider text-amber-200/85 text-center leading-tight">
-            UNLOCKS AFTER LV ${unlockAfterLv}
-          </div>
-          <div class="text-[8px] font-bold uppercase tracking-widest text-amber-400/65">
-            UNLOCKS LV ${unlockAtLv}
+            UNLOCKS AT LV ${unlockAtLv}
           </div>
         </div>
       `;
@@ -168,27 +199,28 @@ export function renderAbilityTray(): void {
     const tierCls = TIER_BADGE_CLASS[ab.tier];
 
     return `
-      <div id="ability-card-${ab.id}" class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
-        <div class="w-full flex items-center justify-between gap-1 px-0.5">
+      <button type="button" id="ability-card-${ab.id}" aria-expanded="false" aria-controls="power-description"
+              class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
+        <span class="ability-meta w-full flex items-center justify-between gap-1 px-0.5">
           <span class="text-[8px] font-extrabold tracking-wider px-1.5 py-0.5 rounded border leading-none ${tierCls}">${tierLabel}</span>
           <span class="text-[10px] font-bold text-white comic-stroke-sm leading-none">${ab.current}/${ab.max}</span>
-        </div>
-        <div class="text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</div>
-        <div class="my-1 flex items-center justify-center">${ab.icon}</div>
-        <div class="w-full h-2 bg-[#1e120a] rounded-full border border-[#1a110b] overflow-hidden">
-          <div class="h-full ${ab.barClass} transition-all duration-300" style="width:${pct}%"></div>
-        </div>
-        <div class="card-tooltip">
-          <div class="flex items-center justify-between gap-1 mb-1">
+        </span>
+        <span class="ability-name text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</span>
+        <span class="ability-icon my-1 flex items-center justify-center" aria-hidden="true">${ab.icon}</span>
+        <span class="ability-meter block w-full h-2 bg-[#1e120a] rounded-full border border-[#1a110b] overflow-hidden">
+          <span class="block h-full ${ab.barClass} transition-all duration-300" style="width:${pct}%"></span>
+        </span>
+        <span class="card-tooltip" aria-hidden="true">
+          <span class="flex items-center justify-between gap-1 mb-1">
             <span class="font-western text-xs text-amber-300">${ab.name}</span>
             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${tierCls}">${tierLabel}</span>
-          </div>
-          <div class="text-[10px] font-bold uppercase tracking-wider text-amber-200/90 mb-1">
+          </span>
+          <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/90 mb-1">
             ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
-          </div>
-          <div class="text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</div>
-        </div>
-      </div>
+          </span>
+          <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</span>
+        </span>
+      </button>
     `;
   }).join('');
 }
@@ -214,21 +246,22 @@ export function renderEnemies(): void {
           : 'w-[115px] sm:w-[135px]';
 
       return `
-        <div id="enemy-wrap-${e.id}"
+        <button type="button" id="enemy-wrap-${e.id}"
              data-enemy-id="${e.id}"
-             class="relative flex flex-col items-center justify-end transition-all cursor-pointer ${widthCls} ${dead ? 'opacity-25 grayscale pointer-events-none' : isTarget ? 'scale-105 z-20' : 'opacity-85 hover:opacity-100 z-10'}">
+             aria-label="${e.name}, ${e.hp} of ${e.maxHp} HP" aria-pressed="${Boolean(isTarget)}" ${dead ? 'disabled' : ''}
+             class="enemy-target relative flex flex-col items-center justify-end transition-all ${widthCls} ${dead ? 'opacity-25 grayscale' : isTarget ? 'scale-105 z-20' : 'opacity-85 hover:opacity-100 z-10'}">
           ${
             isTarget && !dead
-              ? `<div class="absolute -top-6 px-2 py-0.5 rounded bg-rose-600 border-2 border-[#1a110b] text-[10px] font-bold text-white shadow animate-bounce">
+              ? `<span class="target-marker pointer-events-none absolute -top-6 px-2 py-0.5 rounded bg-rose-600 border-2 border-[#1a110b] text-[10px] font-bold text-white shadow animate-bounce">
                   🎯 TARGET
-                </div>`
+                </span>`
               : ''
           }
           ${getEnemySVG(e.sprite)}
-          <div class="w-[82%] h-2.5 bg-[#1a110b] rounded-full border border-[#1a110b] overflow-hidden -mt-2 z-10">
-            <div class="h-full bg-red-500 transition-all duration-300" style="width:${pct}%"></div>
-          </div>
-        </div>
+          <span class="block w-[82%] h-2.5 bg-[#1a110b] rounded-full border border-[#1a110b] overflow-hidden -mt-2 z-10">
+            <span class="block h-full bg-red-500 transition-all duration-300" style="width:${pct}%"></span>
+          </span>
+        </button>
       `;
     })
     .join('');
@@ -239,34 +272,39 @@ export function renderEnemies(): void {
       if (!id) return;
       const enemy = state.enemies.find((x) => x.id === id && x.hp > 0);
       if (!enemy) return;
+      const focusedId = document.activeElement === el ? el.id : null;
       state.targetEnemyId = id;
       SoundFX.select();
       renderEnemies();
+      if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
     });
   });
 
   const abRow = document.getElementById('enemy-ability-row');
   if (abRow) {
+    if (abRow.contains(openPowerCard)) closePowerDescription();
     if (target) {
       if (target.abilities.length === 0) {
-        abRow.innerHTML = `<div class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#24130a]/85 border border-amber-900/60 text-amber-200/75">Skull Attacks Only • No Powers</div>`;
+        abRow.innerHTML = `<div class="no-enemy-powers text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#24130a]/85 border border-amber-900/60 text-amber-200/75">Skull Attacks Only • No Powers</div>`;
       } else {
         abRow.innerHTML = target.abilities
           .map((ab) => {
             const pct = Math.min(100, (ab.current / ab.max) * 100);
             return `
-              <div class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b from-emerald-600 to-green-900 p-1 flex flex-col items-center shadow-md">
-                <div class="text-[9px] font-bold text-white comic-stroke-sm">${ab.current}/${ab.max}</div>
-                <div class="text-lg leading-none my-0.5">${ab.icon}</div>
-                <div class="w-full h-1.5 bg-[#1a110b] rounded-full overflow-hidden">
-                  <div class="h-full bg-lime-400 transition-all duration-300" style="width:${pct}%"></div>
-                </div>
-                <div class="card-tooltip">
-                  <div class="font-western text-xs text-rose-300 mb-0.5">${ab.name}</div>
-                  <div class="text-[10px] font-bold uppercase tracking-wider text-amber-200/85 mb-0.5">⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS</div>
-                  <div class="text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</div>
-                </div>
-              </div>
+              <button type="button" aria-label="${ab.name}, ${ab.current} of ${ab.max} gems"
+                      aria-expanded="false" aria-controls="power-description"
+                      class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b from-emerald-600 to-green-900 p-1 flex flex-col items-center shadow-md">
+                <span class="text-[9px] font-bold text-white comic-stroke-sm">${ab.current}/${ab.max}</span>
+                <span class="ability-icon text-lg leading-none my-0.5" aria-hidden="true">${ab.icon}</span>
+                <span class="block w-full h-1.5 bg-[#1a110b] rounded-full overflow-hidden">
+                  <span class="block h-full bg-lime-400 transition-all duration-300" style="width:${pct}%"></span>
+                </span>
+                <span class="card-tooltip" aria-hidden="true">
+                  <span class="block font-western text-xs text-rose-300 mb-0.5">${ab.name}</span>
+                  <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/85 mb-0.5">⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS</span>
+                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</span>
+                </span>
+              </button>
             `;
           })
           .join('');

@@ -98,8 +98,10 @@ export interface CandidateMove {
 }
 
 export interface DragStartState extends BoardCoord {
+  pointerId: number;
   x: number;
   y: number;
+  threshold: number;
 }
 
 export interface GameState {

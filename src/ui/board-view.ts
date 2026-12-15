@@ -6,6 +6,7 @@ import { COLS, ROWS } from '../types';
 type SwapHandler = (r1: number, c1: number, r2: number, c2: number) => void;
 
 let onSwapRequest: SwapHandler | null = null;
+let suppressDragClick = false;
 
 export function renderBoard(spawnedSet: Set<string> | null = null): void {
   if (typeof document === 'undefined') return;
@@ -24,10 +25,17 @@ export function renderBoard(spawnedSet: Set<string> | null = null): void {
       cell.className = `tile-cell ${isSel ? 'tile-selected' : ''} ${isSpawn ? 'tile-spawn' : ''}`;
       cell.innerHTML = type ? TILE_SVG[type] : '';
 
-      cell.addEventListener('click', () => onTileClick(r, c));
+      cell.addEventListener('click', (e) => {
+        if (e.detail > 0 && suppressDragClick) return;
+        onTileClick(r, c);
+      });
       cell.addEventListener('pointerdown', (e) => {
-        if (state.isBusy || state.turn !== 'player') return;
-        state.dragStart = { r, c, x: e.clientX, y: e.clientY };
+        if (!e.isPrimary || e.button !== 0 || state.isBusy || state.turn !== 'player') return;
+        suppressDragClick = false;
+        state.dragStart = {
+          r, c, pointerId: e.pointerId, x: e.clientX, y: e.clientY,
+          threshold: Math.max(12, cell.offsetWidth * 0.35),
+        };
       });
 
       grid.appendChild(cell);
@@ -65,15 +73,14 @@ export function initBoardInput(swapHandler: SwapHandler): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   window.addEventListener('pointerup', (e) => {
-    if (!state.dragStart || state.isBusy || state.turn !== 'player') {
-      state.dragStart = null;
-      return;
-    }
-    const { r, c, x, y } = state.dragStart;
+    if (state.dragStart?.pointerId !== e.pointerId) return;
+    const { r, c, x, y, threshold } = state.dragStart;
     state.dragStart = null;
+    if (state.isBusy || state.turn !== 'player') return;
     const dx = e.clientX - x;
     const dy = e.clientY - y;
-    if (Math.abs(dx) < 22 && Math.abs(dy) < 22) return;
+    if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
+    suppressDragClick = true;
 
     let nr = r;
     let nc = c;
@@ -84,4 +91,10 @@ export function initBoardInput(swapHandler: SwapHandler): void {
       onSwapRequest?.(r, c, nr, nc);
     }
   });
+
+  window.addEventListener('pointercancel', (e) => {
+    if (state.dragStart?.pointerId === e.pointerId) state.dragStart = null;
+  });
+  window.addEventListener('resize', () => { state.dragStart = null; });
+  window.addEventListener('blur', () => { state.dragStart = null; });
 }

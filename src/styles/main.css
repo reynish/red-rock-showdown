@@ -19,13 +19,65 @@
 
 html, body {
   margin: 0;
-  padding: 0;
-  width: 100vw;
+  width: 100%;
   height: 100vh;
-  overflow: hidden;
+  height: 100dvh;
   font-family: 'Oswald', 'Inter', sans-serif;
   background: #2b180e;
   color: #fdf6e3;
+}
+
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.arena {
+  grid-template: "hero board enemy" minmax(0, 1fr) /
+    minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  min-height: 260px;
+}
+
+.hero-column { grid-area: hero; }
+.enemy-column { grid-area: enemy; }
+
+#hero-stage, #enemy-stage {
+  container-type: size;
+}
+
+#hero-aura, #hero-sprite-wrap, .enemy-target {
+  max-width: 100%;
+}
+
+#hero-aura {
+  max-height: 90cqh;
+}
+
+#hero-sprite-wrap {
+  max-height: 100cqh;
+}
+
+#hero-sprite-wrap svg {
+  max-height: 100cqh;
+}
+
+.enemy-target {
+  min-width: 0;
+}
+
+.enemy-target svg {
+  max-height: max(16px, calc(100cqh - 24px));
+}
+
+#modal-overlay {
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+#modal-card {
+  max-height: min(100%, 90vh);
+  max-height: min(100%, 90dvh);
+  overscroll-behavior: contain;
 }
 
 .font-western {
@@ -57,9 +109,6 @@ html, body {
   transition: transform 0.1s ease, filter 0.12s ease;
   cursor: pointer;
 }
-.wood-btn:hover {
-  filter: brightness(1.12);
-}
 .wood-btn:active {
   transform: translateY(2px);
   box-shadow: inset 0 2px 0 rgba(255, 228, 181, 0.2), 0 1px 0 #1a110b;
@@ -76,9 +125,53 @@ html, body {
 }
 
 /* Board Frame & Grid */
+.board-area {
+  grid-area: board;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  justify-items: center;
+  gap: 6px;
+  min-height: 0;
+}
+
+.board-space {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.board-stack {
+  --frame-edge: 4px;
+  --frame-padding: 8px;
+  --grid-padding: 4px;
+  --grid-edge: 2px;
+  --tile-gap: 3px;
+  --ap-height: 44px;
+  --ap-gap: 4px;
+  --board-border: calc(2 * (var(--frame-edge) + var(--frame-padding) + var(--grid-edge) + var(--grid-padding)));
+  --board-width-chrome: calc(var(--board-border) + 7 * var(--tile-gap));
+  --board-height-chrome: calc(var(--board-border) + 6 * var(--tile-gap));
+  /* Use the same track size on both axes, after reserving space for borders and gaps. */
+  --tile-size: max(0px, min(
+    calc((100cqw - var(--board-width-chrome)) / 8),
+    calc((100cqh - var(--board-height-chrome) - var(--ap-height) - var(--ap-gap)) / 7),
+    calc((540px - var(--board-width-chrome)) / 8)
+  ));
+  width: calc(8 * var(--tile-size) + var(--board-width-chrome));
+  display: grid;
+  gap: var(--ap-gap);
+}
+
+.board-ap {
+  height: var(--ap-height);
+  padding-inline: 8px;
+}
+
 .board-frame {
   background: linear-gradient(180deg, #5d361d 0%, #3b2010 100%);
-  border: 4px solid var(--ink);
+  border: var(--frame-edge) solid var(--ink);
+  padding: var(--frame-padding);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(240, 194, 123, 0.25);
   border-radius: 12px;
   position: relative;
@@ -86,15 +179,13 @@ html, body {
 
 .board-inner {
   background: rgba(34, 21, 13, 0.88);
-  border: 2px solid #24130a;
+  border: var(--grid-edge) solid #24130a;
   border-radius: 6px;
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  grid-template-rows: repeat(7, 1fr);
-  gap: 3px;
-  padding: 4px;
-  width: 100%;
-  height: 100%;
+  grid-template-columns: repeat(8, var(--tile-size));
+  grid-template-rows: repeat(7, var(--tile-size));
+  gap: var(--tile-gap);
+  padding: var(--grid-padding);
 }
 
 .tile-cell {
@@ -111,9 +202,15 @@ html, body {
   overflow: visible;
 }
 
-.tile-cell:hover {
-  transform: scale(1.07);
-  z-index: 6;
+@media (hover: hover) {
+  .wood-btn:hover {
+    filter: brightness(1.12);
+  }
+
+  .tile-cell:hover {
+    transform: scale(1.07);
+    z-index: 6;
+  }
 }
 
 .tile-selected {
@@ -240,34 +337,58 @@ html, body {
 /* Ability Card Tooltip */
 .ability-card {
   position: relative;
+  min-width: 0;
+  cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
-.ability-card:hover {
-  transform: translateY(-3px);
-  z-index: 25;
-}
-.ability-card:hover .card-tooltip {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-}
-.card-tooltip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%) translateY(6px);
-  width: 205px;
+.card-tooltip, .power-description {
   background: #23140b;
   border: 2px solid #d9a34a;
   border-radius: 8px;
   padding: 7px 9px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.85);
-  opacity: 0;
-  visibility: hidden;
-  transition: all 0.14s ease;
-  pointer-events: none;
-  z-index: 60;
   text-align: left;
+}
+
+.card-tooltip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 205px;
+  pointer-events: none;
+}
+
+.power-description {
+  position: fixed;
+  z-index: 45;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: min(280px, calc(100% - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))));
+  max-height: 45vh;
+  max-height: 45dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (hover: hover) and (min-width: 821px) and (min-height: 521px) {
+  .ability-card:hover {
+    transform: translateY(-3px);
+    z-index: 25;
+  }
+
+  .ability-card[aria-expanded="false"]:hover .card-tooltip {
+    display: block;
+  }
+
+  #enemy-ability-row .card-tooltip {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
 }
 
 .card-fire-glow {
@@ -296,4 +417,268 @@ html, body {
 }
 .diamond-inner {
   transform: rotate(-45deg);
+}
+
+@media (max-width: 820px), (max-height: 520px) {
+  .game-header {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+
+  .game-header > div {
+    gap: 4px;
+  }
+
+  .game-header .wood-btn {
+    width: auto;
+    min-width: 32px;
+    height: 34px;
+    padding-inline: 4px;
+  }
+
+  .game-header .wood-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  #mute-label {
+    display: none;
+  }
+
+  .stage-banner {
+    padding: 3px 9px;
+    text-align: center;
+  }
+
+  #stage-banner-text {
+    font-size: 12px;
+  }
+
+  .game-header .comic-stroke-sm, .arena .comic-stroke-sm {
+    -webkit-text-stroke: 0;
+    text-shadow: 0 1px 1px var(--ink);
+  }
+
+  #encounter-pips {
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  #encounter-pips > div {
+    width: 8px;
+    height: 8px;
+  }
+
+  .arena {
+    padding-inline: 8px;
+  }
+
+  .combatant .wood-panel {
+    padding: 4px 5px;
+    gap: 6px;
+  }
+
+  .combatant-stats {
+    flex-wrap: wrap;
+    column-gap: 4px;
+  }
+
+  .level-marker {
+    width: 23px;
+    height: 23px;
+    margin: 0;
+  }
+
+  .level-marker .diamond-badge {
+    width: 21px;
+    height: 21px;
+  }
+
+  .level-marker .diamond-inner > div {
+    font-size: 7px;
+    line-height: 1;
+  }
+
+  .level-marker #hero-lv, .level-marker #enemy-lv {
+    font-size: 9px;
+  }
+
+  #hero-stage, #enemy-stage {
+    min-height: 52px;
+  }
+
+  #hero-aura, .target-hint {
+    display: none;
+  }
+
+  .enemy-target[aria-pressed="true"] {
+    scale: 1;
+  }
+
+  #enemy-stage:has(.enemy-target + .enemy-target) .enemy-target {
+    flex: 1 1 0;
+    min-height: 44px;
+    max-width: 115px;
+  }
+
+  .target-marker {
+    top: -15px;
+    font-size: 8px;
+    padding: 0 3px;
+    white-space: nowrap;
+  }
+
+  #enemy-ability-row {
+    gap: 4px;
+    margin-bottom: 3px;
+    padding-inline: 0;
+  }
+
+  .no-enemy-powers {
+    font-size: 8px;
+    padding-inline: 3px;
+  }
+
+  #enemy-ability-row .ability-card {
+    width: 44px;
+    padding: 2px;
+  }
+
+  .ability-icon {
+    margin: 0;
+  }
+
+  .ability-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .board-stack {
+    --frame-edge: 3px;
+    --frame-padding: 3px;
+    --grid-padding: 3px;
+    --grid-edge: 1px;
+    --tile-gap: 2px;
+    --ap-height: 30px;
+    --ap-gap: 3px;
+  }
+
+  .board-ap .diamond-badge {
+    width: 20px;
+    height: 20px;
+  }
+
+  .board-ap .diamond-inner > div {
+    font-size: 7px;
+    line-height: 1;
+  }
+
+  .board-ap .diamond-inner > div:first-child {
+    font-size: 10px;
+  }
+
+  .board-ap [id$="-ap-pips"] {
+    gap: 3px;
+    padding: 3px 5px;
+  }
+
+  .board-ap [id$="-ap-pips"] > div {
+    width: 6px;
+    height: 6px;
+  }
+
+  #ability-tray {
+    gap: 4px;
+    grid-auto-rows: 46px;
+    padding-bottom: 0;
+  }
+
+  #ability-tray .ability-card {
+    display: grid;
+    grid-template: "icon meta" auto "icon name" auto "meter meter" 4px / auto minmax(0, 1fr);
+    column-gap: 3px;
+    align-content: center;
+    padding: 3px;
+  }
+
+  #ability-tray .ability-icon { grid-area: icon; }
+  #ability-tray .ability-meta { grid-area: meta; }
+
+  #ability-tray .ability-name {
+    grid-area: name;
+    margin: 0;
+    text-align: left;
+    font-size: 9px;
+  }
+
+  #ability-tray .ability-meter {
+    grid-area: meter;
+    height: 4px;
+    margin-top: 1px;
+  }
+
+  .locked-ability {
+    min-height: 0;
+    min-width: 0;
+    padding: 2px;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 820px) {
+  .arena {
+    grid-template-areas: "hero enemy" "board board";
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 640px;
+    max-height: 760px;
+    min-height: 520px;
+    margin-block: auto;
+  }
+
+  .combatant {
+    min-height: 148px;
+  }
+
+  #enemy-stage {
+    min-height: 72px;
+  }
+
+  #ability-tray .ability-name {
+    font-size: 10px;
+  }
+
+  .board-area {
+    max-height: min(100%, calc(87.5vw + 76px), 557px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .arena {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3.6fr) minmax(0, 1fr);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 400px) {
+  .board-area {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(66px, 12vw, 104px);
+    align-items: center;
+  }
+
+  .board-space {
+    align-self: stretch;
+  }
+
+  #ability-tray {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #ability-tray .ability-card {
+    grid-template-areas: "icon meta" "name name" "meter meter";
+  }
+
+  #ability-tray .ability-meta > :first-child {
+    padding-inline: 2px;
+    letter-spacing: normal;
+    white-space: nowrap;
+  }
 }
