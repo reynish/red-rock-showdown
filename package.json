@@ -7,10 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.playtest.json && vite build",
     "preview": "vite preview",
-    "playtest:check": "tsc --noEmit -p tsconfig.playtest.json",
-    "playtest:sim": "tsx playtest/cli.ts sim",
-    "playtest:repl": "tsx playtest/cli.ts repl",
-    "playtest:agents": "tsx playtest/llm_runner.ts"
+    "playtest:check": "tsc --noEmit -p tsconfig.playtest.json"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
