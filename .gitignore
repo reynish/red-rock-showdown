@@ -2,3 +2,11 @@ node_modules/
 dist/
 .DS_Store
 *.local
+
+# Local API keys for playtest harness (never commit)
+.env
+.env.*
+!.env.example
+
+# Generated playtest traces (CI uploads them as workflow artifacts + job summary)
+playtest/traces/

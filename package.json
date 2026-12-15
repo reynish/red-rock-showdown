@@ -5,12 +5,18 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.playtest.json && vite build",
+    "preview": "vite preview",
+    "playtest:check": "tsc --noEmit -p tsconfig.playtest.json",
+    "playtest:sim": "tsx playtest/cli.ts sim",
+    "playtest:repl": "tsx playtest/cli.ts repl",
+    "playtest:agents": "tsx playtest/llm_runner.ts"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^22.20.8",
     "tailwindcss": "^4.1.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.8.0",
     "vite": "^6.2.0"
   }

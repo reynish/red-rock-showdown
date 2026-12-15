@@ -160,7 +160,13 @@ src/
 
 ```bash
 npm install
-npm run dev      # Start local Vite dev server
-npm run build    # Type-check (tsc --noEmit) and bundle to dist/
-npm run preview  # Preview production build locally
+npm run dev           # Start local Vite dev server
+npm run build         # Type-check (tsc --noEmit) and bundle to dist/
+npm run preview       # Preview production build locally
+npm run playtest:sim  # Run 100 headless Monte Carlo balance simulations
+npm run playtest:repl # Interactive headless playtest REPL (human or JSONL)
 ```
+
+## Headless Agent Playtesting
+
+For low-token automated playtesting and balance auditing with **Pi (`pi`)**, cheap OpenAI/OpenRouter models (`playtest/llm_runner.ts`), or batch Monte Carlo simulation, see [playtest/README.md](playtest/README.md).

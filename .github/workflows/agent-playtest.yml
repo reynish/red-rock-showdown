@@ -1,0 +1,129 @@
+name: Agent Playtest (deepseek-flash)
+
+on:
+  workflow_dispatch:
+    inputs:
+      games:
+        description: 'Number of parallel playtest games'
+        required: false
+        default: '15'
+        type: string
+      max_level:
+        description: 'Max encounter level cap per game (0 for uncapped endless)'
+        required: false
+        default: '15'
+        type: string
+      model:
+        description: 'Model ID (DeepSeek / OpenAI-compatible)'
+        required: false
+        default: 'deepseek-flash'
+        type: string
+      agents:
+        description: 'Agent personas to split games across (round-robin)'
+        required: false
+        default: 'balanced'
+        type: string
+      concurrency:
+        description: 'Parallel worker threads'
+        required: false
+        default: '5'
+        type: string
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'playtest/**'
+      - '.github/workflows/agent-playtest.yml'
+      - '!playtest/README.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-playtest-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Pull requests get a fast, free smoke test of the engine + REPL + runner only;
+      # full live 15-game deepseek-flash suites run on manual workflow_dispatch.
+      - name: PR smoke test (3-game dry-run, no API key, <5s)
+        if: github.event_name == 'pull_request'
+        run: |
+          npm run playtest:agents -- \
+            --dry-run \
+            --games 3 \
+            --max-level 15 \
+            --concurrency 3 \
+            --trace-dir playtest/traces/latest
+
+      - name: Run 15-game deepseek-flash playtest (DEPUTY balanced persona)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          INPUT_GAMES: ${{ inputs.games }}
+          INPUT_MAX_LEVEL: ${{ inputs.max_level }}
+          INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+          INPUT_MODEL: ${{ inputs.model }}
+          INPUT_AGENTS: ${{ inputs.agents }}
+        run: |
+          GAMES="${INPUT_GAMES:-15}"
+          MAX_LEVEL="${INPUT_MAX_LEVEL:-15}"
+          CONCURRENCY="${INPUT_CONCURRENCY:-5}"
+          MODEL="${INPUT_MODEL:-deepseek-flash}"
+          AGENTS="${INPUT_AGENTS:-balanced}"
+
+          if [ -n "$DEEPSEEK_API_KEY" ]; then
+            npm run playtest:agents -- \
+              --games "$GAMES" \
+              --max-level "$MAX_LEVEL" \
+              --concurrency "$CONCURRENCY" \
+              --model "$MODEL" \
+              --agents "$AGENTS" \
+              --trace-dir playtest/traces/latest
+          else
+            echo "::notice::DEEPSEEK_API_KEY secret is not set; running local --dry-run fallback."
+            {
+              echo "> **Note:** \`DEEPSEEK_API_KEY\` repository secret was not available for this run; executed local \`--dry-run\` heuristic fallback."
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+            npm run playtest:agents -- \
+              --dry-run \
+              --games "$GAMES" \
+              --max-level "$MAX_LEVEL" \
+              --concurrency "$CONCURRENCY" \
+              --agents "$AGENTS" \
+              --trace-dir playtest/traces/latest
+          fi
+
+      - name: Publish playtest report to Job Summary
+        if: always()
+        run: |
+          if [ -f playtest/traces/latest/README.md ]; then
+            cat playtest/traces/latest/README.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload per-game Markdown traces & JSON report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepseek-flash-playtest-traces
+          path: playtest/traces/latest
+          if-no-files-found: warn
+
