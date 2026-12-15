@@ -90,11 +90,11 @@ const actTool = defineTool({
   name: "deadeye_act",
   label: "Deadeye Act",
   description:
-    "Execute a turn or draft action in Deadeye Duel: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 skip with optional replaceSlot 0..2 when 3/3 full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), 'auto' (fast-forward steps), or 'state' (inspect current state).",
-  promptSnippet: "Take a combat move, draft pick, target switch, or auto-step in Deadeye Duel",
+    "Execute a turn or draft action in Deadeye Duel: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 skip with optional replaceSlot 0..2 when 3/3 full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state).",
+  promptSnippet: "Take a combat move, draft pick, or target switch in Deadeye Duel",
   executionMode: "sequential",
   parameters: Type.Object({
-    action: StringEnum(["move", "tmove", "target", "pick", "swap", "auto", "state"] as const, {
+    action: StringEnum(["move", "tmove", "target", "pick", "swap", "state"] as const, {
       description: "Action type to perform",
     }),
     index: Type.Optional(
@@ -116,16 +116,6 @@ const actTool = defineTool({
     swap: Type.Optional(
       Type.Array(Type.Number(), {
         description: "[r1, c1, r2, c2] board coordinates for 'swap'",
-      }),
-    ),
-    steps: Type.Optional(
-      Type.Number({
-        description: "Number of decisions to auto-play for 'auto' (default 1)",
-      }),
-    ),
-    policy: Type.Optional(
-      StringEnum(["heuristic", "random"] as const, {
-        description: "Auto-play policy for 'auto' (default 'heuristic')",
       }),
     ),
     includeBoard: Type.Optional(
@@ -177,12 +167,6 @@ const actTool = defineTool({
         }
         break;
       }
-      case "auto": {
-        const steps = Math.max(1, params.steps ?? 1);
-        const policy: BaselinePolicyName = params.policy ?? "heuristic";
-        res = await active.stepAuto(steps, policy);
-        break;
-      }
       case "state":
       default: {
         const obs = active.formatObservation({ includeBoard: params.includeBoard });
@@ -216,7 +200,7 @@ const batchSimTool = defineTool({
   name: "deadeye_batch_sim",
   label: "Deadeye Batch Sim",
   description:
-    "Run fast headless Monte Carlo simulations (e.g. 100-500 runs in <1s) to measure survival rates by level, win rate at maxLevel cap (default 15), and Tier I/II/III power performance.",
+    "Run fast headless Monte Carlo simulations (e.g. 100-500 runs in <1s) to measure survival rates by level, win rate at maxLevel cap (default 15), and Tier I/II/III power performance. Note: running a batch simulation resets any active playtest run.",
   promptSnippet: "Run Monte Carlo batch balance simulations of Deadeye Duel",
   parameters: Type.Object({
     runs: Type.Optional(
@@ -251,12 +235,17 @@ const batchSimTool = defineTool({
     const policy: BaselinePolicyName = params.policy ?? "heuristic";
     const tierPreference: TierPreference = params.tierPreference ?? "any";
 
-    const report = await runBatchSimulation({
-      runs,
-      maxLevel,
-      policy,
-      tierPreference,
-    });
+    let report: BatchSimReport;
+    try {
+      report = await runBatchSimulation({
+        runs,
+        maxLevel,
+        policy,
+        tierPreference,
+      });
+    } finally {
+      session = null;
+    }
 
     return {
       content: [{ type: "text", text: report.summaryText }],
@@ -275,12 +264,17 @@ export default function playtestExtension(pi: ExtensionAPI): void {
     handler: async (args, ctx) => {
       const parsedRuns = Number.parseInt(args.trim(), 10);
       const runs = Number.isFinite(parsedRuns) && parsedRuns > 0 ? Math.min(1000, parsedRuns) : 100;
-      const report = await runBatchSimulation({
-        runs,
-        maxLevel: DEFAULT_MAX_LEVEL,
-        policy: "heuristic",
-        tierPreference: "any",
-      });
+      let report: BatchSimReport;
+      try {
+        report = await runBatchSimulation({
+          runs,
+          maxLevel: DEFAULT_MAX_LEVEL,
+          policy: "heuristic",
+          tierPreference: "any",
+        });
+      } finally {
+        session = null;
+      }
       const pct = (report.winRate * 100).toFixed(1);
       const msg = `Deadeye Sim (${report.runs} runs, Lv ${DEFAULT_MAX_LEVEL} cap, heuristic): ${pct}% win rate (${report.wins}/${report.runs}), avg Lv ${report.avgLevelReached.toFixed(1)}, avg ${report.avgTurnsPerRun.toFixed(1)} turns`;
       if (ctx.hasUI) {
