@@ -202,7 +202,7 @@ export function renderAbilityTray(): void {
       <button type="button" id="ability-card-${ab.id}" aria-expanded="false" aria-controls="power-description"
               class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
         <span class="ability-meta w-full flex items-center justify-between gap-1 px-0.5">
-          <span class="text-[8px] font-extrabold tracking-wider px-1.5 py-0.5 rounded border leading-none ${tierCls}">${tierLabel}</span>
+          <span class="ability-tier text-[8px] font-extrabold tracking-wider px-1.5 py-0.5 rounded border leading-none ${tierCls}">${tierLabel}</span>
           <span class="text-[10px] font-bold text-white comic-stroke-sm leading-none">${ab.current}/${ab.max}</span>
         </span>
         <span class="ability-name text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</span>
@@ -249,7 +249,7 @@ export function renderEnemies(): void {
         <button type="button" id="enemy-wrap-${e.id}"
              data-enemy-id="${e.id}"
              aria-label="${e.name}, ${e.hp} of ${e.maxHp} HP" aria-pressed="${Boolean(isTarget)}" ${dead ? 'disabled' : ''}
-             class="enemy-target relative flex flex-col items-center justify-end transition-all ${widthCls} ${dead ? 'opacity-25 grayscale' : isTarget ? 'scale-105 z-20' : 'opacity-85 hover:opacity-100 z-10'}">
+             class="enemy-target relative flex flex-col items-center justify-end transition-opacity ${widthCls} ${dead ? 'opacity-25 grayscale' : isTarget ? 'scale-105 z-20' : 'opacity-85 hover:opacity-100 z-10'}">
           ${
             isTarget && !dead
               ? `<span class="target-marker pointer-events-none absolute -top-6 px-2 py-0.5 rounded bg-rose-600 border-2 border-[#1a110b] text-[10px] font-bold text-white shadow animate-bounce">

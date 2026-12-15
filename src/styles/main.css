@@ -658,6 +658,24 @@ body {
   }
 }
 
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 860px) {
+  #enemy-stage:has(.enemy-target:nth-child(3)) {
+    flex-wrap: wrap;
+    align-content: end;
+    row-gap: 16px;
+    padding-inline: 0;
+  }
+
+  #enemy-stage:has(.enemy-target:nth-child(3)) .enemy-target {
+    min-width: 44px;
+    max-width: 64px;
+  }
+
+  #enemy-stage:has(.enemy-target:nth-child(3)) svg {
+    max-height: 42px;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 400px) {
   .board-area {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(66px, 12vw, 104px);
@@ -676,9 +694,11 @@ body {
     grid-template-areas: "icon meta" "name name" "meter meter";
   }
 
-  #ability-tray .ability-meta > :first-child {
-    padding-inline: 2px;
-    letter-spacing: normal;
-    white-space: nowrap;
+  #ability-tray .ability-meta {
+    justify-content: flex-end;
+  }
+
+  #ability-tray .ability-tier {
+    display: none;
   }
 }
