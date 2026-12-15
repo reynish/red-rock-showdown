@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>DEADEYE DUEL — Wild West Match-3 Tactical RPG</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,7 +14,7 @@
   <div id="backdrop-root" class="fixed inset-0 z-0 pointer-events-none overflow-hidden"></div>
 
   <!-- Top HUD Bar -->
-  <header class="relative z-20 w-full px-3 sm:px-5 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0">
+  <header class="game-header relative z-20 w-full px-3 sm:px-5 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0">
     <!-- Top-Left: Restart & Audio -->
     <div class="flex items-center gap-2">
       <button id="btn-restart" class="wood-btn w-10 h-10 rounded-lg flex items-center justify-center text-amber-100" title="Restart Run">
@@ -28,7 +28,7 @@
     </div>
 
     <!-- Top-Center: Riveted Wooden Stage Banner + 5-Pip Stage Track -->
-    <div class="wood-panel rounded-lg px-4 sm:px-7 py-1.5 flex flex-col items-center">
+    <div class="stage-banner wood-panel rounded-lg px-4 sm:px-7 py-1.5 flex flex-col items-center">
       <span class="rivet top-1.5 left-1.5"></span>
       <span class="rivet top-1.5 right-1.5"></span>
       <span class="rivet bottom-1.5 left-1.5"></span>
@@ -52,17 +52,17 @@
   </header>
 
   <!-- Main 3-Column Battle Arena -->
-  <main class="relative z-10 flex-1 w-full max-w-[1520px] mx-auto px-2 sm:px-4 pb-2 grid grid-cols-12 gap-2 items-end min-h-0">
+  <main class="arena relative z-10 flex-1 w-full max-w-[1520px] mx-auto px-2 sm:px-4 pb-2 grid gap-2">
 
     <!-- Left Column: The Stranger (Hero) -->
-    <section class="col-span-3 h-full flex flex-col justify-end relative pb-1">
+    <section class="combatant hero-column flex flex-col justify-end relative pb-1">
       <div id="hero-stage" class="relative flex-1 flex items-end justify-center min-h-0"></div>
 
       <div class="wood-panel rounded-xl p-2 sm:p-2.5 flex items-center gap-2.5">
         <span class="rivet top-1.5 right-1.5"></span>
         <span class="rivet bottom-1.5 right-1.5"></span>
 
-        <div class="relative w-11 h-11 shrink-0 flex items-center justify-center ml-1">
+        <div class="level-marker relative w-11 h-11 shrink-0 flex items-center justify-center ml-1">
           <div class="diamond-badge w-9 h-9 bg-gradient-to-br from-amber-300 to-amber-600 flex items-center justify-center">
             <div class="diamond-inner text-center leading-none">
               <div class="text-[8px] font-bold text-amber-950">LV</div>
@@ -86,7 +86,7 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between mt-1 text-[11px] font-bold text-amber-200">
+          <div class="combatant-stats flex items-center justify-between mt-1 text-[11px] font-bold text-amber-200">
             <span class="flex items-center gap-1">⚔️ ATK: <strong id="hero-atk-val" class="text-white text-xs">18</strong></span>
             <span id="hero-turn-tag" class="text-[10px] uppercase tracking-wider px-1.5 rounded bg-sky-700/90 border border-sky-300/60 text-white">YOUR TURN</span>
           </div>
@@ -95,32 +95,35 @@
     </section>
 
     <!-- Center Column: 8x7 Board + 3 Ability Slots -->
-    <section class="col-span-6 h-full flex flex-col items-center justify-between gap-1.5 min-h-0">
-      <div class="relative w-full flex-1 flex items-center justify-center min-h-0 pt-2">
-        <div class="board-frame p-2 relative flex items-center justify-center" style="width: min(100%, 540px); height: min(100%, 465px); aspect-ratio: 8 / 7;">
+    <section class="board-area">
+      <div class="board-space">
+        <div class="board-stack">
 
-          <div class="absolute -top-4 -left-4 z-20 flex items-center gap-1.5">
-            <div id="player-ap-badge" class="diamond-badge w-10 h-10 bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center transition-transform">
-              <div class="diamond-inner text-center leading-none">
-                <div id="player-ap-num" class="text-sm font-black text-white comic-stroke-sm">1</div>
-                <div class="text-[8px] font-bold text-sky-100">AP</div>
+          <div class="board-ap flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <div id="player-ap-badge" class="diamond-badge w-10 h-10 bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center transition-transform">
+                <div class="diamond-inner text-center leading-none">
+                  <div id="player-ap-num" class="text-sm font-black text-white comic-stroke-sm">1</div>
+                  <div class="text-[8px] font-bold text-sky-100">AP</div>
+                </div>
+              </div>
+              <div id="player-ap-pips" class="flex items-center gap-1 bg-[#24130a]/90 border-2 border-[#1a110b] rounded-full px-2 py-1 shadow"></div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <div id="enemy-ap-pips" class="flex items-center gap-1 bg-[#24130a]/90 border-2 border-[#1a110b] rounded-full px-2 py-1 shadow"></div>
+              <div id="enemy-ap-badge" class="diamond-badge w-10 h-10 bg-gradient-to-br from-rose-500 to-red-800 flex items-center justify-center transition-transform opacity-60">
+                <div class="diamond-inner text-center leading-none">
+                  <div id="enemy-ap-num" class="text-sm font-black text-white comic-stroke-sm">0</div>
+                  <div class="text-[8px] font-bold text-rose-100">AP</div>
+                </div>
               </div>
             </div>
-            <div id="player-ap-pips" class="flex items-center gap-1 bg-[#24130a]/90 border-2 border-[#1a110b] rounded-full px-2 py-1 shadow"></div>
           </div>
-
-          <div class="absolute -top-4 -right-4 z-20 flex items-center gap-1.5">
-            <div id="enemy-ap-pips" class="flex items-center gap-1 bg-[#24130a]/90 border-2 border-[#1a110b] rounded-full px-2 py-1 shadow"></div>
-            <div id="enemy-ap-badge" class="diamond-badge w-10 h-10 bg-gradient-to-br from-rose-500 to-red-800 flex items-center justify-center transition-transform opacity-60">
-              <div class="diamond-inner text-center leading-none">
-                <div id="enemy-ap-num" class="text-sm font-black text-white comic-stroke-sm">0</div>
-                <div class="text-[8px] font-bold text-rose-100">AP</div>
-              </div>
-            </div>
+          <div class="board-frame">
+            <div id="board-grid" class="board-inner"></div>
+            <div id="callout-layer" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center z-30"></div>
           </div>
-
-          <div id="board-grid" class="board-inner"></div>
-          <div id="callout-layer" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center z-30"></div>
         </div>
       </div>
 
@@ -128,7 +131,7 @@
     </section>
 
     <!-- Right Column: Enemies (1 to 3) + Enemy HUD -->
-    <section class="col-span-3 h-full flex flex-col justify-end relative pb-1">
+    <section class="combatant enemy-column flex flex-col justify-end relative pb-1">
       <div id="enemy-stage" class="relative flex-1 flex items-end justify-center gap-1 min-h-0 px-1"></div>
       <div id="enemy-ability-row" class="flex items-center justify-end gap-2 mb-1.5 px-1"></div>
 
@@ -149,13 +152,13 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between mt-1 text-[10px] text-amber-200/90 font-semibold">
+          <div class="combatant-stats flex items-center justify-between mt-1 text-[10px] text-amber-200/90 font-semibold">
             <span id="enemy-count-label">1 Outlaw Left</span>
-            <span class="text-amber-300">Click outlaw to target</span>
+            <span class="target-hint text-amber-300">Select an outlaw to target</span>
           </div>
         </div>
 
-        <div class="relative w-11 h-11 shrink-0 flex items-center justify-center mr-1">
+        <div class="level-marker relative w-11 h-11 shrink-0 flex items-center justify-center mr-1">
           <div class="diamond-badge w-9 h-9 bg-gradient-to-br from-emerald-500 to-green-800 flex items-center justify-center">
             <div class="diamond-inner text-center leading-none">
               <div class="text-[8px] font-bold text-emerald-100">LV</div>
@@ -169,8 +172,10 @@
   </main>
 
   <!-- Modal Overlay -->
-  <div id="modal-overlay" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
-    <div id="modal-card" class="wood-panel rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 text-amber-100">
+  <div id="power-description" class="power-description" hidden></div>
+
+  <div id="modal-overlay" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center">
+    <div id="modal-card" class="wood-panel rounded-2xl max-w-2xl w-full overflow-y-auto p-5 sm:p-6 text-amber-100">
       <span class="rivet top-2.5 left-2.5"></span>
       <span class="rivet top-2.5 right-2.5"></span>
       <span class="rivet bottom-2.5 left-2.5"></span>
