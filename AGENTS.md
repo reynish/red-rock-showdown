@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Wild West Match-3 Tactical RPG (`Deadeye Duel`) — Vite, TypeScript, Tailwind CSS v4, zero runtime dependencies.
+Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tailwind CSS v4, zero runtime dependencies.
 
 ## Commands
 

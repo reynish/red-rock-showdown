@@ -1576,7 +1576,7 @@ export async function runBatchSimulation(opts?: {
 
   const capLabel = maxLevel !== null ? String(maxLevel) : 'Endless';
   const md: string[] = [];
-  md.push(`## Deadeye Duel Batch Simulation (${runs} runs, cap: ${capLabel})`);
+  md.push(`## Red Rock Redemption Batch Simulation (${runs} runs, cap: ${capLabel})`);
   md.push(
     `- **Policy:** \`${policy}\` | **Tier Preference:** \`${tierPreference}\` | **Max Level:** \`${capLabel}\` | **Max Turns/Lv:** \`${maxTurnsPerLevel}\``,
   );

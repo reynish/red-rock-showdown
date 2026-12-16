@@ -1,4 +1,4 @@
-name: Verify and deploy Deadeye Duel
+name: Verify and deploy Red Rock Redemption
 
 on:
   pull_request:

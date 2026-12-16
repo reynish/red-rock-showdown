@@ -1,11 +1,11 @@
 ---
 name: playtest
-description: Playtest Deadeye Duel headlessly, run Monte Carlo balance simulations, and evaluate endless/15-level difficulty pacing and Tier I/II/III power balance. Use when asked to playtest the game, test balance changes, compare hero abilities or bounties, or simulate combat encounters without opening a browser.
+description: Playtest Red Rock Redemption headlessly, run Monte Carlo balance simulations, and evaluate endless/15-level difficulty pacing and Tier I/II/III power balance. Use when asked to playtest the game, test balance changes, compare hero abilities or bounties, or simulate combat encounters without opening a browser.
 ---
 
-# Deadeye Duel Headless Playtest Skill
+# Red Rock Redemption Headless Playtest Skill
 
-Playtest **Deadeye Duel** directly in Node without browser rendering or DOM/screenshot token overhead.
+Playtest **Red Rock Redemption** directly in Node without browser rendering or DOM/screenshot token overhead.
 
 ## Native Pi Extension Tools (`deadeye_*`)
 

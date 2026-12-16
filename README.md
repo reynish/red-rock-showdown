@@ -1,4 +1,4 @@
-# Red Rock Showdown — Deadeye Duel
+# Red Rock Redemption
 
 An endless Wild West match-3 RPG built with Vite, TypeScript and Tailwind CSS v4. The browser game uses inline SVG art and synthesized Web Audio with no runtime dependencies.
 

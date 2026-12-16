@@ -19,7 +19,7 @@ export default defineConfig({
     name: 'game-version',
     transformIndexHtml() {
       const content = gameVersion();
-      console.log('Deadeye Duel v' + content);
+      console.log('Red Rock Redemption v' + content);
       return [{ tag: 'meta', attrs: { name: 'game-version', content } }];
     },
   }],

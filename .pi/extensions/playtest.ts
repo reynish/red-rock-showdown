@@ -44,8 +44,8 @@ const newRunTool = defineTool({
   name: "deadeye_new_run",
   label: "Deadeye New Run",
   description:
-    "Start or reset a headless Deadeye Duel playtest run (default cap: 15 levels, or 0 for uncapped endless). Returns compact state observation and legal moves (board scan order, not pre-ranked).",
-  promptSnippet: "Start/reset a headless Deadeye Duel playtest run",
+    "Start or reset a headless Red Rock Redemption playtest run (default cap: 15 levels, or 0 for uncapped endless). Returns compact state observation and legal moves (board scan order, not pre-ranked).",
+  promptSnippet: "Start/reset a headless Red Rock Redemption playtest run",
   executionMode: "sequential",
   parameters: Type.Object({
     includeBoard: Type.Optional(
@@ -90,8 +90,8 @@ const actTool = defineTool({
   name: "deadeye_act",
   label: "Deadeye Act",
   description:
-    "Execute a turn or draft action in Deadeye Duel: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 skip with optional replaceSlot 0..2 when 3/3 full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state).",
-  promptSnippet: "Take a combat move, draft pick, or target switch in Deadeye Duel",
+    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 skip with optional replaceSlot 0..2 when 3/3 full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state).",
+  promptSnippet: "Take a combat move, draft pick, or target switch in Red Rock Redemption",
   executionMode: "sequential",
   parameters: Type.Object({
     action: StringEnum(["move", "tmove", "target", "pick", "swap", "state"] as const, {
@@ -201,7 +201,7 @@ const batchSimTool = defineTool({
   label: "Deadeye Batch Sim",
   description:
     "Run fast headless Monte Carlo simulations (e.g. 100-500 runs in <1s) to measure survival rates by level, win rate at maxLevel cap (default 15), and Tier I/II/III power performance. Note: running a batch simulation resets any active playtest run.",
-  promptSnippet: "Run Monte Carlo batch balance simulations of Deadeye Duel",
+  promptSnippet: "Run Monte Carlo batch balance simulations of Red Rock Redemption",
   parameters: Type.Object({
     runs: Type.Optional(
       Type.Number({
@@ -260,7 +260,7 @@ export default function playtestExtension(pi: ExtensionAPI): void {
   pi.registerTool(batchSimTool);
 
   pi.registerCommand("playtest-sim", {
-    description: "Run a quick 100-run heuristic Monte Carlo balance simulation of Deadeye Duel (Lv 15 cap)",
+    description: "Run a quick 100-run heuristic Monte Carlo balance simulation of Red Rock Redemption (Lv 15 cap)",
     handler: async (args, ctx) => {
       const parsedRuns = Number.parseInt(args.trim(), 10);
       const runs = Number.isFinite(parsedRuns) && parsedRuns > 0 ? Math.min(1000, parsedRuns) : 100;
