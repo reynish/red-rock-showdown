@@ -200,7 +200,7 @@ GitHub Actions runs `npm ci`, `npm test`, `npm run smoke` and `npm run build` on
 
 Only a successful main build can upload the Pages artifact. Deployments run one at a time and skip outdated commits. To retry, rerun the workflow on the current main commit.
 
-The Field Guide reads the version from `meta[name="game-version"]`. Future analytics can read that element's `content` property. This adds no tracking. Local and PR builds append `-dev` to the package version. To verify a release locally, run `RELEASE_BUILD=true npm run build` in a full checkout and inspect the meta tag in `dist/index.html`.
+The Field Guide reads the version from `meta[name="game-version"]`. Future analytics can read that element's `content` property. The version metadata itself adds no tracking. Local and PR builds append `-dev` to the package version. To verify a release locally, run `RELEASE_BUILD=true npm run build` in a full checkout and inspect the meta tag in `dist/index.html`.
 
 Releases use package.json major and minor plus the number of commits reachable from HEAD as the patch. The same commit always produces the same version. Merges can skip numbers. Keep main history intact and only advance major/minor. No version commits or tags are needed.
 
@@ -211,3 +211,7 @@ The progression targets are at least 23/25 heuristic runs reaching level 15 with
 Run `node --import tsx playtest/progression.mjs` for seeds 1–25 and add `26` for fresh seeds 26–50. Both use unrestricted tiers, a level 80 cap and 120 moves per level. The bot and game share a seeded random stream. Each run reports its final equipped power count and endpoint.
 
 With the current balance, both seed batches reached level 15 with three powers in 25/25 runs and level 30 in 13/25. Their average endpoints were 36.24 and 36.88, with 3 and 1 cap victories respectively. These small bot samples support the progression targets, while cap victories censor the averages and human play can differ.
+
+## Tag Manager
+
+The page loads Google Tag Manager container `GTM-TRRKX62P` asynchronously and initializes `window.dataLayer` and `gtag` using the supplied snippet. Tags configured in that container control data collection.
