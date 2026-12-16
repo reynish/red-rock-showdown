@@ -62,6 +62,7 @@ export interface StateSnapshot {
     maxHp: number;
     shield: number;
     atk: number;
+    bountyHealPct: number;
     abilityMult: number;
     powers: {
       slot: number;

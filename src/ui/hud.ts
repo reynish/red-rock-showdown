@@ -110,6 +110,9 @@ export function renderHeroHUD(): void {
   if (hpText) hpText.textContent = `${h.hp} / ${h.maxHp}`;
   if (atkVal) atkVal.textContent = String(h.atk);
 
+  const bonuses = document.getElementById('hero-bonuses');
+  if (bonuses) bonuses.textContent = `Heal ${h.bountyHealPct}% · Power ${h.abilityMult.toFixed(2)}×`;
+
   const sBadge = document.getElementById('hero-shield-badge');
   const sVal = document.getElementById('hero-shield-val');
   if (sBadge) {

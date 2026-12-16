@@ -8,66 +8,44 @@ export const BOUNTY_REWARDS: BountyReward[] = [
     id: 'iron_sights',
     title: 'IRON SIGHTS',
     icon: powerIcon('quickdraw'),
-    desc: '+4 ATK permanently and restore 20% HP.',
+    desc: '+4 ATK',
     apply: () => {
       state.hero.atk += 4;
-      state.hero.hp = Math.min(
-        state.hero.maxHp,
-        state.hero.hp + Math.round(state.hero.maxHp * 0.2),
-      );
+    },
+  },
+  {
+    id: 'iron_constitution',
+    title: 'IRON CONSTITUTION',
+    icon: powerIcon('ironclad_grit'),
+    desc: '+30 max HP',
+    apply: () => {
+      state.hero.maxHp += 30;
     },
   },
   {
     id: 'saloon_tonic',
     title: 'SALOON TONIC',
     icon: TILE_SVG.tonic,
-    desc: '+30 Max HP and heal 35% of your Max HP.',
+    desc: '+5 percentage points of bounty healing, starting now',
     apply: () => {
-      state.hero.maxHp += 30;
-      state.hero.hp = Math.min(
-        state.hero.maxHp,
-        state.hero.hp + Math.round(state.hero.maxHp * 0.35),
-      );
-    },
-  },
-  {
-    id: 'quick_holster',
-    title: 'QUICK HOLSTER',
-    icon: powerIcon('spur_jab'),
-    desc: 'Reduce max gem cost of ALL equipped powers by 1 (min 5).',
-    apply: () => {
-      state.hero.abilities.forEach((a) => {
-        a.max = Math.max(5, a.max - 1);
-      });
+      state.hero.bountyHealPct = Math.min(100, state.hero.bountyHealPct + 5);
     },
   },
   {
     id: 'hollow_points',
     title: 'HOLLOW POINTS',
     icon: powerIcon('deadeye'),
-    desc: '+25% Ability Damage & Healing permanently.',
+    desc: '+0.25× power multiplier for damage, healing and shields',
     apply: () => {
       state.hero.abilityMult = +(state.hero.abilityMult + 0.25).toFixed(2);
-    },
-  },
-  {
-    id: 'bandolier_charge',
-    title: 'BANDOLIER CHARGE',
-    icon: powerIcon('fan_hammer'),
-    desc: '+2 ATK, +15% Ability Power, and restore 25% HP.',
-    apply: () => {
-      state.hero.atk += 2;
-      state.hero.abilityMult = +(state.hero.abilityMult + 0.15).toFixed(2);
-      state.hero.hp = Math.min(
-        state.hero.maxHp,
-        state.hero.hp + Math.round(state.hero.maxHp * 0.25),
-      );
     },
   },
 ];
 
 export function rollBountyChoices(count = 3): BountyReward[] {
-  const pool = [...BOUNTY_REWARDS];
+  const pool = BOUNTY_REWARDS.filter(
+    ({ id }) => id !== 'saloon_tonic' || state.hero.bountyHealPct < 100,
+  );
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     const tmp = pool[i];

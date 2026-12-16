@@ -1,3 +1,4 @@
+import type { Synergy } from '../engine/synergies';
 import { state } from '../engine/state';
 import {
   MAX_HERO_POWERS,
@@ -66,7 +67,10 @@ export function showBountyModal(
       </div>
       <h2 class="font-western text-2xl sm:text-3xl text-amber-100 comic-stroke-sm mt-1">BOUNTY REWARD</h2>
       <p class="text-xs text-amber-200/85 mt-1">
-        Pick one upgrade before riding into Level ${state.encounter + 1}.
+        Pick one upgrade, then heal using your updated stats.
+      </p>
+      <p class="text-xs text-amber-100 mt-2">
+        HP ${state.hero.hp}/${state.hero.maxHp} · ATK ${state.hero.atk} · Heal ${state.hero.bountyHealPct}% · Power ${state.hero.abilityMult.toFixed(2)}×
       </p>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -116,20 +120,20 @@ export function showPowerDraftModal(
     ? `
       <div class="text-center mb-3.5">
         <div class="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/70 text-[11px] font-bold uppercase tracking-widest text-amber-200 mb-1.5">
-          <span>3 / ${MAX_HERO_POWERS} Power Slots Full • +20% HP Restored</span>
+          <span>3 / ${MAX_HERO_POWERS} Power Slots Full • Heal 20% when taking a power</span>
         </div>
         <h2 class="font-western text-xl sm:text-2xl text-amber-100 comic-stroke-sm">
           STAGE ${state.stage} CLEARED (LV ${state.encounter}) — UPGRADE YOUR BUILD!
         </h2>
         <p class="text-xs text-amber-200/90 mt-1 font-sans">
-          Select one of your 3 powers to replace with a higher-tier ability, or keep your loadout
+          Select one of your 3 powers to replace with a new ability, or keep your loadout
         </p>
       </div>
     `
     : `
       <div class="text-center mb-4">
         <div class="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/70 text-[11px] font-bold uppercase tracking-widest text-emerald-200 mb-1.5">
-          <span>Slot ${slotNumber} of ${MAX_HERO_POWERS} • +20% HP Restored</span>
+          <span>Slot ${slotNumber} of ${MAX_HERO_POWERS} • Heal 20% when taking a power</span>
         </div>
         <h2 class="font-western text-xl sm:text-2xl text-amber-100 comic-stroke-sm">
           STAGE ${state.stage} CLEARED (LV ${state.encounter}) — NEW POWER SLOT UNLOCKED!
@@ -199,6 +203,8 @@ export function showPowerDraftModal(
                   </div>
                 </div>
                 <p class="text-xs text-amber-100/95 leading-snug font-sans mt-0.5">${ab.desc}</p>
+                ${ab.color === 'star' || ab.color === 'tonic' || ab.color === 'dynamite'
+                  ? '<span class="text-xs text-cyan-200">Pairs with ' + (ab.color === 'star' ? 'Tonic or Dynamite' : 'Star') + '</span>' : ''}
               </div>
               <div class="draft-action-label w-full text-center py-1 rounded bg-[#24130a]/85 border border-amber-500/50 font-western text-[11px] tracking-wider text-amber-200">
                 ${isReplaceMode ? `REPLACE SLOT ${selectedSlot + 1}` : 'EQUIP POWER'}
@@ -271,6 +277,30 @@ export function showPowerDraftModal(
   });
 }
 
+export function showSynergyModal(
+  options: Synergy[],
+  onPick: (choice: Synergy) => void,
+): void {
+  const content = openModal(`
+    <h2 class="font-western text-xl text-center text-amber-200">Choose one synergy</h2>
+    <p class="text-sm text-center mb-3">Star and its partner can fire in either order. Progress lasts for this fight. Your choice stays until you take another power.</p>
+    <div class="grid gap-2 sm:grid-cols-2">
+    ${options.map((s, i) => `
+      <button class="wood-btn rounded-lg text-left p-3" data-link="${i}">
+        <span class="block text-xs uppercase text-cyan-200">Star + ${s.color}</span>
+        <strong class="block font-western text-amber-200">${s.name}</strong>
+        <span class="block font-sans text-xs">${s.desc}</span>
+      </button>`).join('')}
+    </div>`);
+  if (content?.parentElement) content.parentElement.scrollTop = 0;
+  content?.querySelectorAll<HTMLButtonElement>('[data-link]').forEach(btn => {
+    btn.onclick = () => {
+      hideModal();
+      onPick(options[Number(btn.dataset.link)]);
+    };
+  });
+}
+
 export function showEndModal(victory: boolean, onRestart: () => void): void {
   if (typeof document === 'undefined') return;
 
@@ -333,7 +363,9 @@ export function showFieldGuide(): void {
     </div>
     <div class="space-y-2.5 text-xs sm:text-sm font-sans text-amber-100/95 leading-relaxed">
       <p><strong>• Shared 8×7 Board &amp; Extra Turns:</strong> Click or drag adjacent tiles to swap. Match <strong>3+ Skulls</strong> to fire an immediate shot scaled by ATK. Any <strong>4+ match</strong> or <strong>L/T intersection</strong> grants <strong>+1 EXTRA TURN!</strong></p>
-      <p><strong>• 3-Slot Power Loadout &amp; Drafts Every 5 Levels:</strong> You start with <strong>1 power</strong> (3 slots max). Every 5th level cleared restores <strong>+20% HP</strong> and opens a <strong>Power Draft</strong>—unlocking <strong>Slots 2 &amp; 3</strong> at <strong>Levels 5 &amp; 10</strong>, then letting you <strong>replace &amp; upgrade</strong> existing slots at <strong>Levels 15, 20, 25+</strong> with rising Tier III odds (or keep your current loadout for <strong>+35% HP &amp; +3 ATK</strong>).</p>
+      <p><strong>• Synergies</strong> Equip Star with Tonic or Dynamite to choose one automatic bonus. Either power can fire first. The hero panel tracks banked casts (★ and partner color). Progress resets each fight.</p>
+      <p><strong>• Bounties</strong> Pick one upgrade between power drafts. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales ability damage, healing and shields.</p>
+      <p><strong>• 3-Slot Power Loadout &amp; Drafts Every 5 Levels:</strong> You start with <strong>1 power</strong> (3 slots max). Every 5th level opens a <strong>Power Draft</strong> (heal 20% when taking a power), unlocking <strong>Slots 2 &amp; 3</strong> at <strong>Levels 5 &amp; 10</strong>, then letting you <strong>replace &amp; upgrade</strong> existing slots at <strong>Levels 15, 20, 25+</strong> with rising Tier III odds (or keep your current loadout for <strong>+35% HP &amp; +3 ATK</strong>).</p>
       <p><strong>• Ability Tiers (Speed vs. Impact):</strong>
         <span class="text-amber-300 font-semibold">Tier I • Quick (6–7 gems)</span> cycles rapidly for reliable poke and shields;
         <span class="text-sky-300 font-semibold">Tier II • Heavy (10–11 gems)</span> delivers stout burst and multi-target swings;

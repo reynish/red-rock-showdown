@@ -1,3 +1,5 @@
+import { gemBonus, personaDraft, pickSynergy, weights, type Persona } from './personas';
+import { activeSynergy, synergyTriggers } from '../src/engine/synergies';
 import { SoundFX } from '../src/audio/sound-fx';
 import { getAllAbilities } from '../src/data/abilities';
 import {
@@ -84,11 +86,10 @@ const COMPACT_POWER_DESC: Record<string, string> = {
 };
 
 const COMPACT_BOUNTY_DESC: Record<string, string> = {
-  iron_sights: '+4ATK,+20%HP',
-  saloon_tonic: '+30MaxHP,+35%HP',
-  quick_holster: '-1 gem cost all(min5)',
-  hollow_points: '+25%AbilityPwr',
-  bandolier_charge: '+2ATK,+15%AbilityPwr,+25%HP',
+  iron_sights: '+4ATK',
+  iron_constitution: '+30MaxHP',
+  saloon_tonic: '+5pp bounty heal',
+  hollow_points: '+0.25xAbilityPwr',
 };
 
 const EXTRA_TURN_POWERS = new Set(['spur_jab', 'quickdraw', 'desperado']);
@@ -171,7 +172,8 @@ export class HeadlessPlaytestSession {
   private telemetry: RunTelemetry;
   private heuristicWeights: HeuristicWeights = {};
 
-  constructor(opts?: ObservationOptions) {
+  constructor(opts?: ObservationOptions, private readonly persona: Persona = 'Generalist') {
+    this.heuristicWeights = weights[persona];
     this.includeBoard = opts?.includeBoard ?? false;
     this.maxMoves = opts?.maxMoves ?? DEFAULT_MAX_MOVES;
     this.maxLevel = normalizeMaxLevel(opts?.maxLevel, DEFAULT_MAX_LEVEL);
@@ -247,6 +249,7 @@ export class HeadlessPlaytestSession {
         maxHp: state.hero.maxHp,
         shield: state.hero.shield,
         atk: state.hero.atk,
+        bountyHealPct: state.hero.bountyHealPct,
         abilityMult: state.hero.abilityMult,
         powers: state.hero.abilities.map((a, slot) => ({
           slot,
@@ -483,9 +486,10 @@ export class HeadlessPlaytestSession {
     const apStr = state.phase === 'combat' && state.ap > 1 ? ` AP:${state.ap}` : '';
 
     lines.push(
-      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Mult:${multStr}`,
+      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Heal:${h.bountyHealPct}% Mult:${multStr}`,
     );
 
+    if (activeSynergy) lines.push(`Synergy: ${activeSynergy.name} (${synergyTriggers} activations)`);
     if (h.abilities.length === 0) {
       lines.push(`Powers(0/${MAX_HERO_POWERS}): none`);
     } else {
@@ -1001,7 +1005,8 @@ export class HeadlessPlaytestSession {
       }
 
       const hpBefore = state.hero.hp;
-      choosePower(choiceIndex, replaceSlotIndex);
+      choosePower(choiceIndex, replaceSlotIndex, options =>
+        pickSynergy(this.persona, options));
 
       this.telemetry.powersDrafted.push(picked.id);
       this.telemetry.equippedPowers = snapshotEquippedPowers();
@@ -1139,7 +1144,7 @@ export class HeadlessPlaytestSession {
 
         const needed = Math.max(1, ab.max - ab.current);
         const effectiveGain = Math.min(gain, needed + 1);
-        score += effectiveGain * 24;
+        score += effectiveGain * (24 + gemBonus(this.persona, ab.color, livingEnemies.length));
 
         if (ab.current + gain >= ab.max) {
           if (EXTRA_TURN_POWERS.has(ab.id)) {
@@ -1157,6 +1162,10 @@ export class HeadlessPlaytestSession {
 
       const skulls = m.countsByType.skull ?? 0;
       score += (m.estimatedSkullDamage * 3.4 + skulls * 8) * dmgW;
+
+      if (this.persona === 'Time Bomb' && activeSynergy?.name === 'Time Bomb' && state.ap > 1) {
+        score += m.estimatedSkullDamage * 2;
+      }
 
       for (const e of livingEnemies) {
         for (const eab of e.abilities) {
@@ -1186,7 +1195,6 @@ export class HeadlessPlaytestSession {
     }
 
     const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
-    const reduciblePowers = state.hero.abilities.filter((a) => a.max > 5).length;
     const bountyAff = this.heuristicWeights.bounty_affinity ?? {};
 
     let bestIdx = 0;
@@ -1199,13 +1207,10 @@ export class HeadlessPlaytestSession {
           score = hpRatio < 0.5 ? 130 : hpRatio < 0.72 ? 88 : 58;
           break;
         case 'iron_sights':
-          score = 98 + (hpRatio < 0.85 ? 16 : 0);
+          score = 98;
           break;
-        case 'bandolier_charge':
-          score = 90 + (hpRatio < 0.8 ? 18 : 0) + state.hero.abilities.length * 4;
-          break;
-        case 'quick_holster':
-          score = reduciblePowers * 36 + (hpRatio > 0.68 ? 24 : -12);
+        case 'iron_constitution':
+          score = 90;
           break;
         case 'hollow_points':
           score = 64 + state.hero.abilities.length * 12 + (hpRatio > 0.78 ? 14 : -14);
@@ -1227,6 +1232,10 @@ export class HeadlessPlaytestSession {
   ): { choiceIndex: number; replaceSlotIndex?: number } {
     const options = state.pendingPowers;
     if (options.length === 0) return { choiceIndex: -1 };
+
+    if (policy === 'heuristic' && this.persona !== 'Generalist' && tierPreference === 'any') {
+      return personaDraft(this.persona, state.hero.abilities, options);
+    }
 
     const powDmgW = this.heuristicWeights.power_dmg ?? 1;
     const powDefW = this.heuristicWeights.power_def ?? 1;
@@ -1353,6 +1362,10 @@ export class HeadlessPlaytestSession {
     options.forEach((p, idx) => {
       let score = 50;
       if (!ownedColors.has(p.color)) score += 32;
+      const completesPair = p.color === 'star'
+        ? ownedColors.has('tonic') || ownedColors.has('dynamite')
+        : ownedColors.has('star') && (p.color === 'tonic' || p.color === 'dynamite');
+      if (completesPair) score += 32;
       if (EXTRA_TURN_POWERS.has(p.id)) score += (hasExtraTurn ? 16 : 30) * powDmgW;
       if (HEAL_POWERS.has(p.id)) score += (!hasHeal ? (hpRatio < 0.75 ? 34 : 24) : 6) * powDefW;
       if (AOE_POWERS.has(p.id)) score += 24 * powDmgW;

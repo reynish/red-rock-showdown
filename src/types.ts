@@ -41,6 +41,7 @@ export interface Hero {
   maxHp: number;
   atk: number;
   shield: number;
+  bountyHealPct: number;
   abilityMult: number;
   abilities: HeroAbility[];
 }

@@ -38,6 +38,7 @@ export const state: GameState = {
     maxHp: 180,
     atk: 18,
     shield: 0,
+    bountyHealPct: 15,
     abilityMult: 1,
     abilities: [],
   },

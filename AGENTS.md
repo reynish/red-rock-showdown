@@ -5,9 +5,15 @@ Wild West Match-3 Tactical RPG (`Deadeye Duel`) — Vite, TypeScript, Tailwind C
 ## Commands
 
 - `npm run dev` — local Vite dev server
-- `npm run build` — `tsc --noEmit && vite build` (outputs to `dist/`)
+- `npm run build` — `tsc --noEmit && tsc --noEmit -p tsconfig.playtest.json && vite build` (outputs to `dist/`)
 - `npm run preview` — serve production `dist/`
 - `npm run playtest:check` — headless playtest typecheck (`tsconfig.playtest.json`); run agent playtests & Monte Carlo sims via `.pi/extensions/playtest.ts` (see `playtest/README.md`)
+
+## Gameplay and balance playtests
+
+- Whenever you change gameplay mechanics or balance, simulate multiple games with the existing headless harness (see [playtest/README.md](playtest/README.md)). Use Pi's `deadeye_batch_sim` or call `runBatchSimulation` from `playtest/headless.ts`. A typecheck alone does not exercise gameplay.
+- Start with 25 heuristic runs capped at level 15. If the results look good, run a separate 100-game final smoke test with the same settings. Report each batch separately. Adjust settings for additional runs as needed to exercise the changed mechanic. When feasible, run the previous version with the same settings for comparison.
+- Share the results with the user. Include run count, level cap, bot policy, tier preference, and relevant outcomes such as win rate at the cap, average level reached or deaths by level. Explain what changed relative to the baseline, what it suggests for balance, and any limitations such as random variation, bot behavior or too few runs reaching the affected level.
 
 ## Structure (`src/`)
 
@@ -20,6 +26,10 @@ Wild West Match-3 Tactical RPG (`Deadeye Duel`) — Vite, TypeScript, Tailwind C
 - `styles/main.css` — `@import "tailwindcss";` + western wood/comic theme
 
 ## Conventions
+
+- The important thing is that **synergies work automatically**, regardless of when powers trigger.
+
+- Keep README.md current in the same change as any gameplay, balance, UI, architecture or workflow change. Verify reward and ability tables against the implementation, including values, limits and availability.
 
 - Keep module imports acyclic: `types -> state -> board/ui -> actions -> data -> modals -> combat -> main`.
 - Preserve `typeof document === 'undefined'` / `typeof window === 'undefined'` guards in `ui/` and `audio/` so `engine/` runs headlessly in Node.

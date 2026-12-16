@@ -1,146 +1,138 @@
 # Red Rock Showdown — Deadeye Duel
 
-Wild West Match-3 Tactical RPG built with **Vite**, **TypeScript**, and **Tailwind CSS v4** with zero runtime dependencies, synthesized Web Audio SFX, inline comic-book SVG art, and a headless-compatible endless roguelike combat engine.
+An endless Wild West match-3 RPG built with Vite, TypeScript and Tailwind CSS v4. The browser game uses inline SVG art and synthesized Web Audio with no runtime dependencies.
 
----
+## Playing a run
 
-## Gameplay Overview
+The Stranger starts with **180 HP, 18 ATK, no shield and Snap Shot**. You move first on a fresh 8×7 board each level. Select a living enemy to focus fire. Click two adjacent tiles or drag horizontally or vertically to swap. Swaps that fail to make a line of at least three revert without costing a turn.
 
-- **Shared 8×7 Tactical Board:** Both The Stranger and enemy outlaws take turns swapping adjacent tiles on the same `8×7` grid (`Skull`, `Dynamite`, `Gold`, `Star`, `Tonic`, `Cactus`). Matching **3+ Skulls** fires an immediate revolver attack scaled by `ATK`.
-- **Extra Turns:** Landing any **4+ match** or **L/T intersection** triggers `+1 EXTRA TURN`, refunding momentum for combo chains.
-- **3-Slot Tiered Power Loadout & Slot-Upgrade Drafts:** Begin each run with **1 starter power** (`3` slots maximum). Matching colored gems charges equipped cards, which **auto-fire** once cascades settle. Clearing **every 5th level** restores `+20% HP` and opens a **3-Choice Tiered Power Draft**—unlocking Slots 2 and 3 at Levels 5 and 10, then letting you **replace/upgrade** existing slots (or keep your loadout for `+35% HP & +3 ATK`) at Levels 15, 20, 25, and beyond.
-- **Endless 5-Level Stage Loop:** Focus fire by clicking any living outlaw, track your progress on the **5-pip current-stage banner** (with your personal `BEST` record), collect Bounty upgrades between milestones, and survive endless escalating stages and bosses.
+- **Skulls** deal one hit per clear wave. Count all distinct matched skulls together. Three use 1× ATK, four use 1.45× and five or more use 1.9×. Multiply by `1 + 0.2 × (wave − 1)`, counting even waves without skulls, then round. Enemies use the mean ATK of their living team.
+- **Colored tiles** give one charge per matched tile to every matching power on the moving side. Two powers of the same color each get the full amount.
+- **Automatic casts** happen after cascades settle, in loadout order, once per ready power per pass. Hero powers spend their cost and retain overflow up to cost minus one. Enemy powers reset to zero. A blast removes tiles without paying out skulls or charge. Matches left after casts start a new cascade and cast pass.
+- **Extra turns** come from a line of four or more, intersecting lines or a Star power. Multiple triggers grant one more move together. If casts start another cascade pass, only that last pass’s match bonus counts. The Star bonus persists. The internal AP counter caps at four, but consecutive extra moves can continue.
 
----
+Defeat the whole wave to earn a reward. HP carries forward, shield and charge reset, and each reward advances hero level by one. Shield stacks and absorbs damage before HP. At zero HP the run ends. BEST tracks the highest level reached, including an uncleared level.
 
-## 1. Game Setup & Module Architecture
+## Bounty upgrades
 
-The codebase separates **DOM/Web Audio presentation** from the **headless-ready Match-3 & RPG engine**. Every UI renderer and audio entry point guards against missing `document`/`window` globals so `src/engine/*` and `src/data/*` can run directly in Node for automated balance simulations and headless playtesting.
+After every level except multiples of five, pick **one of three** distinct [upgrades](src/data/bounties.ts). Each pick changes one stat for the run. Repeated picks stack. The game then heals you using your updated maximum HP and bounty healing rate. Healing rounds to whole points and stops at full health.
+
+| Upgrade | Stat | Start | Per pick | Limit |
+|---|---|---:|---:|---|
+| IRON SIGHTS | Attack | 18 | +4 | No cap |
+| IRON CONSTITUTION | Maximum HP | 180 | +30 | No cap |
+| SALOON TONIC | Bounty healing | 15% | +5 percentage points | 100% |
+| HOLLOW POINTS | Hero power multiplier | 1.00× | +0.25× | No cap |
+
+For example, two Tonics raise recovery to 25% on the second pick and all later bounties. At 180 max HP that restores 45 HP. Power drafts and combat heals use their own rates. At 100% healing, Saloon Tonic leaves the pool and the other three upgrades always appear. Hero powers keep their listed gem costs throughout the run.
+
+Two Hollow Points give a 1.50× multiplier. Apply it to hero power damage, healing and shield before rounding each amount separately. It leaves skull hits, reward heals, charge, turns and blast sizes unchanged.
+
+## Power drafts
+
+Each five-level stage ends with three offers in place of a bounty. Taking a card heals **20%**. At levels 5 and 10 you fill slots two and three. From level 15 onward, replace any one slot, even with an equal or lower tier, or **keep all three for +3 ATK and 35% healing**. Keeping grants only the 35% heal.
+
+| Level cleared | Tier I | Tier II | Tier III |
+|---|---:|---:|---:|
+| 5 | 60% | 35% | 5% |
+| 10 | 25% | 50% | 25% |
+| 15 | 10% | 45% | 45% |
+| 20 and every fifth level after | 0% | 35% | 65% |
+
+These are per-offer target weights. The [draft logic](src/data/abilities.ts) excludes equipped and already offered IDs, falling back to another tier if exhausted. It favors distinct offer colors and, while filling slots, colors you lack. With five colors per tier, the first two drafts always offer three unused colors, so Gold alternatives first appear at level 15.
+
+## Hero powers
+
+Costs are base gems. Damage uses hero ATK against the selected target unless specified. Blast positions are random.
+
+| Tier | Power | Color | Cost | Base effect |
+|---|---|---|---:|---|
+| I | SNAP SHOT | Gold | 6 | 1.65× damage (starter) |
+| I | SPUR JAB | Star | 7 | 0.9× damage and extra turn |
+| I | DUST CLOAK | Cactus | 6 | Heal 12% and gain 18 shield |
+| I | SAWED-OFF | Tonic | 7 | 0.95× damage to each enemy |
+| I | FIRECRACKER | Dynamite | 7 | 1.2× damage and 2×2 blast |
+| II | DEADEYE | Gold | 11 | 2.6× damage |
+| II | QUICK DRAW | Star | 10 | 1.45× damage and extra turn |
+| II | TAKE COVER | Cactus | 10 | Heal 22% and gain 35 shield |
+| II | BUCKSHOT | Tonic | 11 | 1.5× damage to each enemy |
+| II | DYNAMITE TOSS | Dynamite | 11 | 1.95× damage and 3×3 blast |
+| III | HIGH NOON | Gold | 15 | 3.8× damage. On kill, hit the next target once for 1.5× |
+| III | DESPERADO | Star | 15 | 2.2× damage, extra turn and +3 charge to each other power, capped at its cost |
+| III | IRONCLAD GRIT | Cactus | 14 | Heal 38% and gain 65 shield |
+| III | GATLING VOLLEY | Tonic | 15 | 2.35× damage to each enemy |
+| III | FAN HAMMER | Dynamite | 16 | 2.9× damage and 3×3 blast |
+
+## Automatic Star synergies
+
+The important thing is that **synergies work automatically**, regardless of when powers trigger.
+
+The earliest choice is after level 10. Taking a power that leaves Star and a partner equipped opens a second choice at no cost. Pick **one** bonus from five, or one from all ten if you have all three colors. Any tier works. Taking another power lets you choose again if eligible. Losing the pair removes the bonus. Keeping the loadout preserves it.
 
 ```mermaid
 flowchart TD
-  subgraph BrowserUI["Browser UI Layer (DOM-Guarded)"]
-    Main["src/main.ts - App Bootstrap & Top-Bar Controls"]
-    BoardView["src/ui/board-view.ts - 8x7 Click & Pointer-Drag Input"]
-    HUD["src/ui/hud.ts - 5-Pip Stage Banner, 3-Slot Tray & Enemy HUD"]
-    Modals["src/ui/modals.ts - Add/Replace Power Draft, Bounty, Guide & End Modals"]
-    FX["src/ui/fx.ts - Recoil, Muzzle Flash, Card Glow & Callouts"]
-  end
-
-  subgraph CoreEngine["Headless-Ready Core Engine & Data (Browser + Node)"]
-    Combat["src/engine/combat.ts - Turn Loop, Cascades & Endless Stage Progression"]
-    Board["src/engine/board.ts - 8x7 Grid Generation, Match Scan & Gravity"]
-    Actions["src/engine/actions.ts - Skull Shots, Shields, Heals & Board Blasts"]
-    AI["src/engine/ai.ts - Heuristic Enemy Move Scoring"]
-    State["src/engine/state.ts - Central GameState Store & Speed-Scaled Wait"]
-    Data["src/data/* - Tier I-III Abilities, Endless Waves & Bounties"]
-    Types["src/types.ts - Shared Types & Constants (5-Lv Stages, 3 Power Slots)"]
-  end
-
-  subgraph Media["Synthesized Audio & Inline SVG Art"]
-    Audio["src/audio/sound-fx.ts - Web Audio API Synth (Window-Guarded)"]
-    Graphics["src/graphics/* - Canyon Backdrop, Hero, 9 Outlaw Palettes & Tile SVGs"]
-  end
-
-  Main --> Combat
-  Main --> BoardView
-  Main --> Modals
-  BoardView --> Combat
-  Combat --> Board
-  Combat --> Actions
-  Combat --> AI
-  Combat --> Data
-  Combat --> HUD
-  Combat --> Modals
-  Actions --> FX
-  Actions --> Audio
-  HUD --> Graphics
-  BoardView --> Graphics
-  Board --> State
-  Combat --> State
-  Data --> Types
-  State --> Types
+    Draft["Take a power"] --> Star{"Star equipped?"}
+    Star -->|No| Off["No synergy"]
+    Star -->|Yes| Partners{"Other colors?"}
+    Partners -->|Neither| Off
+    Partners -->|Tonic| T["Echo Chamber · Snake Oil<br/>Double Trouble · Time Thief · Mirage"]
+    Partners -->|Dynamite| D["Long Fuse · Chain Reaction<br/>Borrowed Time · Déjà Boom · Time Bomb"]
+    Partners -->|Both| Both["All ten options"]
+    T --> Pick["Choose one automatic bonus"]
+    D --> Pick
+    Both --> Pick
+    Pick --> Bank["Bank Star and partner casts in either order"]
+    Bank --> Check{"Move settled, both banked<br/>and bonus ready?"}
+    Check -->|No| Wait["Keep progress for the next move"]
+    Wait --> Bank
+    Check -->|Yes| Pay["Apply once or arm the next skull hit"]
+    Pay --> Reset["Spend the pair. Bonus hits cannot trigger casts."]
+    Reset --> Bank
 ```
 
----
+The hero panel shows the selected name, a ★ for a banked Star, the partner color for a banked hit and any progress meter. Hover for the rule and activation count. The choice persists across fights, but all banked progress resets at each new level.
 
-## 2. Turn & Cascade Gameplay Loop
+| Partner | Choice | Automatic effect after both casts |
+|---|---|---|
+| Tonic | Echo Chamber | A Star extra turn pays for a 40% repeat of the volley against all survivors. |
+| Tonic | Snake Oil | Count one hit per volley target, up to 5. At 5, spend the meter for one free move. |
+| Tonic | Double Trouble | Arm the next skull wave to deal its full hit to every living enemy. Holds one wave. |
+| Tonic | Time Thief | Drain each living enemy power by 2 charge per volley target, down to zero. This delays charged attacks only. |
+| Tonic | Mirage | A Star extra turn heals you for 30% of the volley's total HP damage, up to max HP. |
+| Dynamite | Long Fuse | At the next handoff to enemies, hit all survivors for 25% of the blast hit plus 15 percentage points per earned extra move, up to 70%. |
+| Dynamite | Chain Reaction | Two kills from skulls or ordinary powers earn one free move, once per fight. Earlier kills count. |
+| Dynamite | Borrowed Time | Deal an additional 25% of the blast hit per earned extra move to the current target, up to 75%. |
+| Dynamite | Déjà Boom | Repeat the blast hit at 100% on one random living enemy, without another board clear. |
+| Dynamite | Time Bomb | Bank 40% of actual skull and power damage dealt **on** extra moves. At handoff, spend a nonempty bank on one hit against the current target, capped at 3× ATK. |
 
-Each turn processes tile swaps, cascades, skull shots, gem energy charging, and automatic power execution before checking extra-turn eligibility or advancing through post-encounter Bounty and 5th-level Power Drafts.
+### Timing and limits
 
-```mermaid
-flowchart TD
-  Swap["Active Side Swaps Two Adjacent Tiles"] --> ValidCheck{"Forms 3+ Match?"}
-  ValidCheck -->|"No"| Invalid["Shake Tiles & Revert Swap (0 AP Spent)"]
-  ValidCheck -->|"Yes"| SpendAP["Consume 1 AP & Lock Input"]
+- At the end of a player move, after all refill passes, the [synergy engine](src/engine/synergies.ts) checks one banked Star and the latest partner cast. Either can wait across enemy turns. Repeated casts refresh the stored cast. A Star earned earlier still counts for Echo Chamber and Mirage when Tonic fires later. Neither consumes the playable extra turn.
+- Damage uses HP actually removed, excluding overkill. Echo uses the largest single hit of the latest volley. Dynamite bonuses use the latest direct blast hit. Bonus damage rounds once, with a minimum of 1, and never clears tiles, recharges powers or feeds another bonus.
+- Long Fuse and Borrowed Time count up to three earned extra moves since the fight began or the last payout, including those earned before the partner cast. Time Bomb counts damage on the extra moves themselves, not the move that earned them. These meters can build before the pair completes.
+- Snake Oil and Chain Reaction wait until a move would pass control to the enemy. They grant at most one bonus move per uninterrupted player turn sequence. Each activation spends both casts. A fight ending clears unused effects.
 
-  SpendAP --> ResolveMatch["Resolve Matches: Skulls Deal ATK Damage & Colored Gems Charge Equipped Powers"]
-  ResolveMatch --> BonusCheck{"4+ Match or L/T Shape?"}
-  BonusCheck -->|"Yes"| FlagExtra["Grant +1 Extra Turn"]
-  BonusCheck -->|"No"| Gravity["Apply Gravity & Refill Empty Top Cells"]
-  FlagExtra --> Gravity
+## Enemy roster and powers
 
-  Gravity --> CascadeCheck{"New Cascade Match?"}
-  CascadeCheck -->|"Yes"| ResolveMatch
-  CascadeCheck -->|"No"| AutoFire{"Any Equipped Power at Max Gems?"}
+Levels 1–5 feature Dust Drifter (68 HP / 10 ATK), Cattle Rustler (82 / 11) and Saloon Brawler (112 / 13). These base stats scale from level one. All three rely on skulls alone. A Drifter also joins the level 6 wave.
 
-  AutoFire -->|"Yes"| CastPower["Auto-Fire Charged Power (Damage, Heal, Shield, or Board Blast)"]
-  CastPower --> BlastCascade{"Did Power Alter Board?"}
-  BlastCascade -->|"Yes"| Gravity
-  BlastCascade -->|"No"| WaveCheck{"All Outlaws Defeated?"}
-  AutoFire -->|"No"| WaveCheck
+| First level | Enemy | Base HP / ATK | Power | Color | Base cost | Fixed effect |
+|---:|---|---:|---|---|---:|---|
+| 6 | Dust Outlaw | 85 / 12 | SIX-SHOOTER | Dynamite | 9 | 20 damage |
+| 7 | Rattler Bandit | 92 / 11 | VENOM SHOT | Cactus | 8 | 18 damage |
+| 8 | Dynamite Kid | 96 / 13 | TNT TOSS | Dynamite | 8 | 25 damage |
+| 10 | Canyon Brute | 138 / 14 | HEAVY BLAST | Gold | 10 | 28 damage and drain 2 charge from every hero power, minimum 0 |
+| 11 | Bounty Hunter | 114 / 14 | SNIPE | Star | 9 | 26 damage |
+| 11 | Bounty Hunter | 114 / 14 | TONIC SWIG | Tonic | 9 | Heal self for 28 HP |
+| 15 | El Diablo | 265 / 18 | DUAL VOLLEY | Dynamite | 9 | 34 damage |
+| 15 | El Diablo | 265 / 18 | DIABLO CURSE | Cactus | 10 | 22 damage and heal self for 32 HP |
 
-  WaveCheck -->|"No"| HeroAlive{"Hero HP > 0?"}
-  HeroAlive -->|"No"| Defeat["End Modal: Gunned Down (Stage, Level, Best & Final Powers)"]
-  HeroAlive -->|"Yes"| TurnHandoff{"Extra Turn or AP > 0?"}
-  TurnHandoff -->|"Yes"| Swap
-  TurnHandoff -->|"No"| SwitchSide["Switch Active Turn (Player <-> Enemy AI Scoring)"]
-  SwitchSide --> Swap
+[Enemy waves and scaling](src/data/enemies.ts) use fixed lineups through level 15. From level 16, four three-enemy squads rotate by level. Every fifth level substitutes El Diablo with two allies, alternating Brute/Hunter and Hunter/Dynamite Kid starting at level 20.
 
-  WaveCheck -->|"Yes"| CapCheck{"Reached Optional maxLevelCap?"}
-  CapCheck -->|"Yes"| Victory["Victory Modal: Legend of the West"]
-  CapCheck -->|"No"| MilestoneCheck{"Every 5th Level Cleared? (Lv 5, 10, 15, 20...)"}
-  MilestoneCheck -->|"Yes"| SlotCheck{"Equipped Powers < 3?"}
-  SlotCheck -->|"Yes (Lv 5 & 10)"| AddDraft["Power Draft: +20% HP & Add New Power Slot (2/3 or 3/3)"]
-  SlotCheck -->|"No (3/3 Full)"| SwapDraft["Power Draft: +20% HP & Swap/Upgrade Slot (or Keep Loadout for +35% HP & +3 ATK)"]
-  MilestoneCheck -->|"No"| BountyDraft["Standard Clear: 3-Choice Bounty Upgrade"]
+- For level `L`, set `E = max(0, L − 15)`. Multiply base HP by `1 + 0.065 × (L − 1) + 0.035 × E` and base ATK by `1 + 0.045 × (L − 1) + 0.025 × E`. Round both to whole numbers.
+- Enemy costs drop by one at level 16 and by two total at level 21 onward, with a floor of six. Power damage and healing stay fixed. Healing stops at maximum HP.
 
-  AddDraft --> NextWave["Advance Encounter & Spawn Next Endless Wave"]
-  SwapDraft --> NextWave
-  BountyDraft --> NextWave
-  NextWave --> Swap
-```
-
----
-
-## 3. Endless Stage & Tier Odds Escalation
-
-Runs progress through **endless 5-level stages**. The top HUD tracks steps `1..5` within the current stage, culminating in a diamond/star Stage Finale & Power Draft every 5th level while enemy mechanical complexity and Tier III Legendary draft odds scale upward:
-
-```mermaid
-flowchart LR
-  Start["Run Start: 1 Starter Power (Slot 1/3)"] --> S1["Stage 1 Lv 1-5: 1 Power vs 0-Power Drifters"]
-  S1 --> D1["Lv 5 Draft: +20% HP & Unlock Slot 2/3"]
-  D1 --> S2["Stage 2 Lv 6-10: 2 Powers vs 1-Power Outlaws"]
-  S2 --> D2["Lv 10 Draft: +20% HP & Unlock Slot 3/3"]
-  D2 --> S3["Stage 3 Lv 11-15: 3 Powers vs Multi-Power Elites & El Diablo"]
-  S3 --> D3["Lv 15, 20, 25... Endless Bosses & Slot-Upgrade Drafts with up to 65% Tier III Legendary Odds"]
-  D3 -->|"Next 5-Level Stage"| D3
-```
-
-### Ability Tiers & Stage Draft Probability Progression
-
-The Stranger begins each run with `SNAP SHOT` (`Tier I`, 6 Gold gems). Every 5 levels, Power Draft choices roll across five non-skull gem colors (`Dynamite`, `Gold`, `Star`, `Tonic`, `Cactus`) with Tier weights shifting toward **Legendary Tier III** abilities in deeper stages:
-
-| Tier | Badge | Gem Cost | Stage 1 Clear (Lv 5) | Stage 2 Clear (Lv 10) | Stage 3 Clear (Lv 15) | Stage 4+ Clears (Lv 20, 25+ Cap) | Tactical Profile |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Tier I** | `TIER I • QUICK` | **6–7 Gems** | `55%` | `30%` | `15%` | `5%` | Fast-cycling pokes, reliable shields, and quick tonics. |
-| **Tier II** | `TIER II • HEAVY` | **10–11 Gems** | `35%` | `45%` | `40%` | `30%` | High-impact burst shots, multi-outlaw AoE blasts, and heavy sustain. |
-| **Tier III** | `TIER III • LEGENDARY` | **14–16 Gems** | `10%` | `25%` | `45%` | **Up to `65%`** | Board-shattering explosives and high-noon finishers for endless bosses. |
-
-Between 5th-level milestones (steps `1–4` of each stage), clearing an encounter awards a **Bounty Upgrade** to boost `ATK`, `Max HP`, ability power scaling, or trim equipped gem costs.
-
----
+See [combat resolution](src/engine/combat.ts) for turn and reward timing and [actions](src/engine/actions.ts) for damage, shield and blast handling.
 
 ## Project Structure
 
@@ -161,10 +153,42 @@ src/
 ```bash
 npm install
 npm run dev           # Start local Vite dev server
-npm run build         # Type-check (tsc --noEmit) and bundle to dist/
+npm run build         # Type-check game and playtests, then bundle to dist/
+npm run playtest:check # Type-check the headless playtest harness
+node --import tsx --test playtest/*.test.ts  # Check bounties, drafts and both synergy orders
 npm run preview       # Preview production build locally
 ```
 
 ## Headless Agent Playtesting
 
+The default Generalist heuristic adds 32 points for completing a pair when filling an open slot with unrestricted tier preference. The Generalist samples one eligible synergy uniformly after a qualifying pick. Check actual synergy exposure when reading results, since runs ending by level 10 never play with one.
+
 For low-token automated playtesting and Monte Carlo balance auditing with **Pi (`pi`)** via the native extension (`.pi/extensions/playtest.ts`), see [playtest/README.md](playtest/README.md).
+
+### Compare five local personas
+
+Run `node --import tsx playtest/compare-personas.ts` after installing dependencies. This uses the local [headless harness](playtest/headless.ts) with no model API or inference cost. It runs ten games per persona with the same starting seeds 1–10, normal drafts, unrestricted tiers, a level 15 victory cap and a safety limit of 120 player moves per level. The bot and engine share a random stream, so different decisions can change later offers and boards even with the same seed.
+
+| Persona | Draft and synergy choices | Combat priorities | Favored bounties |
+|---|---|---|---|
+| Generalist | Existing heuristic, random eligible synergy | Original move scoring | Original scoring, including Tonic at low HP |
+| Synergy Hunter | Complete and retain either Star pair, random eligible synergy | Star, Tonic and Dynamite charge | Hollow Points |
+| Time Bomb | Seek Star + Dynamite and select Time Bomb | Extra moves, pair charge and skull damage on extra moves with Time Bomb | Iron Sights |
+| Echo Chamber | Seek Star + Tonic and select Echo Chamber | Star and Tonic charge, especially against groups | Hollow Points |
+| Survivalist | Prefer Cactus healing and shields, then Star. Select Mirage when eligible | Cactus charge, defensive casts and denying enemy charge | Saloon Tonic and Iron Constitution |
+
+[Persona scoring](playtest/personas.ts) changes only bot decisions. Specialists fall back to a random eligible synergy when their preferred one is unavailable. The level cap ends play before the first replacement draft, so retention is covered separately by a unit test.
+
+#### First seeded comparison
+
+| Persona | Cleared 10 | Pair offered | Pair taken | Games activated | Activations | Cleared 15 | Mean level reached |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Generalist | 3 | 0 | 0 | 0 | 0 | 3 | 10.8 |
+| Synergy Hunter | 3 | 3 | 3 | 1 | 1 | 0 | 9.1 |
+| Time Bomb | 0 | 0 | 0 | 0 | 0 | 0 | 8.1 |
+| Echo Chamber | 2 | 2 | 2 | 1 | 2 | 0 | 8.3 |
+| Survivalist | 3 | 0 | 0 | 0 | 0 | 2 | 9.1 |
+
+Each row covers ten games. An offer counts when a card could complete a pair with the actual equipped cards. Activations count engine payouts or arming events, including repeated activations within a fight. The script also reports named target opportunities, choices, triggers, bounty counts and level reached by seed.
+
+Synergy Hunter activated Borrowed Time once. Its other picks, Time Thief and Time Bomb, never activated. Echo Chamber fired twice in one game. Only 11 of 50 games cleared level 10, the first chance to complete a pair. This small sample measures access to builds better than their relative strength.

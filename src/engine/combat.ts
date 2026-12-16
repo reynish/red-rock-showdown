@@ -12,8 +12,10 @@ import {
   renderTopHUD,
   updateTurnBadges,
 } from '../ui/hud';
-import { hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
-import { dealDamageToEnemy, dealDamageToHero } from './actions';
+import { activeSynergy, availableSynergies, beforeAttack, finishPlayerMove, recordAttack,
+  resetSynergy, skullAttack, type Synergy } from './synergies';
+import { showSynergyModal, hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
+import { dealDamageToHero } from './actions';
 import { pickBestEnemyMove } from './ai';
 import {
   applyGravityAndRefill,
@@ -22,7 +24,7 @@ import {
   initBoard,
   swapCells,
 } from './board';
-import { getTargetEnemy, saveBestEncounter, state, wait } from './state';
+import { saveBestEncounter, state, wait } from './state';
 
 function checkEncounterEnd(): boolean {
   if (state.enemies.every((e) => e.hp <= 0)) {
@@ -61,7 +63,9 @@ async function fireReadyAbilities(): Promise<void> {
       if (ab.current >= ab.max) {
         ab.current = Math.min(ab.max - 1, ab.current - ab.max);
         renderAbilityTray();
+        const before = beforeAttack();
         await ab.execute();
+        recordAttack(before, ab.color);
         await wait(220);
         if (checkEncounterEnd()) return;
       }
@@ -144,8 +148,7 @@ async function resolveCascades(): Promise<void> {
       const sizeMult = counts.skull === 4 ? 1.45 : counts.skull >= 5 ? 1.9 : 1;
       const comboMult = 1 + (combo - 1) * 0.2;
       if (state.turn === 'player') {
-        const target = getTargetEnemy();
-        if (target) dealDamageToEnemy(target, state.hero.atk * sizeMult * comboMult);
+        skullAttack(state.hero.atk * sizeMult * comboMult);
       } else {
         const living = state.enemies.filter((e) => e.hp > 0);
         const avgAtk =
@@ -192,7 +195,12 @@ async function resolveCascades(): Promise<void> {
     return;
   }
 
-  if (earnedExtraTurn || state.pendingExtraTurn) {
+  let extra = earnedExtraTurn || state.pendingExtraTurn;
+  if (state.turn === 'player' && activeSynergy) {
+    extra = finishPlayerMove(extra);
+    if (checkEncounterEnd()) return;
+  }
+  if (extra) {
     state.pendingExtraTurn = false;
     state.ap = Math.min(4, state.ap + 1);
     SoundFX.extraTurn();
@@ -258,7 +266,11 @@ export function selectTargetEnemy(id: string): boolean {
   return true;
 }
 
-export function choosePower(choiceIndex: number, replaceSlotIndex?: number): void {
+export function choosePower(
+  choiceIndex: number,
+  replaceSlotIndex?: number,
+  select?: (options: Synergy[]) => Synergy,
+): void {
   if (state.phase !== 'power_draft') return;
 
   if (choiceIndex === -1) {
@@ -307,7 +319,12 @@ export function choosePower(choiceIndex: number, replaceSlotIndex?: number): voi
   SoundFX.extraTurn();
   state.pendingPowers = [];
   hideModal();
-  startEncounter(state.encounter + 1);
+  const options = availableSynergies(state.hero.abilities);
+  const finish = (choice: Synergy | null) => startEncounter(state.encounter + 1, choice);
+  if (!options.length) finish(null);
+  else if (select) finish(select(options));
+  else if (typeof document === 'undefined') finish(options[0]);
+  else showSynergyModal(options, finish);
 }
 
 export function chooseBounty(index: number): void {
@@ -316,6 +333,8 @@ export function chooseBounty(index: number): void {
   if (!picked) return;
 
   picked.apply();
+  const hero = state.hero;
+  hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * hero.bountyHealPct / 100));
   state.hero.lv++;
   SoundFX.heal();
   state.pendingBounties = [];
@@ -323,7 +342,7 @@ export function chooseBounty(index: number): void {
   startEncounter(state.encounter + 1);
 }
 
-export function startEncounter(num: number): void {
+export function startEncounter(num: number, choice: Synergy | null = activeSynergy ?? null): void {
   state.encounter = num;
   if (num > state.bestEncounter) {
     saveBestEncounter(num);
@@ -337,6 +356,7 @@ export function startEncounter(num: number): void {
   state.selected = null;
   state.pendingBounties = [];
   state.pendingPowers = [];
+  resetSynergy(choice ?? undefined);
   state.hero.shield = 0;
   state.hero.abilities.forEach((a) => {
     a.current = 0;
@@ -362,10 +382,11 @@ export function startNewGame(): void {
     maxHp: 180,
     atk: 18,
     shield: 0,
+    bountyHealPct: 15,
     abilityMult: 1,
     abilities: createStarterAbilities(),
   };
   state.pendingBounties = [];
   state.pendingPowers = [];
-  startEncounter(1);
+  startEncounter(1, null);
 }
