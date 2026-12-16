@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.playtest.json && vite build",
     "preview": "vite preview",
-    "playtest:check": "tsc --noEmit -p tsconfig.playtest.json"
+    "playtest:check": "tsc --noEmit -p tsconfig.playtest.json",
+    "test": "node --import tsx --test playtest/*.test.ts",
+    "smoke": "node --import tsx playtest/smoke.ts"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

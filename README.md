@@ -155,7 +155,8 @@ npm install
 npm run dev           # Start local Vite dev server
 npm run build         # Type-check game and playtests, then bundle to dist/
 npm run playtest:check # Type-check the headless playtest harness
-node --import tsx --test playtest/*.test.ts  # Check bounties, drafts and both synergy orders
+npm test              # Board, combat, draft, bounty, persona and synergy tests
+npm run smoke         # Separate 25-game and 100-game simulations
 npm run preview       # Preview production build locally
 ```
 
@@ -192,3 +193,13 @@ Run `node --import tsx playtest/compare-personas.ts` after installing dependenci
 Each row covers ten games. An offer counts when a card could complete a pair with the actual equipped cards. Activations count engine payouts or arming events, including repeated activations within a fight. The script also reports named target opportunities, choices, triggers, bounty counts and level reached by seed.
 
 Synergy Hunter activated Borrowed Time once. Its other picks, Time Thief and Time Bomb, never activated. Echo Chamber fired twice in one game. Only 11 of 50 games cleared level 10, the first chance to complete a pair. This small sample measures access to builds better than their relative strength.
+
+## CI and Pages releases
+
+GitHub Actions runs `npm ci`, `npm test`, `npm run smoke` and `npm run build` on pull requests, main pushes and manual runs. The job summary shows separate 25- and 100-game heuristic batches with unrestricted tiers and a level 15 cap. Review win rates and average levels for balance changes. Errors and timeouts fail CI. Random win rates have no pass threshold.
+
+Only a successful main build can upload the Pages artifact. Deployments run one at a time and skip outdated commits. To retry, rerun the workflow on the current main commit.
+
+The Field Guide reads the version from `meta[name="game-version"]`. Future analytics can read that element's `content` property. This adds no tracking. Local and PR builds append `-dev` to the package version. To verify a release locally, run `RELEASE_BUILD=true npm run build` in a full checkout and inspect the meta tag in `dist/index.html`.
+
+Releases use package.json major and minor plus the number of commits reachable from HEAD as the patch. The same commit always produces the same version. Merges can skip numbers. Keep main history intact and only advance major/minor. No version commits or tags are needed.
