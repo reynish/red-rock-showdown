@@ -1,3 +1,5 @@
+import { powerIcon } from '../graphics/powers';
+import { TILE_SVG } from '../graphics/tiles';
 import { SoundFX } from '../audio/sound-fx';
 import { dealDamageToHero, healEnemy } from '../engine/actions';
 import { state } from '../engine/state';
@@ -49,7 +51,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
         name: 'SIX-SHOOTER',
         color: 'dynamite',
         max: 9,
-        icon: '💥',
+        icon: powerIcon('quickdraw'),
         desc: 'Fires a wild shot for 20 damage.',
         execute: async (e) => {
           await triggerEnemyCast(e, 'SIX-SHOOTER!');
@@ -69,7 +71,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
         name: 'VENOM SHOT',
         color: 'cactus',
         max: 8,
-        icon: '☠️',
+        icon: TILE_SVG.skull,
         desc: 'Deals 18 venom damage to The Stranger.',
         execute: async (e) => {
           await triggerEnemyCast(e, 'VENOM SHOT!');
@@ -89,7 +91,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
         name: 'TNT TOSS',
         color: 'dynamite',
         max: 8,
-        icon: '🧨',
+        icon: powerIcon('dynamite_toss'),
         desc: 'Throws dynamite for 25 explosive damage!',
         execute: async (e) => {
           await triggerEnemyCast(e, 'TNT TOSS!');
@@ -109,7 +111,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
         name: 'HEAVY BLAST',
         color: 'gold',
         max: 10,
-        icon: '💢',
+        icon: powerIcon('sawed_off'),
         desc: 'Blasts for 28 damage & steals 2 energy.',
         execute: async (e) => {
           await triggerEnemyCast(e, 'HEAVY BLAST!');
@@ -135,7 +137,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
         name: 'SNIPE',
         color: 'star',
         max: 9,
-        icon: '🎯',
+        icon: powerIcon('deadeye'),
         desc: 'Precise rifle shot for 26 damage.',
         execute: async (e) => {
           await triggerEnemyCast(e, 'SNIPE!');
@@ -147,7 +149,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
         name: 'TONIC SWIG',
         color: 'tonic',
         max: 9,
-        icon: '🧪',
+        icon: TILE_SVG.tonic,
         desc: 'Heals self for 28 HP.',
         execute: async (e) => {
           await triggerEnemyCast(e, 'TONIC SWIG!');
@@ -168,7 +170,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
         name: 'DUAL VOLLEY',
         color: 'dynamite',
         max: 9,
-        icon: '🧨',
+        icon: powerIcon('fan_hammer'),
         desc: 'Fires both revolvers for 34 damage!',
         execute: async (e) => {
           await triggerEnemyCast(e, 'DUAL VOLLEY!');
@@ -180,7 +182,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
         name: 'DIABLO CURSE',
         color: 'cactus',
         max: 10,
-        icon: '💀',
+        icon: TILE_SVG.skull,
         desc: 'Deals 22 damage & heals El Diablo for 32 HP.',
         execute: async (e) => {
           await triggerEnemyCast(e, 'DIABLO CURSE!');

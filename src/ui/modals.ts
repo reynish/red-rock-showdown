@@ -74,7 +74,7 @@ export function showBountyModal(
         .map(
           (r, i) => `
         <button data-pick="${i}" class="reward-pick wood-btn rounded-xl p-3.5 text-left flex flex-col gap-1.5">
-          <div class="text-3xl">${r.icon}</div>
+          <div class="w-10 h-10 flex items-center justify-center" aria-hidden="true">${r.icon}</div>
           <div class="font-western text-sm text-amber-200">${r.title}</div>
           <div class="text-xs text-amber-100/90 leading-snug font-sans">${r.desc}</div>
         </button>

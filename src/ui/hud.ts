@@ -1,6 +1,6 @@
 import { SoundFX } from '../audio/sound-fx';
 import { getTargetEnemy, state } from '../engine/state';
-import { getEnemySVG } from '../graphics/enemy-sprites';
+import { enemySprite } from '../graphics/enemy-sprites';
 import { MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier } from '../types';
 
 const TIER_ROMAN: Record<AbilityTier, string> = {
@@ -54,8 +54,8 @@ export function renderTopHUD(): void {
 
   const banner = document.getElementById('stage-banner-text');
   if (banner) {
-    const bestSuffix = state.bestEncounter > 1 ? ` • BEST ${state.bestEncounter}` : '';
-    banner.textContent = `STAGE ${state.stage} • LEVEL ${state.encounter}${bestSuffix}`;
+    banner.textContent = `STAGE ${state.stage}`;
+    banner.title = `Level ${state.encounter} • Best ${state.bestEncounter}`;
   }
 
   const pips = document.getElementById('encounter-pips');
@@ -90,57 +90,10 @@ export function renderTopHUD(): void {
 export function updateTurnBadges(): void {
   if (typeof document === 'undefined') return;
 
-  const pBadge = document.getElementById('player-ap-badge');
-  const eBadge = document.getElementById('enemy-ap-badge');
-  const pNum = document.getElementById('player-ap-num');
-  const eNum = document.getElementById('enemy-ap-num');
-  const aura = document.getElementById('hero-aura') as HTMLElement | null;
   const tag = document.getElementById('hero-turn-tag');
-
-  if (state.turn === 'player') {
-    pBadge?.classList.remove('opacity-55');
-    eBadge?.classList.add('opacity-55');
-    if (pNum) pNum.textContent = String(state.ap);
-    if (eNum) eNum.textContent = '0';
-    if (aura) aura.style.opacity = '0.95';
-    if (tag) {
-      tag.textContent = 'YOUR TURN';
-      tag.className =
-        'text-[10px] uppercase tracking-wider px-1.5 rounded bg-sky-700/90 border border-sky-300/60 text-white';
-    }
-  } else {
-    pBadge?.classList.add('opacity-55');
-    eBadge?.classList.remove('opacity-55');
-    if (pNum) pNum.textContent = '0';
-    if (eNum) eNum.textContent = String(state.ap);
-    if (aura) aura.style.opacity = '0.2';
-    if (tag) {
-      tag.textContent = 'ENEMY TURN';
-      tag.className =
-        'text-[10px] uppercase tracking-wider px-1.5 rounded bg-rose-800/90 border border-rose-400/60 text-white';
-    }
-  }
-
-  const renderPips = (activeCount: number, colorCls: string) =>
-    Array.from(
-      { length: 4 },
-      (_, i) =>
-        `<div class="w-2.5 h-2.5 rotate-45 border border-[#1a110b] ${i < activeCount ? colorCls : 'bg-slate-800'}"></div>`,
-    ).join('');
-
-  const pPips = document.getElementById('player-ap-pips');
-  const ePips = document.getElementById('enemy-ap-pips');
-  if (pPips) {
-    pPips.innerHTML = renderPips(
-      state.turn === 'player' ? state.ap : 0,
-      'bg-sky-400 shadow-[0_0_5px_#38bdf8]',
-    );
-  }
-  if (ePips) {
-    ePips.innerHTML = renderPips(
-      state.turn === 'enemy' ? state.ap : 0,
-      'bg-rose-500 shadow-[0_0_5px_#f43f5e]',
-    );
+  if (tag) {
+    tag.textContent = state.turn === 'player' ? 'Your turn' : 'Enemy turn';
+    tag.dataset.turn = state.turn;
   }
 }
 
@@ -149,12 +102,10 @@ export function renderHeroHUD(): void {
 
   const h = state.hero;
   const pct = Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100));
-  const lvEl = document.getElementById('hero-lv');
   const hpFill = document.getElementById('hero-hp-fill');
   const hpText = document.getElementById('hero-hp-text');
   const atkVal = document.getElementById('hero-atk-val');
 
-  if (lvEl) lvEl.textContent = String(h.lv);
   if (hpFill) hpFill.style.width = `${pct}%`;
   if (hpText) hpText.textContent = `${h.hp} / ${h.maxHp}`;
   if (atkVal) atkVal.textContent = String(h.atk);
@@ -183,12 +134,11 @@ export function renderAbilityTray(): void {
   tray.innerHTML = Array.from({ length: MAX_HERO_POWERS }, (_, slotIdx) => {
     const ab = state.hero.abilities[slotIdx];
     if (!ab) {
-      const unlockAtLv = slotIdx * POWER_UNLOCK_INTERVAL + 1;
       return `
-        <div class="locked-ability rounded-lg border-2 border-dashed border-amber-900/70 bg-[#22130a]/80 opacity-70 p-2 flex flex-col items-center justify-center gap-1 min-h-[84px] shadow-inner">
-          <div class="text-sm leading-none text-amber-400/80">🔒 ★</div>
+        <div class="locked-ability rounded-lg border-2 border-dashed border-amber-900/70 bg-[#22130a]/80 p-2 flex flex-col items-center justify-center gap-1 min-h-[84px] shadow-inner">
+          <div class="text-sm leading-none text-amber-400/80">✦</div>
           <div class="font-western text-[9px] sm:text-[10px] tracking-wider text-amber-200/85 text-center leading-tight">
-            UNLOCKS AT LV ${unlockAtLv}
+            STAGE ${slotIdx + 1}
           </div>
         </div>
       `;
@@ -199,11 +149,10 @@ export function renderAbilityTray(): void {
     const tierCls = TIER_BADGE_CLASS[ab.tier];
 
     return `
-      <button type="button" id="ability-card-${ab.id}" aria-expanded="false" aria-controls="power-description"
+      <button type="button" id="ability-card-${ab.id}" aria-label="${ab.name}, ${tierLabel}, ${ab.current} of ${ab.max} gems" aria-expanded="false" aria-controls="power-description"
               class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
         <span class="ability-meta w-full flex items-center justify-between gap-1 px-0.5">
-          <span class="ability-tier text-[8px] font-extrabold tracking-wider px-1.5 py-0.5 rounded border leading-none ${tierCls}">${tierLabel}</span>
-          <span class="text-[10px] font-bold text-white comic-stroke-sm leading-none">${ab.current}/${ab.max}</span>
+          <span data-rank="${tierLabel.slice(5)}" class="ability-tier text-[8px] font-extrabold tracking-wider px-1.5 py-0.5 rounded border leading-none ${tierCls}">${tierLabel}</span>
         </span>
         <span class="ability-name text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</span>
         <span class="ability-icon my-1 flex items-center justify-center" aria-hidden="true">${ab.icon}</span>
@@ -232,32 +181,18 @@ export function renderEnemies(): void {
   if (!stage) return;
 
   const target = getTargetEnemy();
-  const livingCount = state.enemies.filter((e) => e.hp > 0).length;
 
   stage.innerHTML = state.enemies
     .map((e) => {
       const dead = e.hp <= 0;
       const isTarget = target && e.id === target.id;
       const pct = Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100));
-      const widthCls = e.isBoss
-        ? 'w-[185px] sm:w-[215px]'
-        : state.enemies.length === 1
-          ? 'w-[175px]'
-          : 'w-[115px] sm:w-[135px]';
-
       return `
         <button type="button" id="enemy-wrap-${e.id}"
              data-enemy-id="${e.id}"
              aria-label="${e.name}, ${e.hp} of ${e.maxHp} HP" aria-pressed="${Boolean(isTarget)}" ${dead ? 'disabled' : ''}
-             class="enemy-target relative flex flex-col items-center justify-end transition-opacity ${widthCls} ${dead ? 'opacity-25 grayscale' : isTarget ? 'scale-105 z-20' : 'opacity-85 hover:opacity-100 z-10'}">
-          ${
-            isTarget && !dead
-              ? `<span class="target-marker pointer-events-none absolute -top-6 px-2 py-0.5 rounded bg-rose-600 border-2 border-[#1a110b] text-[10px] font-bold text-white shadow animate-bounce">
-                  🎯 TARGET
-                </span>`
-              : ''
-          }
-          ${getEnemySVG(e.sprite)}
+             class="enemy-target relative flex flex-col items-center justify-end transition-opacity ${dead ? 'opacity-25 grayscale' : isTarget ? 'z-20' : 'opacity-85 hover:opacity-100 z-10'}">
+          ${enemySprite(e.sprite)}
           <span class="block w-[82%] h-2.5 bg-[#1a110b] rounded-full border border-[#1a110b] overflow-hidden -mt-2 z-10">
             <span class="block h-full bg-red-500 transition-all duration-300" style="width:${pct}%"></span>
           </span>
@@ -285,7 +220,7 @@ export function renderEnemies(): void {
     if (abRow.contains(openPowerCard)) closePowerDescription();
     if (target) {
       if (target.abilities.length === 0) {
-        abRow.innerHTML = `<div class="no-enemy-powers text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#24130a]/85 border border-amber-900/60 text-amber-200/75">Skull Attacks Only • No Powers</div>`;
+        abRow.innerHTML = '';
       } else {
         abRow.innerHTML = target.abilities
           .map((ab) => {
@@ -294,7 +229,6 @@ export function renderEnemies(): void {
               <button type="button" aria-label="${ab.name}, ${ab.current} of ${ab.max} gems"
                       aria-expanded="false" aria-controls="power-description"
                       class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b from-emerald-600 to-green-900 p-1 flex flex-col items-center shadow-md">
-                <span class="text-[9px] font-bold text-white comic-stroke-sm">${ab.current}/${ab.max}</span>
                 <span class="ability-icon text-lg leading-none my-0.5" aria-hidden="true">${ab.icon}</span>
                 <span class="block w-full h-1.5 bg-[#1a110b] rounded-full overflow-hidden">
                   <span class="block h-full bg-lime-400 transition-all duration-300" style="width:${pct}%"></span>
@@ -315,20 +249,14 @@ export function renderEnemies(): void {
       const eAtk = document.getElementById('enemy-atk-val');
       const eFill = document.getElementById('enemy-hp-fill');
       const eText = document.getElementById('enemy-hp-text');
-      const eLv = document.getElementById('enemy-lv');
 
       if (eName) eName.textContent = target.name;
       if (eAtk) eAtk.textContent = String(target.atk);
       if (eFill) eFill.style.width = `${tPct}%`;
       if (eText) eText.textContent = `${target.hp} / ${target.maxHp}`;
-      if (eLv) eLv.textContent = String(target.lv);
     } else {
       abRow.innerHTML = '';
     }
   }
 
-  const countLabel = document.getElementById('enemy-count-label');
-  if (countLabel) {
-    countLabel.textContent = `${livingCount} ${livingCount === 1 ? 'Outlaw' : 'Outlaws'} Left`;
-  }
 }

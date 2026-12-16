@@ -2,16 +2,12 @@ import './styles/main.css';
 import { SoundFX } from './audio/sound-fx';
 import { attemptSwap, startNewGame } from './engine/combat';
 import { state } from './engine/state';
-import { BACKDROP_SVG } from './graphics/backdrop';
 import { HERO_STAGE_HTML } from './graphics/hero-sprites';
 import { initBoardInput } from './ui/board-view';
 import { initPowerDescriptions } from './ui/hud';
 import { hideModal, showFieldGuide } from './ui/modals';
 
 function mountStaticGraphics(): void {
-  const backdropRoot = document.getElementById('backdrop-root');
-  if (backdropRoot) backdropRoot.innerHTML = BACKDROP_SVG;
-
   const heroStage = document.getElementById('hero-stage');
   if (heroStage) heroStage.innerHTML = HERO_STAGE_HTML;
 }

@@ -35,39 +35,11 @@ body {
 .arena {
   grid-template: "hero board enemy" minmax(0, 1fr) /
     minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-  min-height: 260px;
+  min-height: 0;
 }
 
 .hero-column { grid-area: hero; }
 .enemy-column { grid-area: enemy; }
-
-#hero-stage, #enemy-stage {
-  container-type: size;
-}
-
-#hero-aura, #hero-sprite-wrap, .enemy-target {
-  max-width: 100%;
-}
-
-#hero-aura {
-  max-height: 90cqh;
-}
-
-#hero-sprite-wrap {
-  max-height: 100cqh;
-}
-
-#hero-sprite-wrap svg {
-  max-height: 100cqh;
-}
-
-.enemy-target {
-  min-width: 0;
-}
-
-.enemy-target svg {
-  max-height: max(16px, calc(100cqh - 24px));
-}
 
 #modal-overlay {
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
@@ -147,25 +119,16 @@ body {
   --grid-padding: 4px;
   --grid-edge: 2px;
   --tile-gap: 3px;
-  --ap-height: 44px;
-  --ap-gap: 4px;
   --board-border: calc(2 * (var(--frame-edge) + var(--frame-padding) + var(--grid-edge) + var(--grid-padding)));
   --board-width-chrome: calc(var(--board-border) + 7 * var(--tile-gap));
   --board-height-chrome: calc(var(--board-border) + 6 * var(--tile-gap));
   /* Use the same track size on both axes, after reserving space for borders and gaps. */
   --tile-size: max(0px, min(
     calc((100cqw - var(--board-width-chrome)) / 8),
-    calc((100cqh - var(--board-height-chrome) - var(--ap-height) - var(--ap-gap)) / 7),
-    calc((540px - var(--board-width-chrome)) / 8)
+    calc((100cqh - var(--board-height-chrome)) / 7)
   ));
   width: calc(8 * var(--tile-size) + var(--board-width-chrome));
   display: grid;
-  gap: var(--ap-gap);
-}
-
-.board-ap {
-  height: var(--ap-height);
-  padding-inline: 8px;
 }
 
 .board-frame {
@@ -260,17 +223,6 @@ body {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-5px); }
   75% { transform: translateX(5px); }
-}
-
-/* Hero Arcane Aura */
-.arcane-aura {
-  transition: opacity 0.4s ease, transform 0.4s ease;
-  animation: spinSlow 22s linear infinite;
-  filter: drop-shadow(0 0 10px rgba(103, 232, 249, 0.85));
-}
-@keyframes spinSlow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
 }
 
 /* Character Animations */
@@ -400,25 +352,6 @@ body {
   100% { transform: scale(1); filter: brightness(1); }
 }
 
-/* Tumbleweed subtle drift */
-.tumbleweed {
-  animation: tumbleDrift 26s linear infinite;
-}
-@keyframes tumbleDrift {
-  0% { transform: translateX(-10vw) rotate(0deg); opacity: 0.75; }
-  100% { transform: translateX(110vw) rotate(720deg); opacity: 0.75; }
-}
-
-/* Diamond Badge */
-.diamond-badge {
-  transform: rotate(45deg);
-  border: 2.5px solid #1a110b;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.6), inset 0 2px 0 rgba(255, 255, 255, 0.35);
-}
-.diamond-inner {
-  transform: rotate(-45deg);
-}
-
 @media (max-width: 820px), (max-height: 520px) {
   .game-header {
     padding: 4px 8px;
@@ -473,232 +406,228 @@ body {
     padding-inline: 8px;
   }
 
-  .combatant .wood-panel {
-    padding: 4px 5px;
-    gap: 6px;
-  }
-
-  .combatant-stats {
-    flex-wrap: wrap;
-    column-gap: 4px;
-  }
-
-  .level-marker {
-    width: 23px;
-    height: 23px;
-    margin: 0;
-  }
-
-  .level-marker .diamond-badge {
-    width: 21px;
-    height: 21px;
-  }
-
-  .level-marker .diamond-inner > div {
-    font-size: 7px;
-    line-height: 1;
-  }
-
-  .level-marker #hero-lv, .level-marker #enemy-lv {
-    font-size: 9px;
-  }
-
-  #hero-stage, #enemy-stage {
-    min-height: 52px;
-  }
-
-  #hero-aura, .target-hint {
-    display: none;
-  }
-
-  .enemy-target[aria-pressed="true"] {
-    scale: 1;
-  }
-
-  #enemy-stage:has(.enemy-target + .enemy-target) .enemy-target {
-    flex: 1 1 0;
-    min-height: 44px;
-    max-width: 115px;
-  }
-
-  .target-marker {
-    top: -15px;
-    font-size: 8px;
-    padding: 0 3px;
-    white-space: nowrap;
-  }
-
-  #enemy-ability-row {
-    gap: 4px;
-    margin-bottom: 3px;
-    padding-inline: 0;
-  }
-
-  .no-enemy-powers {
-    font-size: 8px;
-    padding-inline: 3px;
-  }
-
-  #enemy-ability-row .ability-card {
-    width: 44px;
-    padding: 2px;
-  }
-
-  .ability-icon {
-    margin: 0;
-  }
-
-  .ability-icon svg {
-    width: 19px;
-    height: 19px;
-  }
-
   .board-stack {
     --frame-edge: 3px;
     --frame-padding: 3px;
     --grid-padding: 3px;
     --grid-edge: 1px;
     --tile-gap: 2px;
-    --ap-height: 30px;
-    --ap-gap: 3px;
   }
 
-  .board-ap .diamond-badge {
-    width: 20px;
-    height: 20px;
-  }
+}
 
-  .board-ap .diamond-inner > div {
-    font-size: 7px;
-    line-height: 1;
-  }
+/* The banner doubles as the turn indicator. */
+.game-header { padding-top: 0; }
+.stage-banner {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 16px;
+  border-radius: 0 0 10px 10px;
+}
+#encounter-pips { grid-row: 2; justify-content: center; }
+#hero-turn-tag {
+  grid-area: 1 / 2 / 3;
+  color: #baf4ff;
+  background: #183745;
+  border: 1px solid #dda966;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font: bold 13px 'Oswald', sans-serif;
+  text-transform: uppercase;
+}
+#hero-turn-tag[data-turn="enemy"] { background: #77251c; color: #fff1c7; }
 
-  .board-ap .diamond-inner > div:first-child {
+.arena { --cards: clamp(80px, 14dvh, 124px); max-width: 1920px; }
+.combatant { min-height: 0; min-width: 0; }
+#hero-stage, #enemy-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  container-type: size;
+}
+#hero-sprite-wrap, .enemy-target {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  filter: drop-shadow(0 4px 2px #401c1280);
+}
+#hero-sprite-wrap { width: min(100%, 53.46cqh); height: auto; }
+#hero-sprite-wrap img, .enemy-target img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+.enemy-target:only-child span { display: none; }
+.enemy-target:not(:only-child) img { height: calc(100% - 12px); }
+.enemy-target:not(:only-child)[aria-pressed=true] {
+  filter: drop-shadow(0 0 4px #ffdb68);
+}
+.enemy-target:not(:only-child)[aria-pressed=true] > span { outline: 2px solid #ffdf89; }
+#enemy-ability-row { display: flex; justify-content: center; gap: 4px; z-index: 22; }
+#enemy-ability-row .ability-card { width: clamp(34px, 6vw, 64px); }
+#enemy-ability-row :is(svg, .power-art) { width: 24px; height: 24px; }
+
+.vitals {
+  position: relative;
+  font-size: clamp(12px, 1.25vw, 20px);
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #fff0cc;
+  text-shadow: 0 2px 2px #260e07;
+  margin-top: 4px;
+}
+.nameplate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  background: linear-gradient(#583520, #28160f);
+  padding: 1px 7%;
+  margin-inline: 3%;
+  border: 2px solid #26150e;
+  border-bottom: none;
+  border-radius: 9px 9px 0 0;
+}
+.attack { flex: none; color: #ffda83; }
+.health {
+  position: relative;
+  height: 1.95em;
+  background: #321f19;
+  border: 2px solid #27150b;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px #d79859, 0 2px #522c17;
+  padding: 2px;
+}
+.health > div {
+  height: 100%;
+  background: linear-gradient(#ff8970, #e24934 16%, #d43624 55%, #a7221b 56%, #821911);
+  transition: width .3s;
+}
+.health > span:first-of-type {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  line-height: 1;
+  text-shadow: 1px 1px 1px #240d03, -1px -1px 1px #240d03;
+}
+.health::before { content: '♥'; position: absolute; left: 6%; top: 50%; transform: translateY(-50%); }
+#hero-shield-badge { position: absolute; right: 0; bottom: 200%; background: #135649; padding: 1px 5px; border-radius: 4px; }
+
+#ability-tray { grid-auto-rows: var(--cards); padding-bottom: 0; }
+#ability-tray > * {
+  min-height: 0;
+  padding: 4px;
+  box-shadow: inset 0 0 0 1px #ffdf9299, inset 0 -5px #1e10094d, 0 2px #341c0f;
+}
+.ability-meta { position: absolute; top: 38%; left: 4px; width: auto; }
+.ability-name { font-size: clamp(11px, 1.1vw, 16px); line-height: 1.15; white-space: normal; }
+#ability-tray .ability-icon { flex: 1; min-height: 0; margin: 0; }
+#ability-tray .power-art { width: calc(var(--cards) * .5); height: 100%; }
+.ability-meter { flex: none; }
+
+@media (orientation: portrait) {
+  .arena {
+    --cards: clamp(70px, 11dvh, 116px);
+    grid-template: "hero enemy" minmax(0, 1fr) "board board" min(66%, calc(87.5vw + var(--cards))) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #enemy-ability-row { position: absolute; right: 0; top: 0; flex-direction: column; }
+  #enemy-ability-row .ability-card { padding: 1px; }
+  #enemy-ability-row :is(svg, .power-art) { height: 20px; }
+  #ability-tray { max-width: 100%; }
+}
+@media (max-width: 520px) {
+  .game-header { padding-inline: 4px; }
+  .stage-banner { padding-inline: 12px; column-gap: 5px; }
+  #hero-turn-tag { font-size: 10px; padding: 2px; }
+  .nameplate { padding-inline: 4px; margin-inline: 1%; }
+  .ability-name { font-family: 'Oswald', sans-serif; font-weight: bold; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .arena { --cards: 58px; padding-bottom: 4px; }
+  .board-area { gap: 3px; }
+  #ability-tray { gap: 4px; }
+  #ability-tray > * { padding: 2px; }
+  .ability-name { font: bold 10px/1 'Oswald', sans-serif; }
+  .ability-meter { height: 5px; }
+  .ability-meta { left: 0; }
+  .nameplate { padding-inline: 4px; }
+}
+
+/* Keep the tier clear of the icon on narrow cards. */
+#ability-tray { container-type: inline-size; }
+@container (max-width: 410px) {
+  .ability-tier { font-size: 0; padding: 0; border: none; }
+  .ability-meta { left: 5px; top: 45%; }
+  .ability-tier::after {
+    content: attr(data-rank);
+    display: block;
     font-size: 10px;
-  }
-
-  .board-ap [id$="-ap-pips"] {
-    gap: 3px;
-    padding: 3px 5px;
-  }
-
-  .board-ap [id$="-ap-pips"] > div {
-    width: 6px;
-    height: 6px;
-  }
-
-  #ability-tray {
-    gap: 4px;
-    grid-auto-rows: 46px;
-    padding-bottom: 0;
-  }
-
-  #ability-tray .ability-card {
-    display: grid;
-    grid-template: "icon meta" auto "icon name" auto "meter meter" 4px / auto minmax(0, 1fr);
-    column-gap: 3px;
-    align-content: center;
-    padding: 3px;
-  }
-
-  #ability-tray .ability-icon { grid-area: icon; }
-  #ability-tray .ability-meta { grid-area: meta; }
-
-  #ability-tray .ability-name {
-    grid-area: name;
-    margin: 0;
-    text-align: left;
-    font-size: 9px;
-  }
-
-  #ability-tray .ability-meter {
-    grid-area: meter;
-    height: 4px;
-    margin-top: 1px;
-  }
-
-  .locked-ability {
-    min-height: 0;
-    min-width: 0;
     padding: 2px;
   }
 }
-
-@media (orientation: portrait) and (max-width: 820px) {
-  .arena {
-    grid-template-areas: "hero enemy" "board board";
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    max-width: 640px;
-    max-height: 760px;
-    min-height: 520px;
-    margin-block: auto;
-  }
-
-  .combatant {
-    min-height: 148px;
-  }
-
-  #enemy-stage {
-    min-height: 72px;
-  }
-
-  #ability-tray .ability-name {
-    font-size: 10px;
-  }
-
-  .board-area {
-    max-height: min(100%, calc(87.5vw + 76px), 557px);
-  }
+@media (orientation: portrait) {
+  .enemy-column:has(#enemy-ability-row > button) #enemy-stage { margin-right: max(38px, 7vw); }
 }
 
-@media (orientation: landscape) and (max-height: 520px) {
-  .arena {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 3.6fr) minmax(0, 1fr);
+/* Keep both ends of Main Street in frame. In portrait the street ends
+   beneath the fighters, with the board sitting on darker timber. */
+#backdrop-root {
+  background: repeating-linear-gradient(0deg, #190e09 0 3px, #60331d 4px, #3e2215 7px, #321a10 65px);
+}
+#backdrop-root::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#ffecd314, #ffe2b944 55%, #fbd8a62b),
+    url('/art/main-street.webp') center / 100% 100% no-repeat;
+  filter: saturate(.76);
+}
+@media (orientation: portrait) {
+  #backdrop-root::before {
+    bottom: min(61dvh, calc(87.5vw + clamp(70px, 11dvh, 116px)));
+    background-size: 100% 100%, max(100%, 65dvh) 100%;
+    mask-image: linear-gradient(black 93%, transparent);
   }
 }
-
-@media (orientation: landscape) and (max-height: 520px) and (max-width: 860px) {
-  #enemy-stage:has(.enemy-target:nth-child(3)) {
-    flex-wrap: wrap;
-    align-content: end;
-    row-gap: 16px;
-    padding-inline: 0;
-  }
-
-  #enemy-stage:has(.enemy-target:nth-child(3)) .enemy-target {
-    min-width: 44px;
-    max-width: 64px;
-  }
-
-  #enemy-stage:has(.enemy-target:nth-child(3)) svg {
-    max-height: 42px;
-  }
+#hero-stage::before, #enemy-stage::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: min(100%, 62cqh);
+  height: 6%;
+  background: radial-gradient(ellipse, #481f0eb0, transparent 70%);
+}
+.power-art { width: 36px; height: 36px; object-fit: contain; }
+#ability-tray .ability-card {
+  background-image: radial-gradient(ellipse at 50% 60%, #fff5ba99, transparent 59%),
+    linear-gradient(var(--tw-gradient-stops));
+}
+#ability-tray .ability-name {
+  background: #210f0b80;
+  border-block: 1px solid #ffdd974d;
+  padding-block: 1px;
+}
+.locked-ability {
+  background: repeating-linear-gradient(115deg, #472518, #472518 3px, #412114 3px, #412114 6px);
+}
+.wood-btn, .stage-banner {
+  background:
+    repeating-linear-gradient(178deg, transparent 0 5px, #2b0f0529 6px 7px, transparent 8px 12px),
+    linear-gradient(#a66338, #67351d);
+  border-color: #341c12;
+  box-shadow: inset 0 0 0 1px #f3c485, inset 0 -4px #451f13, 0 3px 0 #27130e, 0 5px 8px #21100955;
 }
 
-@media (orientation: landscape) and (max-height: 400px) {
-  .board-area {
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(66px, 12vw, 104px);
-    align-items: center;
-  }
-
-  .board-space {
-    align-self: stretch;
-  }
-
-  #ability-tray {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  #ability-tray .ability-card {
-    grid-template-areas: "icon meta" "name name" "meter meter";
-  }
-
-  #ability-tray .ability-meta {
-    justify-content: flex-end;
-  }
-
-  #ability-tray .ability-tier {
-    display: none;
-  }
+#stage-banner-text, .ability-name, .locked-ability {
+  paint-order: stroke fill;
+  font-weight: 700;
+  color: #fff1c6;
+  text-shadow: 0 1px 2px #210f0b;
 }
