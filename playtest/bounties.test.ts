@@ -17,20 +17,20 @@ test('bounties stack independently and heal using updated stats', () => {
   const h = state.hero;
   h.hp = 1;
   pick('iron_constitution');
-  assert.equal(h.hp, 33);
+  assert.equal(h.hp, 64);
   pick('iron_constitution');
-  assert.equal(h.hp, 69);
+  assert.equal(h.hp, 136);
   pick('saloon_tonic');
-  assert.equal(h.hp, 117);
+  assert.equal(h.hp, 220);
   pick('saloon_tonic');
-  assert.equal(h.hp, 177);
+  assert.equal(h.hp, 240);
   for (const id of ['iron_sights', 'hollow_points']) {
     pick(id);
     pick(id);
   }
-  assert.deepEqual([h.hp, h.maxHp, h.atk, h.bountyHealPct, h.abilityMult], [240, 240, 26, 25, 1.5]);
+  assert.deepEqual([h.hp, h.maxHp, h.atk, h.bountyHealPct, h.abilityMult], [240, 240, 26, 40, 1.5]);
   startNewGame();
-  assert.equal(state.hero.bountyHealPct, 15);
+  assert.equal(state.hero.bountyHealPct, 30);
 });
 
 test('capped healing leaves three distinct usable choices', () => {

@@ -305,7 +305,7 @@ export function choosePower(
 
   state.hero.hp = Math.min(
     state.hero.maxHp,
-    state.hero.hp + Math.round(state.hero.maxHp * 0.2),
+    state.hero.hp + Math.round(state.hero.maxHp * 0.35),
   );
   state.hero.lv++;
   SoundFX.extraTurn();
@@ -374,7 +374,7 @@ export function startNewGame(): void {
     maxHp: 180,
     atk: 18,
     shield: 0,
-    bountyHealPct: 15,
+    bountyHealPct: 30,
     abilityMult: 1,
     abilities: createStarterAbilities(),
   };
