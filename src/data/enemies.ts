@@ -245,8 +245,8 @@ export function getEncounterWave(level: number): EnemySpriteType[] {
 export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
   const id = `enemy-${level}-${Math.random().toString(36).slice(2, 6)}`;
   const d = ENEMY_DEFS[key];
-  const hpScale = 1 + (level - 1) * 0.065 + Math.max(0, level - 15) * 0.035;
-  const atkScale = 1 + (level - 1) * 0.045 + Math.max(0, level - 15) * 0.025;
+  const hpScale = 1 + (level - 1) * 0.04;
+  const atkScale = 1 + (level - 1) * 0.03;
   const scaledHp = Math.round(d.hp * hpScale);
   const maxReduction = level > 15 ? Math.min(2, Math.floor((level - 11) / 5)) : 0;
   return {
