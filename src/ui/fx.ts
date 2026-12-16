@@ -1,5 +1,5 @@
 import type { Enemy } from '../types';
-import { wait } from '../engine/state';
+import { state, wait } from '../engine/state';
 
 export function triggerHeroShootAnim(): void {
   if (typeof document === 'undefined') return;
@@ -16,6 +16,29 @@ export function triggerHeroShootAnim(): void {
   }
 }
 
+// Keep consecutive powers visible independently of combo and extra-turn callouts.
+function announceCast(side: 'hero' | 'enemy', caster: string, label: string): void {
+  const frame = document.getElementById('callout-layer')?.parentElement;
+  if (!frame) return;
+  let rail = frame.querySelector('.cast-notices');
+  if (!rail) {
+    rail = document.createElement('div');
+    rail.className = 'cast-notices';
+    rail.setAttribute('role', 'log');
+    frame.append(rail);
+  }
+  const notice = document.createElement('div');
+  notice.className = `cast-ticket cast-${side}`;
+  const who = document.createElement('span');
+  who.textContent = caster;
+  const power = document.createElement('strong');
+  power.textContent = label;
+  notice.append(who, power);
+  if (rail.childElementCount >= 2) rail.firstElementChild?.remove();
+  rail.append(notice);
+  setTimeout(() => notice.remove(), state.speedMult === 2 ? 900 : 1250);
+}
+
 export async function triggerHeroCast(abilityId: string, label: string): Promise<void> {
   if (typeof document === 'undefined') return;
   const card = document.getElementById(`ability-card-${abilityId}`);
@@ -24,7 +47,7 @@ export async function triggerHeroCast(abilityId: string, label: string): Promise
     void card.offsetWidth;
     card.classList.add('card-fire-glow');
   }
-  showCallout(label, 'text-yellow-300');
+  announceCast('hero', document.getElementById('hero-name')?.textContent || 'The Stranger', label);
   await wait(420);
 }
 
@@ -36,7 +59,7 @@ export async function triggerEnemyCast(enemy: Enemy, label: string): Promise<voi
     void wrap.offsetWidth;
     wrap.classList.add('char-recoil-left');
   }
-  showCallout(`${enemy.name.split(' ')[0]}: ${label}`, 'text-rose-400');
+  announceCast('enemy', enemy.name, label);
   await wait(420);
 }
 
@@ -70,4 +93,38 @@ export function spawnFloatText(containerId: string, text: string, colorClass: st
   el.textContent = text;
   host.appendChild(el);
   setTimeout(() => el.remove(), 1000);
+}
+
+// Enemy buttons are rebuilt on every HUD refresh. Keep impacts on the stable column.
+export function showHit(targetId: string, damage: number, absorbed = 0): void {
+  if (typeof document === 'undefined') return;
+  const target = document.getElementById(targetId);
+  const column = target?.closest('.combatant');
+  if (!target || !column) return;
+  const hero = targetId === 'hero-sprite-wrap';
+  const rect = target.getBoundingClientRect();
+  const bounds = column.getBoundingClientRect();
+  const hit = document.createElement('div');
+  hit.className = 'hit-burst';
+  hit.dataset.target = targetId;
+  column.querySelector(`.hit-burst[data-target="${CSS.escape(targetId)}"]`)?.remove();
+  hit.setAttribute('aria-hidden', 'true');
+  hit.style.left = `${rect.left - bounds.left + rect.width / 2}px`;
+  hit.style.top = `${rect.bottom - bounds.top - Math.min(rect.height, rect.width * 1.8) * 0.55}px`;
+  hit.style.setProperty('--impact', damage === 0 ? '#83edff' : hero ? '#ff7352' : '#ffd152');
+  hit.style.setProperty('--duration', `${360 / state.speedMult}ms`);
+  const number = document.createElement('strong');
+  number.textContent = damage ? `−${damage}` : '';
+  if (absorbed) {
+    const block = document.createElement('small');
+    block.textContent = `🛡 −${absorbed}`;
+    number.append(block);
+  }
+  hit.append(number);
+  column.append(hit);
+  target.classList.remove('char-hit');
+  void target.offsetWidth;
+  target.classList.add('char-hit');
+  target.style.setProperty('--hit-time', `${340 / state.speedMult}ms`);
+  setTimeout(() => hit.remove(), 850);
 }

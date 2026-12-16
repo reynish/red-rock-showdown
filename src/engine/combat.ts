@@ -3,7 +3,8 @@ import { createStarterAbilities, rollPowerDraftChoices } from '../data/abilities
 import { rollBountyChoices } from '../data/bounties';
 import { getEncounterWave, makeEnemy } from '../data/enemies';
 import { MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type TileType } from '../types';
-import { renderBoard } from '../ui/board-view';
+import { playMatch } from '../ui/match';
+import { renderBoard, renderSwap } from '../ui/board-view';
 import { showCallout } from '../ui/fx';
 import {
   renderAbilityTray,
@@ -103,7 +104,7 @@ async function runEnemyAI(): Promise<void> {
 
   swapCells(state.board, best.r1, best.c1, best.r2, best.c2);
   SoundFX.swap();
-  renderBoard();
+  renderSwap(best.r1, best.c1, best.r2, best.c2);
   await wait(160);
   await resolveCascades();
 }
@@ -119,28 +120,17 @@ async function resolveCascades(): Promise<void> {
     combo++;
     if (res.hasExtraTurn) earnedExtraTurn = true;
 
-    if (typeof document !== 'undefined') {
-      res.matchedList.forEach(({ r, c }) => {
-        document.getElementById(`tile-${r}-${c}`)?.classList.add('tile-matched');
-      });
-    }
+    const matchMs = playMatch(res, combo);
 
     const counts: Partial<Record<TileType, number>> = {};
     res.matchedList.forEach(({ type }) => {
       counts[type] = (counts[type] ?? 0) + 1;
     });
 
+    await wait(matchMs);
+
     if (counts.skull) {
       SoundFX.gunshot();
-      showCallout(combo > 1 ? `ATTACK! x${combo}` : 'ATTACK!', 'text-amber-200', true);
-    } else {
-      SoundFX.coinMatch(combo);
-      if (combo > 1) showCallout(`CASCADE x${combo}!`, 'text-yellow-300');
-    }
-
-    await wait(270);
-
-    if (counts.skull) {
       const sizeMult = counts.skull === 4 ? 1.45 : counts.skull >= 5 ? 1.9 : 1;
       const comboMult = 1 + (combo - 1) * 0.2;
       if (state.turn === 'player') {
@@ -231,7 +221,8 @@ export async function attemptSwap(
   SoundFX.swap();
 
   swapCells(state.board, r1, c1, r2, c2);
-  renderBoard();
+  renderSwap(r1, c1, r2, c2);
+  await wait(160);
 
   const check = findMatches(state.board);
   if (check.matchedList.length === 0) {
@@ -240,9 +231,10 @@ export async function attemptSwap(
       document.getElementById(`tile-${r1}-${c1}`)?.classList.add('tile-invalid');
       document.getElementById(`tile-${r2}-${c2}`)?.classList.add('tile-invalid');
     }
-    await wait(240);
+    await wait(160);
     swapCells(state.board, r1, c1, r2, c2);
-    renderBoard();
+    renderSwap(r1, c1, r2, c2);
+    await wait(160);
     state.isBusy = false;
     return;
   }

@@ -116,7 +116,7 @@ function silenceHeadlessAudio(): void {
   SoundFX.select = noop;
   SoundFX.swap = noop;
   SoundFX.invalid = noop;
-  SoundFX.coinMatch = noop;
+  SoundFX.match = noop;
   SoundFX.gunshot = noop;
   SoundFX.boom = noop;
   SoundFX.heal = noop;

@@ -2,7 +2,7 @@ import { COLS, ROWS, type Enemy } from '../types';
 import { applyGravityAndRefill } from './board';
 import { getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
-import { spawnFloatText, triggerHeroShootAnim } from '../ui/fx';
+import { showHit, spawnFloatText, triggerHeroShootAnim } from '../ui/fx';
 import { renderEnemies, renderHeroHUD } from '../ui/hud';
 
 export function dealDamageToEnemy(enemy: Enemy | null, amount: number): void {
@@ -10,42 +10,21 @@ export function dealDamageToEnemy(enemy: Enemy | null, amount: number): void {
   const dmg = Math.max(1, Math.round(amount));
   enemy.hp = Math.max(0, enemy.hp - dmg);
   triggerHeroShootAnim();
-  spawnFloatText(`enemy-wrap-${enemy.id}`, `-${dmg}`, 'text-amber-300');
-  if (typeof document !== 'undefined') {
-    const wrap = document.getElementById(`enemy-wrap-${enemy.id}`);
-    if (wrap) {
-      wrap.classList.remove('char-hit');
-      void wrap.offsetWidth;
-      wrap.classList.add('char-hit');
-    }
-  }
   if (enemy.hp === 0 && enemy.id === state.targetEnemyId) {
     getTargetEnemy();
   }
   renderEnemies();
+  showHit(`enemy-wrap-${enemy.id}`, dmg);
 }
 
 export function dealDamageToHero(amount: number): void {
   if (state.hero.hp <= 0) return;
   let dmg = Math.max(1, Math.round(amount));
-  if (state.hero.shield > 0) {
-    const absorbed = Math.min(state.hero.shield, dmg);
-    state.hero.shield -= absorbed;
-    dmg -= absorbed;
-    if (absorbed > 0) spawnFloatText('hero-stage', `🛡️ -${absorbed}`, 'text-sky-300');
-  }
-  if (dmg > 0) {
-    state.hero.hp = Math.max(0, state.hero.hp - dmg);
-    spawnFloatText('hero-stage', `-${dmg}`, 'text-rose-400');
-    if (typeof document !== 'undefined') {
-      const wrap = document.getElementById('hero-sprite-wrap');
-      if (wrap) {
-        wrap.classList.remove('char-hit');
-        void wrap.offsetWidth;
-        wrap.classList.add('char-hit');
-      }
-    }
-  }
+  const absorbed = Math.min(state.hero.shield, dmg);
+  state.hero.shield -= absorbed;
+  dmg -= absorbed;
+  state.hero.hp = Math.max(0, state.hero.hp - dmg);
+  showHit('hero-sprite-wrap', dmg, absorbed);
   renderHeroHUD();
 }
 
