@@ -1,0 +1,6 @@
+# Orca project configuration.
+# Use `npm ci` (not `npm install`) for worktree setup so the lockfile is
+# never modified — a rewritten package-lock.json dirties fresh worktrees
+# and blocks Orca cleanup.
+scripts:
+  setup: npm ci
