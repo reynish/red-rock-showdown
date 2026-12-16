@@ -35,3 +35,10 @@ Wild West Match-3 Tactical RPG (`Deadeye Duel`) — Vite, TypeScript, Tailwind C
 - Preserve `typeof document === 'undefined'` / `typeof window === 'undefined'` guards in `ui/` and `audio/` so `engine/` runs headlessly in Node.
 - Keep `base: './'` in `vite.config.ts` for GitHub Pages asset paths.
 - Run `npm run build` before committing; pushes to `main` auto-deploy `dist/` via `.github/workflows/deploy-pages.yml`.
+
+## CI and release checklist
+
+- Use Node 22 and `npm ci`. Run `npm test` and `npm run build` before committing. Keep regression tests deterministic.
+- For gameplay or balance changes run `npm run smoke` and review both batches as described above. GitHub Actions also runs both on every PR and main build. Inspect the job summary before merging.
+- For release changes verify `RELEASE_BUILD=true npm run build` twice with full history. Compare the Field Guide and game-version meta tag against package major.minor and `git rev-list --count HEAD`. Preserve main history and avoid automated version commits.
+- Check the PR with `gh pr checks`. Only the current main commit may deploy through the gated Pages job.
