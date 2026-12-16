@@ -8,21 +8,23 @@ type SwapHandler = (r1: number, c1: number, r2: number, c2: number) => void;
 let onSwapRequest: SwapHandler | null = null;
 let suppressDragClick = false;
 
-export function renderBoard(spawnedSet: Set<string> | null = null): void {
+export function renderBoard(falls: ReadonlyMap<string, number> | null = null): void {
   if (typeof document === 'undefined') return;
   const grid = document.getElementById('board-grid');
   if (!grid) return;
+  grid.style.setProperty('--beat', state.instantMode ? '0ms' : `${1 / state.speedMult}ms`);
   grid.innerHTML = '';
 
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const type = state.board[r][c];
       const isSel = state.selected && state.selected.r === r && state.selected.c === c;
-      const isSpawn = spawnedSet !== null && spawnedSet.has(`${r},${c}`);
+      const distance = falls?.get(`${r},${c}`);
 
       const cell = document.createElement('div');
       cell.id = `tile-${r}-${c}`;
-      cell.className = `tile-cell ${isSel ? 'tile-selected' : ''} ${isSpawn ? 'tile-spawn' : ''}`;
+      cell.className = `tile-cell ${isSel ? 'tile-selected' : ''} ${distance ? 'tile-spawn' : ''}`;
+      if (distance) cell.style.setProperty('--fall', String(distance));
       cell.innerHTML = type ? TILE_SVG[type] : '';
 
       cell.addEventListener('click', (e) => {
@@ -40,6 +42,18 @@ export function renderBoard(spawnedSet: Set<string> | null = null): void {
 
       grid.appendChild(cell);
     }
+  }
+}
+
+export function renderSwap(r1: number, c1: number, r2: number, c2: number): void {
+  renderBoard();
+  if (typeof document === 'undefined' || state.instantMode) return;
+  for (const [r, c, dy, dx] of [[r1, c1, r2 - r1, c2 - c1], [r2, c2, r1 - r2, c1 - c2]]) {
+    const tile = document.getElementById(`tile-${r}-${c}`);
+    if (!tile) continue;
+    tile.style.setProperty('--dx', String(dx));
+    tile.style.setProperty('--dy', String(dy));
+    tile.classList.add('tile-swap');
   }
 }
 

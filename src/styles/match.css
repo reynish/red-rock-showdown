@@ -1,0 +1,151 @@
+.board-inner {
+  position: relative;
+  overflow: hidden;
+  --step: calc(var(--tile-size) + var(--tile-gap));
+}
+
+.tile-swap {
+  animation: slide-swap calc(145 * var(--beat)) cubic-bezier(.25,.6,.35,1);
+}
+
+@keyframes slide-swap {
+  from { translate: calc(var(--dx) * var(--step)) calc(var(--dy) * var(--step)); }
+  48% { scale: .88; }
+}
+
+.tile-spawn {
+  animation: settle calc(205 * var(--beat)) ease-in;
+}
+
+@keyframes settle {
+  from { translate: 0 calc(-1 * var(--fall) * var(--step)); }
+  78% { translate: 0 4%; scale: 1.04 .94; animation-timing-function: ease-out; }
+  92% { translate: 0 -2%; }
+}
+
+.match-line, .match-pop::before, .match-pop::after, .match-banner {
+  position: absolute;
+  pointer-events: none;
+}
+
+.match-line {
+  inset: 2%;
+  z-index: 14;
+  border-radius: calc(.18 * var(--tile-size));
+  border: calc(1.5px + var(--rank) * 1px) solid #fff5c4;
+  box-shadow: inset 0 0 12px var(--tint), 0 0 calc(6px + var(--boost) * 3px) var(--tint);
+  background: color-mix(in srgb, var(--tint) 24%, transparent);
+  animation: match-flare var(--match-time) ease-out forwards;
+}
+
+@keyframes match-flare {
+  0% { opacity: .45; }
+  28% { opacity: 1; }
+  48% { background: var(--tint); opacity: .85; }
+  85%, 100% { opacity: 0; scale: calc(1.02 + var(--rank) * .035); }
+}
+
+.tile-cell.match-pop {
+  z-index: 15;
+  background: transparent;
+  border-color: transparent;
+}
+
+.match-pop > svg { animation: match-collapse var(--match-time) ease-in forwards; }
+
+@keyframes match-collapse {
+  35% { scale: 1.15; filter: brightness(1.65); }
+  66%, 100% { scale: .15; opacity: 0; }
+}
+
+.match-pop::before, .match-pop::after {
+  content: "";
+  inset: 6%;
+  animation: match-sparks var(--match-time) ease-out forwards;
+}
+
+.match-pop::before {
+  border: 2px solid var(--tint);
+  border-radius: 50%;
+  box-shadow: 0 0 7px var(--tint), inset 0 0 5px #fff6b0;
+}
+
+.match-pop::after {
+  background: radial-gradient(circle, #fff 20%, #fff6aa 45%, var(--tint) 70%);
+  clip-path: polygon(50% 0,56% 37%,85% 14%,63% 44%,100% 50%,64% 56%,86% 86%,56% 64%,50% 100%,44% 64%,14% 86%,36% 56%,0 50%,36% 44%,14% 14%,44% 36%);
+}
+
+.match-hit::before {
+  outline: 1px dashed #ffdd7b;
+  outline-offset: 4px;
+}
+
+.match-hit::after { rotate: 20deg; inset: -8%; }
+
+@keyframes match-sparks {
+  0%, 32% { scale: .25; opacity: 0; }
+  54% { scale: 1; opacity: 1; }
+  100% { scale: calc(1.48 + .19 * var(--boost)); opacity: 0; }
+}
+
+.match-banner {
+  z-index: 20;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: 95%;
+  padding: .12em .7em;
+  border: 2px solid var(--accent);
+  border-radius: .35em;
+  background: #2a140bf5;
+  box-shadow: 0 3px 0 #160c07, 0 0 0 2px #160c07;
+  color: var(--accent);
+  font-size: clamp(12px, calc(var(--tile-size) * .34), 30px);
+  text-align: center;
+  text-transform: uppercase;
+  line-height: 1.15;
+  animation: match-stamp var(--lifetime) ease-out forwards;
+}
+
+@keyframes match-stamp {
+  from { scale: .76; opacity: 0; }
+  18% { scale: 1.07; }
+  32%, 78% { scale: 1; opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-inner .tile-cell, .match-pop > svg, .match-line, .board-frame .match-banner {
+    animation: none;
+    transition: none;
+  }
+  .match-pop::before, .match-pop::after { display: none; }
+}
+
+/* Long matches draw a bright seam down the line. Five adds parallel rails. */
+@media (prefers-reduced-motion: no-preference) {
+  .match-line:is(.streak-x, .streak-y)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    border-radius: 50%;
+    background: #fffbe3;
+    animation: match-seam var(--match-time) ease-out forwards;
+  }
+  .streak-x::after { height: 8%; --start: 0 1; }
+  .streak-y::after { width: 8%; --start: 1 0; }
+  .double-streak::after {
+    --rail: calc(.19 * var(--tile-size));
+    box-shadow: 0 var(--rail) 3px #ffe48d, 0 calc(-1 * var(--rail)) 3px #ffe48d;
+  }
+  .double-streak.streak-y::after {
+    box-shadow: var(--rail) 0 3px #ffe48d, calc(-1 * var(--rail)) 0 3px #ffe48d;
+  }
+}
+
+@keyframes match-seam {
+  0%, 22% { scale: var(--start); }
+  58% { scale: 1; }
+  100% { opacity: 0; }
+}

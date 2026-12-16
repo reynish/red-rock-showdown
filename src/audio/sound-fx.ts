@@ -73,10 +73,12 @@ export const SoundFX = {
   select: () => tone(560, 'triangle', 0.05, 0.08, 680),
   swap: () => tone(310, 'triangle', 0.08, 0.08, 430),
   invalid: () => tone(150, 'sawtooth', 0.14, 0.09, 100),
-  coinMatch: (combo = 1) => {
-    const f = 440 + Math.min(combo, 7) * 75;
+  match: (combo: number, tier: number, multiple: boolean) => {
+    const f = 515 * 2 ** (Math.min(combo - 1, 6) / 6);
     tone(f, 'triangle', 0.12, 0.11, f * 1.25);
     setTimeout(() => tone(f * 1.5, 'sine', 0.1, 0.07), 40);
+    if (tier >= 1 || multiple) setTimeout(() => tone(f * 2, 'sine', 0.16, 0.06), 80);
+    if (tier >= 2 || multiple) setTimeout(() => tone(f * 2.5, 'sine', 0.2, 0.045), 120);
   },
   gunshot: () => {
     noiseBurst(0.14, 0.24, 900);

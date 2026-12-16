@@ -25,10 +25,14 @@ export function swapCells(
   board[r2][c2] = tmp;
 }
 
-export function findMatches(board: (TileType | null)[][] = state.board): MatchResult {
+export interface BoardMatch extends MatchResult {
+  runs: { type: TileType; cells: string[] }[];
+}
+
+export function findMatches(board: (TileType | null)[][] = state.board): BoardMatch {
   const matchedMap = new Map<string, MatchedCell>();
   let hasExtraTurn = false;
-  const runs: { type: TileType; cells: string[] }[] = [];
+  const runs: BoardMatch["runs"] = [];
 
   // Horizontal runs
   for (let r = 0; r < ROWS; r++) {
@@ -90,7 +94,7 @@ export function findMatches(board: (TileType | null)[][] = state.board): MatchRe
     }
   }
 
-  return { matchedList: Array.from(matchedMap.values()), hasExtraTurn };
+  return { matchedList: Array.from(matchedMap.values()), hasExtraTurn, runs };
 }
 
 export function findAllValidMoves(): CandidateMove[] {
@@ -136,8 +140,9 @@ export function initBoard(): void {
   if (findAllValidMoves().length === 0) initBoard();
 }
 
-export function applyGravityAndRefill(): Set<string> {
-  const spawned = new Set<string>();
+export function applyGravityAndRefill(): Map<string, number> {
+  // Destination to fall distance, including new tiles entering above row zero.
+  const spawned = new Map<string, number>();
   for (let c = 0; c < COLS; c++) {
     let writeR = ROWS - 1;
     for (let r = ROWS - 1; r >= 0; r--) {
@@ -145,14 +150,14 @@ export function applyGravityAndRefill(): Set<string> {
         state.board[writeR][c] = state.board[r][c];
         if (writeR !== r) {
           state.board[r][c] = null;
-          spawned.add(`${writeR},${c}`);
+          spawned.set(`${writeR},${c}`, writeR - r);
         }
         writeR--;
       }
     }
     for (let r = writeR; r >= 0; r--) {
       state.board[r][c] = randomTile();
-      spawned.add(`${r},${c}`);
+      spawned.set(`${r},${c}`, writeR + 1);
     }
   }
   return spawned;
