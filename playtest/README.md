@@ -1,6 +1,6 @@
-# Headless Agent Playtest Harness — Deadeye Duel
+# Headless Agent Playtest Harness — Red Rock Redemption
 
-Native **Pi (`pi`)** playtest and Monte Carlo simulation harness for **Red Rock Showdown (`Deadeye Duel`)**. Every DOM renderer (`src/ui/*`) and Web Audio synthesizer (`src/audio/*`) is guarded for headless execution, allowing Pi agents and batch simulations to drive the real TypeScript combat, cascade, and 3-slot draft engine directly in Node—no browser, Playwright, or screenshot loops required.
+Native **Pi (`pi`)** playtest and Monte Carlo simulation harness for **Red Rock Redemption**. Every DOM renderer (`src/ui/*`) and Web Audio synthesizer (`src/audio/*`) is guarded for headless execution, allowing Pi agents and batch simulations to drive the real TypeScript combat, cascade, and 3-slot draft engine directly in Node—no browser, Playwright, or screenshot loops required.
 
 ---
 
