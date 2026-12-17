@@ -1,60 +1,38 @@
-# Headless Agent Playtest Harness — Red Rock Redemption
+# Red Rock Redemption Pi playtests
 
-Native **Pi (`pi`)** playtest and Monte Carlo simulation harness for **Red Rock Redemption**. Every DOM renderer (`src/ui/*`) and Web Audio synthesizer (`src/audio/*`) is guarded for headless execution, allowing Pi agents and batch simulations to drive the real TypeScript combat, cascade, and 3-slot draft engine directly in Node—no browser, Playwright, or screenshot loops required.
+Every playtest runs the [project extension](../.pi/extensions/playtest.ts) in Pi. The model reads the current board, legal moves, hero powers, charge meters, enemy shields and team bonuses. It chooses every move, focus target, bounty, power and replacement. The [headless session](headless.ts) executes those choices in the game engine.
 
----
+Use **DeepSeek Flash** by default. Use Pi’s direct `deepseek` provider, model `deepseek-flash`, at `https://api.deepseek.com`. Do not route Flash through a proxy or aggregator. Use another provider or model only for an explicitly requested comparison. Check availability with `pi --list-models deepseek` and verify credentials without printing them. Stop and report any configuration problem. Do not silently substitute another model or a bot.
 
-## Architecture & Files
+Keep `DEEPSEEK_API_KEY` in the source checkout’s ignored `playtest/.env`. In a linked worktree, point `ENV_FILE` at that original file. Do not copy the file, print its contents or pass the key as a CLI argument. Check the active provider URL against [DeepSeek’s official model listing](https://api-docs.deepseek.com/quick_start/pricing/). Never use a proxy or another provider as a fallback.
 
-- **`.pi/extensions/playtest.ts`** — Native Pi extension registering `deadeye_new_run`, `deadeye_act`, `deadeye_batch_sim`, and the `/playtest-sim [runs]` slash command.
-- **`.pi/skills/playtest/SKILL.md`** — Project Pi skill documenting the `deadeye_*` tools and balance evaluation workflow.
-- **`playtest/prompts/playtester-system.md`** — Concise system prompt for low-token autonomous runs and structured balance reports.
-- **`playtest/headless.ts`** — `HeadlessPlaytestSession` wrapper and `runBatchSimulation(...)` Monte Carlo runner over `src/engine/*`.
-- **`playtest/types.ts`** — Shared snapshot, turn result, telemetry, and batch report types (`npm run playtest:check` typechecks `tsconfig.playtest.json`).
+## Run one campaign
 
----
-
-## Compact State Observation
-
-Each turn returns an ultra-compact text observation (~110–175 tokens depending on `includeBoard`) with legal moves listed in board scan order (unranked):
-
-```text
-LV 4/15 Stg1 T3 combat | Hero LV4 HP:152/180 SHD:0 ATK:22 Mult:1.0x
-Powers(1/3): [0]SNAP_SHOT(T1 gold 4/6: 1.65xATK)
-Outlaws: [0]*DUST_DRIFTER 34/81hp 11atk | [1]CATTLE_RUSTLER 98/98hp 12atk
-Board(r0..r6, X=skull D=dyn G=gold S=star T=tonic C=cactus): r0:GDXSTCGD r1:STCGGDXS r2:DXSTCGDX r3:TCGDXSTC r4:CGDXSTCG r5:GDXSTCGD r6:XSTCGDXS
-Moves(10/14): 0:(4,1-5,1) 4G +TURN FIRE:SNAP_SHOT | 1:(2,3-2,4) 3X ~22dmg | ...
-```
-
----
-
-## Running with Pi (`pi`)
-
-### Autonomous Agent Playtest + Balance Report
-
-Run a full headless playthrough with Pi tools only (`--no-builtin-tools`) and thinking disabled for fast, low-token turn loops:
+From the repository root, set the requested cap explicitly. Use 100 for a full campaign. This example uses a single ephemeral Pi session and limits available tools to starting and playing one game.
 
 ```bash
-pi --no-builtin-tools \
-  -e ./.pi/extensions/playtest.ts \
+ENV_FILE="$(git rev-parse --path-format=absolute --git-common-dir)/../playtest/.env"
+CAP=100
+PROVIDER=deepseek
+MODEL=deepseek-flash
+node --env-file="$ENV_FILE" "$(command -v pi)" --no-session --no-extensions --no-skills --no-context-files --no-mcp \
+  --no-builtin-tools -e ./.pi/extensions/playtest.ts \
+  --tools deadeye_new_run,deadeye_act \
+  --provider "$PROVIDER" --model "$MODEL" --thinking off --mode json \
   --system-prompt "$(cat playtest/prompts/playtester-system.md)" \
-  --model deepseek/deepseek-flash \
-  --thinking off \
-  -p "Play 1 run capped at Level 15, then run a 200-run batch sim and write a concise Balance Report."
+  -p "Play exactly one campaign capped at level $CAP. Stop at defeat or cap clear."
 ```
 
-### Registered Tools & Slash Command
+For an explicit comparison, set `PROVIDER` and `MODEL` to the requested Pi identifiers. Keep the same observation settings and cap. Report each model separately. Use the [playtester prompt](prompts/playtester-system.md) and [Pi skill](../.pi/skills/playtest/SKILL.md) for the protocol.
 
-- **`deadeye_new_run`** (`maxLevel?: number`, `includeBoard?: boolean`, `maxMoves?: number`)
-  - Starts or resets a headless run (`maxLevel: 15` default; pass `0` for uncapped endless).
-- **`deadeye_act`** (`action`: `"move" | "tmove" | "target" | "pick" | "swap" | "state"`)
-  - `"move"` / `"tmove"`: play legal move `index` (with optional `targetIndex` to switch focus fire in the same step).
-  - `"pick"`: choose Bounty (`0..2`) or Power (`0..2`, with `replaceSlot` `0..2` when `3/3` full, or `-1` to skip for `+35% HP, +3 ATK`).
-  - `"target"`: focus living enemy `index` without spending a move.
-  - `"swap"`: raw `[r1, c1, r2, c2]` board swap.
-  - `"state"`: inspect current observation and telemetry snapshot.
-- **`deadeye_batch_sim`** (`runs?: number`, `maxLevel?: number`, `policy?: "heuristic" | "random"`, `tierPreference?: "any" | "tier1" | "tier2" | "tier3"`)
-  - Simulates `100–1000` headless runs in `<1s` and returns survival rates by level, death hotspots, and per-power pick/win rates.
-  - **Note:** `deadeye_batch_sim` drives the shared engine singleton and resets any active playtest run—call it after finishing a manual playthrough.
-- **`/playtest-sim [runs]`**
-  - Interactive Pi slash command that runs a `100`-run (or `[runs]`, up to `1000`) heuristic Monte Carlo simulation capped at Level 15 (also resets any active playtest run).
+## Verify each run
+
+1. Respect the requested count, cap, spending limits and review gates. Count the first verification campaign toward the total. For multiple campaigns, use isolated sessions. Verify the first game's tool trace and cost before starting the remainder.
+2. Inspect Pi JSON events for the actual endpoint, assistant provider, model, token usage and reported cost. Verify a single `deadeye_new_run` with the requested `maxLevel`, then model-generated `deadeye_act` calls. Set `includeBoard: true` and `maxMoves: 100` for complete legal choices in board order.
+3. In combat the model selects `action: "move"`, a legal `index` and a living `targetIndex`. An omitted target retains focus. At drafts the model selects `action: "pick"` and an index from 0 to 2. With four powers, select a slot from 0 to 3 to replace or index −1 to keep. Never preselect a sequence of moves.
+4. For long runs, use Pi's context hook to retain the current observation and instructions while discarding obsolete boards. Keep anonymized checkpoints with run identity, seed, decisions, outcome and usage. Resume interrupted campaigns from verified state without counting a fresh game. Never save credentials in reports.
+5. Report attempts, completions, cap, model, tool usage, errors, costs and level distribution. Separate deaths, early cap clears, level 100 wins, truncations and infrastructure failures. Reaching level 100 alone is not victory. Include the mean and median level reached and uncertainty for rare outcomes.
+
+## Other checks
+
+`npm run playtest:check` verifies TypeScript. Unit tests exercise specific rules. The diagnostic helpers `deadeye_batch_sim`, `/playtest-sim`, `runBatchSimulation` and `stepAuto` use non-model policies. None qualifies as a playtest. Never invoke them as a fallback or alongside an active campaign because the harness shares game state.

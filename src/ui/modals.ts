@@ -1,6 +1,7 @@
-import type { Synergy } from '../engine/synergies';
+import { POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
 import { state } from '../engine/state';
 import {
+  GAME_LEVEL_CAP,
   MAX_HERO_POWERS,
   type AbilityColor,
   type AbilityTier,
@@ -35,6 +36,14 @@ const COLOR_PILL_CLASS: Record<AbilityColor, string> = {
   cactus: 'bg-emerald-950/85 text-emerald-200 border-emerald-400/70',
 };
 
+function supportBadge(ability: HeroAbility): string {
+  if (!ability.support) return '';
+  const { target } = ability.support;
+  return `<span class="self-start rounded border px-1.5 py-0.5 text-[10px] font-bold ${COLOR_PILL_CLASS[target]}">
+    ${ability.hasDirectEffect ? 'Direct effect + support for' : 'Support only for'} <span class="capitalize">${target}</span>
+  </span>`;
+}
+
 export function hideModal(): void {
   if (typeof document === 'undefined') return;
   const overlay = document.getElementById('modal-overlay');
@@ -49,6 +58,7 @@ function openModal(html: string): HTMLElement | null {
   const content = document.getElementById('modal-content');
   if (!overlay || !content) return null;
   content.innerHTML = html;
+  if (content.parentElement) content.parentElement.scrollTop = 0;
   overlay.classList.remove('hidden');
   overlay.classList.add('flex');
   return content;
@@ -120,13 +130,13 @@ export function showPowerDraftModal(
     ? `
       <div class="text-center mb-3.5">
         <div class="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/70 text-[11px] font-bold uppercase tracking-widest text-amber-200 mb-1.5">
-          <span>3 / ${MAX_HERO_POWERS} Power Slots Full • Heal 20% when taking a power</span>
+          <span>${state.hero.abilities.length} / ${MAX_HERO_POWERS} Power Slots Full • Heal 20% when taking a power</span>
         </div>
         <h2 class="font-western text-xl sm:text-2xl text-amber-100 comic-stroke-sm">
           STAGE ${state.stage} CLEARED (LV ${state.encounter}) — UPGRADE YOUR BUILD!
         </h2>
         <p class="text-xs text-amber-200/90 mt-1 font-sans">
-          Select one of your 3 powers to replace with a new ability, or keep your loadout
+          Choose a slot to replace, or keep your loadout. Earned bonuses stay either way.
         </p>
       </div>
     `
@@ -139,7 +149,7 @@ export function showPowerDraftModal(
           STAGE ${state.stage} CLEARED (LV ${state.encounter}) — NEW POWER SLOT UNLOCKED!
         </h2>
         <p class="text-xs text-amber-200/90 mt-1 font-sans">
-          Draft 1 power for <strong>Slot ${slotNumber} of ${MAX_HERO_POWERS}</strong>. Quick Tier I skills cycle fast; Legendary Tier III skills demand heavy gem charges for massive payoffs.
+          Draft one power for <strong>Slot ${slotNumber} of ${MAX_HERO_POWERS}</strong>.
         </p>
       </div>
     `;
@@ -150,7 +160,7 @@ export function showPowerDraftModal(
         <div class="text-[10px] font-extrabold uppercase tracking-widest text-amber-300 mb-2 text-center">
           Slot to Replace
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
           ${state.hero.abilities
             .slice(0, MAX_HERO_POWERS)
             .map((equipped, idx) => {
@@ -164,10 +174,11 @@ export function showPowerDraftModal(
                       ${tierMeta.shortLabel}
                     </span>
                   </div>
-                  <div class="font-western text-xs text-amber-100 truncate">${equipped.name}</div>
+                  <div class="font-western text-xs text-amber-100 w-full leading-tight">${equipped.name}</div>
                   <div class="inline-block self-start text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${colorCls}">
-                    ⚡ ${equipped.max} ${equipped.color.toUpperCase()}
+                    ⚡ ${equipped.max} ${equipped.color.toUpperCase()} GEMS
                   </div>
+                  ${supportBadge(equipped)}
                 </button>
               `;
             })
@@ -203,8 +214,7 @@ export function showPowerDraftModal(
                   </div>
                 </div>
                 <p class="text-xs text-amber-100/95 leading-snug font-sans mt-0.5">${ab.desc}</p>
-                ${ab.color === 'star' || ab.color === 'tonic' || ab.color === 'dynamite'
-                  ? '<span class="text-xs text-cyan-200">Pairs with ' + (ab.color === 'star' ? 'Tonic or Dynamite' : 'Star') + '</span>' : ''}
+                ${supportBadge(ab)}
               </div>
               <div class="draft-action-label w-full text-center py-1 rounded bg-[#24130a]/85 border border-amber-500/50 font-western text-[11px] tracking-wider text-amber-200">
                 ${isReplaceMode ? `REPLACE SLOT ${selectedSlot + 1}` : 'EQUIP POWER'}
@@ -236,6 +246,7 @@ export function showPowerDraftModal(
     const syncSelectedSlotUI = () => {
       slotButtons.forEach((btn) => {
         const idx = Number(btn.dataset.replaceSlot);
+        btn.setAttribute('aria-pressed', String(idx === selectedSlot));
         if (idx === selectedSlot) {
           btn.className =
             'replace-slot-btn rounded-lg p-2 text-left border-2 transition cursor-pointer flex flex-col gap-1 border-amber-300 bg-amber-900/55 ring-2 ring-amber-300/80 shadow-md';
@@ -277,30 +288,6 @@ export function showPowerDraftModal(
   });
 }
 
-export function showSynergyModal(
-  options: Synergy[],
-  onPick: (choice: Synergy) => void,
-): void {
-  const content = openModal(`
-    <h2 class="font-western text-xl text-center text-amber-200">Choose one synergy</h2>
-    <p class="text-sm text-center mb-3">Star and its partner can fire in either order. Progress lasts for this fight. Your choice stays until you take another power.</p>
-    <div class="grid gap-2 sm:grid-cols-2">
-    ${options.map((s, i) => `
-      <button class="wood-btn rounded-lg text-left p-3" data-link="${i}">
-        <span class="block text-xs uppercase text-cyan-200">Star + ${s.color}</span>
-        <strong class="block font-western text-amber-200">${s.name}</strong>
-        <span class="block font-sans text-xs">${s.desc}</span>
-      </button>`).join('')}
-    </div>`);
-  if (content?.parentElement) content.parentElement.scrollTop = 0;
-  content?.querySelectorAll<HTMLButtonElement>('[data-link]').forEach(btn => {
-    btn.onclick = () => {
-      hideModal();
-      onPick(options[Number(btn.dataset.link)]);
-    };
-  });
-}
-
 export function showEndModal(victory: boolean, onRestart: () => void): void {
   if (typeof document === 'undefined') return;
 
@@ -331,7 +318,7 @@ export function showEndModal(victory: boolean, onRestart: () => void): void {
     <div class="text-center py-3">
       <div class="text-5xl mb-2">${victory ? '🏆' : '💀'}</div>
       <h2 class="font-western text-3xl ${victory ? 'text-amber-300' : 'text-rose-400'} comic-stroke mb-2">
-        ${victory ? 'LEGEND OF THE WEST!' : 'GUNNED DOWN'}
+        ${victory ? 'GAME VICTORY' : 'GUNNED DOWN'}
       </h2>
       <p class="text-sm text-amber-100/90 font-sans mb-4">
         ${
@@ -356,6 +343,10 @@ export function showEndModal(victory: boolean, onRestart: () => void): void {
 export function showFieldGuide(): void {
   if (typeof document === 'undefined') return;
 
+  const tierOdds = ([1, 2, 3] as const)
+    .map((tier) => `${Math.round(POWER_DRAFT_TIER_WEIGHTS[tier] * 100)}% ${DRAFT_TIER_META[tier].shortLabel}`)
+    .join(', ');
+
   openModal(`
     <div class="flex items-center justify-between mb-3">
       <h2 class="font-western text-xl text-amber-200 comic-stroke-sm">GUNSLINGER'S FIELD GUIDE
@@ -364,16 +355,14 @@ export function showFieldGuide(): void {
       <button id="btn-close-guide" class="wood-btn px-3 py-1 rounded-lg text-xs font-bold">CLOSE</button>
     </div>
     <div class="space-y-2.5 text-xs sm:text-sm font-sans text-amber-100/95 leading-relaxed">
-      <p><strong>• Shared 8×7 Board &amp; Extra Turns:</strong> Click or drag adjacent tiles to swap. Match <strong>3+ Skulls</strong> to fire an immediate shot scaled by ATK. Any <strong>4+ match</strong> or <strong>L/T intersection</strong> grants <strong>+1 EXTRA TURN!</strong></p>
-      <p><strong>• Synergies</strong> Equip Star with Tonic or Dynamite to choose one automatic bonus. Either power can fire first. The hero panel tracks banked casts (★ and partner color). Progress resets each fight.</p>
-      <p><strong>• Bounties</strong> Pick one upgrade between power drafts. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales ability damage, healing and shields.</p>
-      <p><strong>• 3-Slot Power Loadout &amp; Drafts Every 5 Levels:</strong> You start with <strong>1 power</strong> (3 slots max). Every 5th level opens a <strong>Power Draft</strong> (heal 20% when taking a power), unlocking <strong>Slots 2 &amp; 3</strong> at <strong>Levels 5 &amp; 10</strong>, then letting you <strong>replace &amp; upgrade</strong> existing slots at <strong>Levels 15, 20, 25+</strong> with rising Tier III odds (or keep your current loadout for <strong>+35% HP &amp; +3 ATK</strong>).</p>
-      <p><strong>• Ability Tiers (Speed vs. Impact):</strong>
-        <span class="text-amber-300 font-semibold">Tier I • Quick (6–7 gems)</span> cycles rapidly for reliable poke and shields;
-        <span class="text-sky-300 font-semibold">Tier II • Heavy (10–11 gems)</span> delivers stout burst and multi-target swings;
-        <span class="text-yellow-300 font-semibold">Tier III • Legendary (14–16 gems)</span> demands big gem reserves for devastating finishers.
-      </p>
-      <p><strong>• Endless Frontier Stages:</strong> <strong>Stage 1 (Lv 1–5)</strong> drifters use skull attacks only (no powers). <strong>Stage 2 (Lv 6–10)</strong> outlaws pack 1 special power. <strong>Stage 3+ (Lv 11, 15, 20, 25...)</strong> unleashes multi-power elites and escalating stage bosses as far as you can survive!</p>
+      <p><strong>Board and extra turns</strong> Click or drag adjacent tiles to swap. Match at least 3 Skulls to fire a shot scaled by ATK. A match of 4 or more, or an L or T intersection, gives an extra turn.</p>
+      <p><strong>Automatic powers</strong> Gold, Star, Cactus, Tonic and Dynamite charge equipped powers of the same color. Both sides use the same powers. Each power fires at full charge and retains any excess gems.</p>
+      <p><strong>Run-long synergies</strong> A support power adds its bonus every time it fires, even before you equip a power of the supported color. Bonuses add together and apply to future direct effects of that color. They carry through fights and replacements until you start a new run.</p>
+      <p><strong>Three offers per draft</strong> Every offer rolls its tier first at ${tierOdds} throughout the run. Tier I powers have a direct effect or support another color. Tier II and III powers do both, with stronger effects at Tier III.</p>
+      <p><strong>Four power slots</strong> Start with Snap Shot, then add a power after Levels 5, 10 and 15. Every five levels after that, you can replace a power or keep your loadout for +35% HP and +3 ATK. Taking a power heals 20%.</p>
+      <p><strong>Bounties</strong> Pick one upgrade between power drafts. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales ability damage, healing and shields.</p>
+      <p><strong>Outlaw powers</strong> Enemies have no powers on Levels 1–5. Powered enemies carry one on Levels 6–10 and up to two from Level 11. Select an outlaw to inspect its powers. Enemy attacks target you, Cactus heals and shields its caster, and Desperado charges other living allies’ powers as well as the caster’s other powers. Outlaws share support bonuses for the current encounter.</p>
+      <p><strong>Win the run</strong> Clear Level ${GAME_LEVEL_CAP} for game victory.</p>
     </div>
   `);
 

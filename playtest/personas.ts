@@ -1,5 +1,4 @@
 import { MAX_HERO_POWERS, type AbilityColor, type HeroAbility } from '../src/types';
-import { availableSynergies, type Synergy } from '../src/engine/synergies';
 import type { HeuristicWeights } from './types';
 
 export const personas = [
@@ -33,40 +32,56 @@ export function gemBonus(persona: Persona, color: AbilityColor, enemies: number)
   }
 }
 
-export function pickSynergy(persona: Persona, options: Synergy[]): Synergy {
-  const preferred = persona === 'Survivalist' ? 'Mirage' : persona;
-  return options.find(s => s.name === preferred) ?? options[Math.floor(Math.random() * options.length)];
+interface DraftPreferences {
+  accept?: (card: HeroAbility) => boolean;
+  bonuses?: Record<AbilityColor, number>;
+  offense?: number;
+  defense?: number;
 }
 
-// Rank the resulting loadout, including the option to keep a full tray.
-function value(persona: Persona, cards: HeroAbility[]) {
-  const colors = new Set(cards.map(a => a.color));
-  const links = availableSynergies(cards);
-  const target = persona === 'Time Bomb' ? 'dynamite' : 'tonic';
-  let score = cards.reduce((sum, a) => sum + a.tier * 4 - a.max * 0.3, 0) + colors.size * 4;
-  if (colors.has('star')) score += 30;
-  if (colors.has('cactus')) score += persona === 'Survivalist' ? 200 : 8;
-  if (persona === 'Synergy Hunter') {
-    if (colors.has('tonic') || colors.has('dynamite')) score += 18;
-    if (links.length) score += 200;
-  } else if (persona === 'Time Bomb' || persona === 'Echo Chamber') {
-    if (colors.has(target)) score += 24;
-    if (links.some(s => s.name === persona)) score += 200;
-    else if (links.length) score += 15;
+// Score each possible loadout, retaining the tray when no offer improves it.
+function value(persona: Persona, cards: HeroAbility[], preferences: DraftPreferences) {
+  const directColors = new Set(cards.filter(a => a.hasDirectEffect).map(a => a.color));
+  const sourceColors = new Set(cards.map(a => a.color));
+  const preferredColor = persona === 'Time Bomb' ? 'dynamite'
+    : persona === 'Echo Chamber' ? 'tonic'
+    : persona === 'Survivalist' ? 'cactus' : undefined;
+  let score = sourceColors.size * 10;
+  for (const card of cards) {
+    const weight = card.color === 'cactus' ? preferences.defense ?? 1 : preferences.offense ?? 1;
+    if (card.hasDirectEffect) {
+      const direct = { gold: 20, star: 42, cactus: 36, tonic: 37, dynamite: 33 }[card.color];
+      score += (direct + card.tier * 8) * weight;
+      score += 12 * Math.log1p(preferences.bonuses?.[card.color] ?? 0);
+      if (card.color === preferredColor) score += 24;
+    }
+    if (card.support) {
+      const paired = directColors.has(card.support.target);
+      const supportValue = paired ? 22 : 6;
+      score += (supportValue + (persona === 'Synergy Hunter' && paired ? 18 : 0))
+        * Math.sqrt(card.support.amount);
+    }
+    score -= 0.55 * card.max;
   }
   return score;
 }
 
-export function personaDraft(persona: Persona, cards: HeroAbility[], offers: HeroAbility[]) {
+export function personaDraft(
+  persona: Persona,
+  cards: HeroAbility[],
+  offers: HeroAbility[],
+  preferences: DraftPreferences = {},
+) {
   const full = cards.length === MAX_HERO_POWERS;
   let best: { choiceIndex: number; replaceSlotIndex?: number } = { choiceIndex: -1 };
-  let highest = full ? value(persona, cards) : -Infinity;
+  let highest = full ? value(persona, cards, preferences) : -Infinity;
   offers.forEach((card, choiceIndex) => {
+    if (preferences.accept && !preferences.accept(card)) return;
     const slots = full ? cards.map((_, i) => i) : [cards.length];
     for (const slot of slots) {
       const next = [...cards];
       next[slot] = card;
-      const score = value(persona, next);
+      const score = value(persona, next, preferences);
       if (score > highest) {
         highest = score;
         best = { choiceIndex, replaceSlotIndex: full ? slot : undefined };

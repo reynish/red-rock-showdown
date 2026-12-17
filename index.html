@@ -3,12 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-TRRKX62P"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-  </script>
   <title>RED ROCK REDEMPTION — Wild West Match-3 Tactical RPG</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -70,7 +64,7 @@
           <span id="hero-name" class="truncate">The Stranger</span>
           <span class="attack">ATK <strong id="hero-atk-val"></strong></span>
         </div>
-        <div id="hero-synergy" hidden aria-live="polite" class="bg-slate-950 text-cyan-200 text-center text-[0.8em] mx-[3%]"></div>
+        <div id="hero-power-bonuses" hidden class="bg-slate-950 text-cyan-200 text-center text-[0.8em] mx-[3%] px-1 capitalize"></div>
         <div id="hero-bonuses" class="bg-amber-950 text-amber-200 text-center text-[0.8em] mx-[3%]"></div>
         <div class="health">
           <div id="hero-hp-fill"></div>
@@ -80,7 +74,7 @@
       </div>
     </section>
 
-    <!-- Center Column: 8x7 Board + 3 Ability Slots -->
+    <!-- Center Column: 8x7 Board + 4 Ability Slots -->
     <section class="board-area">
       <div class="board-space">
         <div class="board-stack">
@@ -92,7 +86,7 @@
         </div>
       </div>
 
-      <div id="ability-tray" class="w-full max-w-[480px] grid grid-cols-3 gap-2 sm:gap-3 pb-1 shrink-0"></div>
+      <div id="ability-tray" class="w-full max-w-[480px] grid grid-cols-4 gap-2 sm:gap-3 pb-1 shrink-0"></div>
     </section>
 
     <!-- Right Column: Enemies (1 to 3) + Enemy HUD -->
@@ -104,10 +98,11 @@
           <span id="enemy-name" class="truncate">Outlaw</span>
           <span class="attack">ATK <strong id="enemy-atk-val"></strong></span>
         </div>
+        <div id="enemy-power-bonuses" hidden class="bg-slate-950 text-cyan-200 text-center text-[0.8em] mx-[3%] px-1"></div>
         <div class="health">
           <div id="enemy-hp-fill"></div>
           <span id="enemy-hp-text"></span>
-
+          <span id="enemy-shield-badge" hidden></span>
         </div>
       </div>
     </section>

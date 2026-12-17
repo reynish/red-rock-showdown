@@ -1,31 +1,39 @@
-import type { AbilityColor, CandidateMove } from '../types';
+import type { CandidateMove, TileType } from '../types';
 import { state } from './state';
 
 export function pickBestEnemyMove(moves: CandidateMove[]): CandidateMove {
-  const neededColors = new Set<AbilityColor>();
-  state.enemies
-    .filter((e) => e.hp > 0)
-    .forEach((e) => {
-      e.abilities.forEach((a) => neededColors.add(a.color));
-    });
+  const cards = state.enemies.filter(enemy => enemy.hp > 0)
+    .flatMap(enemy => enemy.abilities.map(card => ({ enemy, card })));
+  const directColors = new Set(cards.filter(({ card }) => card.hasDirectEffect)
+    .map(({ card }) => card.color));
 
   let best = moves[0];
-  let bestScore = -1;
+  let bestScore = -Infinity;
+  for (const move of moves) {
+    const counts: Partial<Record<TileType, number>> = {};
+    for (const { type } of move.res.matchedList) counts[type] = (counts[type] ?? 0) + 1;
+    let score = move.res.hasExtraTurn ? 100 : 0;
+    score += move.res.matchedList.length * 2 + (counts.skull ?? 0) * 18;
 
-  for (const m of moves) {
-    let score = 0;
-    if (m.res.hasExtraTurn) score += 100;
-    for (const cell of m.res.matchedList) {
-      if (cell.type === 'skull') score += 20;
-      else if (neededColors.has(cell.type)) score += 13;
-      else score += 2;
+    // One match feeds every living ally of that color, including duplicate cards.
+    for (const { enemy, card } of cards) {
+      const gain = counts[card.color] ?? 0;
+      if (!gain) continue;
+      const helpsAlly = card.support && directColors.has(card.support.target);
+      if (!card.hasDirectEffect && !helpsAlly) continue;
+      score += gain * (card.hasDirectEffect ? 9 : 4);
+      if (card.current + gain < card.max) continue;
+      if (helpsAlly) score += 8;
+      if (!card.hasDirectEffect) continue;
+      if (card.color === 'star') score += 70;
+      else if (card.color === 'cactus') score += enemy.hp < enemy.maxHp * 0.7 ? 40 : 12;
+      else score += 30 * (1 + state.enemyPowerBonuses[card.color]);
     }
     score += Math.random() * 2;
     if (score > bestScore) {
       bestScore = score;
-      best = m;
+      best = move;
     }
   }
-
   return best;
 }

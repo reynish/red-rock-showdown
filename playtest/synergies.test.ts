@@ -1,135 +1,164 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAbility } from '../src/data/abilities';
-import { makeEnemy } from '../src/data/enemies';
-import { choosePower, startEncounter, startNewGame } from '../src/engine/combat';
+import { createAbility, getAllAbilities, rollPowerDraftChoices } from '../src/data/abilities';
+import { choosePower, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
 import { state } from '../src/engine/state';
-import {
-  activeSynergy, availableSynergies, beforeAttack, finishPlayerMove,
-  recordAttack, resetSynergy, skullAttack, SYNERGIES,
-} from '../src/engine/synergies';
+import { GAME_LEVEL_CAP, MAX_HERO_POWERS } from '../src/types';
 
-test('one choice per qualifying draft, retained between fights and removed with the pair', () => {
+function setup(level = 1) {
+  state.instantMode = true;
+  state.maxLevelCap = null;
   startNewGame();
-  const cards = ['spur_jab', 'sawed_off', 'firecracker'].map(createAbility);
-  assert.equal(availableSynergies(cards.slice(1)).length, 0);
-  assert.equal(availableSynergies(cards.slice(0, 2)).length, 5);
-  assert.equal(availableSynergies(cards).length, 10);
-  state.hero.abilities = cards.slice(0, 2);
-  state.phase = 'power_draft';
-  state.pendingPowers = [cards[2]];
-  choosePower(0, undefined, choices => choices[9]);
-  assert.equal(activeSynergy, SYNERGIES[9]);
-  startEncounter(13);
-  assert.equal(activeSynergy, SYNERGIES[9]);
-  state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('deadeye')];
-  choosePower(0, 0);
-  assert.equal(activeSynergy, undefined);
-});
-
-for (const choice of SYNERGIES) for (const starFirst of [true, false]) {
-  test(choice.name + (starFirst ? ' star first' : ' partner first'), async () => {
-    state.instantMode = true;
-    startNewGame();
-    resetSynergy(choice);
-    state.hero.hp = 50;
-    state.enemies = Array.from({ length: 3 }, () => makeEnemy('hunter', 13));
-    const enemies = state.enemies;
-    const hp = () => enemies.reduce((sum, e) => sum + e.hp, 0);
-    enemies.forEach(e => e.abilities.forEach(a => a.current = 8));
-    if (choice.name === 'Chain Reaction') {
-      skullAttack(999);
-      skullAttack(999);
-    }
-    const star = createAbility('spur_jab');
-    const partner = createAbility(choice.color === 'tonic' ? 'sawed_off' : 'firecracker');
-    const order = starFirst ? [star, partner] : [partner, star];
-    if (choice.name === 'Snake Oil') order.push(partner);
-    let bonus = 0;
-    let free = 0;
-    const settle = (extra: boolean) => {
-      const initial = hp();
-      const next = finishPlayerMove(extra);
-      if (next && !extra) free++;
-      state.ap = next ? 2 : 1;
-      bonus += initial - hp();
-    };
-    for (const card of order) {
-      const before = beforeAttack();
-      await card.execute();
-      recordAttack(before, card.color);
-      settle(state.pendingExtraTurn);
-      state.pendingExtraTurn = false;
-    }
-    if (choice.name === 'Time Bomb' && !starFirst) skullAttack(22);
-    settle(false);
-    switch (choice.name) {
-      case 'Echo Chamber': assert.equal(bonus, 3 * 7); break;
-      case 'Mirage': assert.equal(state.hero.hp, 65); break;
-      case 'Snake Oil':
-      case 'Chain Reaction': assert.equal(free, 1); break;
-      case 'Time Thief': assert.ok(enemies.every(e => e.abilities.every(a => a.current === 2))); break;
-      case 'Double Trouble': {
-        const initial = hp();
-        skullAttack(10);
-        skullAttack(10);
-        assert.equal(initial - hp(), 40);
-        break;
-      }
-      case 'Long Fuse': assert.equal(bonus, 3 * 9); break;
-      case 'Borrowed Time': assert.equal(bonus, 6); break;
-      case 'Déjà Boom': assert.equal(bonus, 22); break;
-      case 'Time Bomb': assert.equal(bonus, 9); break;
-    }
-    const after = hp();
-    assert.equal(finishPlayerMove(false), false);
-    assert.equal(hp(), after);
-  });
+  if (level !== 1) startEncounter(level);
 }
 
-test('all ten choices activate through a level 10 draft and real board swaps', async () => {
-  const { attemptSwap } = await import('../src/engine/combat');
-  const { findAllValidMoves } = await import('../src/engine/board');
-  const synergies = await import('../src/engine/synergies');
-  // Repeatable board generation and refills. Restore the RNG even on assertion failure.
-  const random = Math.random;
-  let seed = 73;
-  Math.random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2 ** 32);
-  try {
-    for (const choice of SYNERGIES) {
-      for (const starFirst of [true, false]) {
-        state.instantMode = true;
-        startNewGame();
-        startEncounter(10);
-        const partner = choice.color === 'tonic' ? 'sawed_off' : 'firecracker';
-        state.hero.abilities.push(createAbility(starFirst ? 'spur_jab' : partner));
-        state.pendingPowers = [createAbility(starFirst ? partner : 'spur_jab')];
-        state.phase = 'power_draft';
-        choosePower(0, undefined, options => {
-          assert.ok(options.includes(choice));
-          return choice;
-        });
-        assert.equal(state.encounter, 11);
-        state.enemies = Array.from({ length: 3 }, () => makeEnemy('hunter', 13));
-        for (const [i, enemy] of state.enemies.entries()) {
-          enemy.hp = enemy.maxHp = choice.name === 'Chain Reaction' && i < 2 ? 1 : 5000;
-          enemy.abilities.forEach(a => a.current = 7);
-        }
-        state.hero.hp = 90;
-        for (let turn = 0; turn < 15 && !synergies.synergyTriggers; turn++) {
-          // Guarantee the opening pair, then feed the meters without forcing extra turns.
-          for (const a of state.hero.abilities) {
-            if (!turn || a.color === 'tonic' || a.color === 'gold') a.current = a.max;
-          }
-          const moves = findAllValidMoves();
-          const m = moves.find(x => !x.res.hasExtraTurn) ?? moves[0];
-          await attemptSwap(m.r1, m.c1, m.r2, m.c2);
-        }
-        assert.equal(synergies.synergyTriggers, 1, choice.name + ' star first: ' + starFirst);
-      }
+test('65 distinct cards cover every ordered pair and tier', () => {
+  const all = getAllAbilities();
+  const colors = new Set(all.map(card => card.color));
+  assert.equal(all.length, 65);
+  assert.equal(new Set(all.map(card => card.id)).size, all.length);
+  assert.equal(colors.size, 5);
+  for (const color of colors) {
+    const direct = all.filter(card => card.color === color && !card.support);
+    assert.equal(direct.length, 1);
+    assert.equal(direct[0].tier, 1);
+    assert.equal(direct[0].hasDirectEffect, true);
+    for (const target of colors) {
+      if (target === color) continue;
+      const partners = all.filter(card => card.color === color && card.support?.target === target)
+        .sort((a, b) => a.tier - b.tier);
+      assert.deepEqual(partners.map(card => card.tier), [1, 2, 3]);
+      assert.deepEqual(partners.map(card => card.hasDirectEffect), [false, true, true]);
+      assert.equal(partners[0].name, `${color.toUpperCase()} → ${target.toUpperCase()} SUPPORT`);
+      const amounts = partners.map(card => card.support!.amount);
+      assert.ok(amounts[0] > 0 && amounts[1] > amounts[0] && amounts[2] > amounts[1]);
     }
+  }
+});
+
+test('draft draws a tier first for each of three distinct offers', () => {
+  const random = Math.random;
+  const values = [0.05, 0, 0.73, 0, 0.95, 0];
+  let index = 0;
+  Math.random = () => values[index++];
+  try {
+    const offers = rollPowerDraftChoices([createAbility('snap_shot')]);
+    assert.equal(index, values.length);
+    assert.deepEqual(offers.map(card => card.tier), [1, 2, 3]);
+    assert.equal(new Set(offers.map(card => card.id)).size, 3);
+    assert.ok(offers.every(card => card.id !== 'snap_shot'));
   } finally {
     Math.random = random;
   }
+});
+
+for (const supportFirst of [false, true]) {
+  test(`simultaneous Gold support applies exactly once, support slot ${supportFirst ? 'first' : 'second'}`, async () => {
+    setup();
+    const direct = createAbility('snap_shot');
+    const support = createAbility('sawed_off_gold');
+    const expectedBonus = support.support!.amount;
+    const target = state.enemies[0];
+    target.hp = target.maxHp = 5000;
+    state.hero.abilities = supportFirst ? [support, direct] : [direct, support];
+    for (const card of state.hero.abilities) card.current = card.max;
+    await fireReadyAbilities();
+    assert.equal(state.hero.powerBonuses.gold, expectedBonus);
+    assert.equal(5000 - target.hp, Math.round(state.hero.atk * 1.65 * (1 + expectedBonus)));
+  });
+}
+
+test('support-only casts do no damage and their bonus survives replacement and resets with the run', async () => {
+  setup(20);
+  const support = createAbility('sawed_off_gold');
+  const baseline = state.enemies.map(e => e.hp);
+  await support.execute();
+  await support.execute();
+  assert.deepEqual(state.enemies.map(e => e.hp), baseline);
+  const expectedBonus = Math.round(support.support!.amount * 200) / 100;
+  assert.equal(state.hero.powerBonuses.gold, expectedBonus);
+  state.hero.abilities = ['snap_shot', 'spur_jab', 'dust_cloak'].map(createAbility).concat(support);
+  state.pendingPowers = [createAbility('firecracker')];
+  state.phase = 'power_draft';
+  choosePower(0, 3);
+  assert.equal(state.encounter, 21);
+  assert.equal(state.hero.abilities.length, MAX_HERO_POWERS);
+  assert.equal(state.hero.abilities[3].id, 'firecracker');
+  assert.equal(state.hero.powerBonuses.gold, expectedBonus);
+  startNewGame();
+  assert.equal(state.hero.powerBonuses.gold, 0);
+});
+
+test('level 100 ends in victory on clear and defeat on death', async () => {
+  for (const died of [false, true]) {
+    setup(GAME_LEVEL_CAP);
+    const shot = state.hero.abilities[0];
+    shot.current = shot.max;
+    state.enemies.slice(1).forEach(e => e.hp = 0);
+    state.enemies[0].hp = 1;
+    if (died) state.hero.hp = 0;
+    await fireReadyAbilities();
+    assert.equal(state.phase, died ? 'defeat' : 'victory');
+    assert.equal(state.encounter, GAME_LEVEL_CAP);
+    assert.equal(state.pendingPowers.length, 0);
+    assert.equal(state.pendingBounties.length, 0);
+  }
+});
+
+test('stage clears add three slots before keeping becomes available at level 20', async () => {
+  setup();
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot']);
+  for (const level of [5, 10, 15, 20]) {
+    startEncounter(level);
+    state.enemies.forEach((enemy, index) => enemy.hp = index ? 0 : 1);
+    const shot = state.hero.abilities[0];
+    shot.current = shot.max;
+    await fireReadyAbilities();
+    assert.equal(state.phase, 'power_draft');
+    assert.equal(state.pendingPowers.length, 3);
+    state.hero.hp = 10;
+    const equipped = state.hero.abilities.map(card => card.id);
+    choosePower(-1);
+    if (level < 20) {
+      assert.equal(state.phase, 'power_draft');
+      const offered = state.pendingPowers[0].id;
+      choosePower(0);
+      assert.deepEqual(state.hero.abilities.map(card => card.id), [...equipped, offered]);
+      assert.equal(state.hero.hp, 46);
+      assert.equal(state.hero.atk, 18);
+    } else {
+      assert.deepEqual(state.hero.abilities.map(card => card.id), equipped);
+      assert.equal(state.hero.hp, 73);
+      assert.equal(state.hero.atk, 21);
+    }
+    assert.equal(state.encounter, level + 1);
+  }
+});
+
+test('Tier II and III Tonic → Gold hit the whole wave and stack Gold damage across tiers', async () => {
+  setup(20);
+  const shot = state.hero.abilities[0];
+  const buckshot = createAbility('buckshot_gold');
+  const volley = createAbility('gatling_volley_gold');
+  state.hero.abilities = [shot, buckshot, volley];
+  assert.equal(state.enemies.length, 3);
+  // Keep every target alive for all four volleys regardless of campaign tuning.
+  for (const enemy of state.enemies) enemy.hp = enemy.maxHp = 500;
+  const health = () => state.enemies.map(enemy => enemy.hp);
+  for (const [card, damage, totalBonus] of [
+    [buckshot, 27, 0.15],
+    [volley, 42, 0.37],
+    [buckshot, 27, 0.52],
+    [volley, 42, 0.74],
+  ] as const) {
+    const before = health();
+    card.current = card.max;
+    await fireReadyAbilities();
+    assert.deepEqual(health(), before.map(hp => hp - damage));
+    assert.equal(state.hero.powerBonuses.gold, totalBonus);
+  }
+  const before = health();
+  shot.current = shot.max;
+  await fireReadyAbilities();
+  assert.deepEqual(health(), [before[0] - Math.round(18 * 1.65 * 1.74), ...before.slice(1)]);
 });

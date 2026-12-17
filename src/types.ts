@@ -1,6 +1,7 @@
 export const COLS = 8;
 export const ROWS = 7;
-export const MAX_HERO_POWERS = 3;
+export const MAX_HERO_POWERS = 4;
+export const GAME_LEVEL_CAP = 100;
 export const POWER_UNLOCK_INTERVAL = 5;
 
 export const TILE_TYPES = ['skull', 'dynamite', 'gold', 'star', 'tonic', 'cactus'] as const;
@@ -21,6 +22,11 @@ export type EnemySpriteType =
   | 'brute'
   | 'boss';
 
+export interface PowerSupport {
+  target: AbilityColor;
+  amount: number;
+}
+
 export interface HeroAbility {
   id: string;
   name: string;
@@ -32,7 +38,11 @@ export interface HeroAbility {
   barClass: string;
   icon: string;
   desc: string;
-  execute: () => Promise<void>;
+  directName: string | null;
+  enemyDesc: string;
+  hasDirectEffect: boolean;
+  support: PowerSupport | null;
+  execute: (options?: { supportAlreadyApplied?: boolean; caster?: Enemy }) => Promise<void>;
 }
 
 export interface Hero {
@@ -43,17 +53,8 @@ export interface Hero {
   shield: number;
   bountyHealPct: number;
   abilityMult: number;
+  powerBonuses: Record<AbilityColor, number>;
   abilities: HeroAbility[];
-}
-
-export interface EnemyAbility {
-  name: string;
-  color: AbilityColor;
-  current: number;
-  max: number;
-  icon: string;
-  desc: string;
-  execute: (enemy: Enemy) => Promise<void>;
 }
 
 export interface Enemy {
@@ -65,7 +66,8 @@ export interface Enemy {
   hp: number;
   maxHp: number;
   atk: number;
-  abilities: EnemyAbility[];
+  shield: number;
+  abilities: HeroAbility[];
 }
 
 export interface BountyReward {
@@ -122,6 +124,7 @@ export interface GameState {
   dragStart: DragStartState | null;
   hero: Hero;
   enemies: Enemy[];
+  enemyPowerBonuses: Record<AbilityColor, number>;
   targetEnemyId: string | null;
   pendingBounties: BountyReward[];
   pendingPowers: HeroAbility[];

@@ -1,7 +1,7 @@
 import { SoundFX } from '../audio/sound-fx';
 import { getTargetEnemy, state } from '../engine/state';
 import { enemySprite } from '../graphics/enemy-sprites';
-import { MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier } from '../types';
+import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type HeroAbility } from '../types';
 
 const TIER_ROMAN: Record<AbilityTier, string> = {
   1: 'TIER I',
@@ -79,7 +79,8 @@ export function renderTopHUD(): void {
       }
 
       if (isFinale) {
-        return `<div class="w-3 h-3 sm:w-3.5 sm:h-3.5 rotate-45 rounded-[2px] border-2 flex items-center justify-center transition ${colorCls}" title="Level ${levelNum} — Stage ${state.stage} Finale & Power Draft"><span class="-rotate-45 text-[7px] font-black leading-none">★</span></div>`;
+        const finaleLabel = levelNum === GAME_LEVEL_CAP ? 'Final Boss' : `Stage ${state.stage} Finale & Power Draft`;
+        return `<div class="w-3 h-3 sm:w-3.5 sm:h-3.5 rotate-45 rounded-[2px] border-2 flex items-center justify-center transition ${colorCls}" title="Level ${levelNum} — ${finaleLabel}"><span class="-rotate-45 text-[7px] font-black leading-none">★</span></div>`;
       }
 
       return `<div class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border-2 transition ${colorCls}" title="Level ${levelNum} (Stage ${state.stage} • ${step}/${POWER_UNLOCK_INTERVAL})"></div>`;
@@ -97,6 +98,21 @@ export function updateTurnBadges(): void {
   }
 }
 
+function describePowerType(ability: HeroAbility): string {
+  if (!ability.support) return `${ability.color} charge, direct effect`;
+  const effect = ability.hasDirectEffect ? 'direct effect and support' : 'support only';
+  return `${ability.color} charge, ${effect} for ${ability.support.target}`;
+}
+
+function powerSupportLabel(ability: HeroAbility): string {
+  if (!ability.support) return '';
+  return `<span class="ability-support" aria-hidden="true">${ability.hasDirectEffect ? '+' : '→'} ${ability.support.target}</span>`;
+}
+
+function formatBonus(bonus: number): string {
+  return String(Math.round(bonus * 10000) / 100);
+}
+
 export function renderHeroHUD(): void {
   if (typeof document === 'undefined') return;
 
@@ -112,6 +128,15 @@ export function renderHeroHUD(): void {
 
   const bonuses = document.getElementById('hero-bonuses');
   if (bonuses) bonuses.textContent = `Heal ${h.bountyHealPct}% · Power ${h.abilityMult.toFixed(2)}×`;
+
+  const powerBonuses = document.getElementById('hero-power-bonuses');
+  if (powerBonuses) {
+    const lines = Object.entries(h.powerBonuses)
+      .filter(([, bonus]) => bonus > 0)
+      .map(([color, bonus]) => `${color} +${formatBonus(bonus)}%`);
+    powerBonuses.textContent = lines.join(' · ');
+    powerBonuses.hidden = lines.length === 0;
+  }
 
   const sBadge = document.getElementById('hero-shield-badge');
   const sVal = document.getElementById('hero-shield-val');
@@ -141,7 +166,7 @@ export function renderAbilityTray(): void {
         <div class="locked-ability rounded-lg border-2 border-dashed border-amber-900/70 bg-[#22130a]/80 p-2 flex flex-col items-center justify-center gap-1 min-h-[84px] shadow-inner">
           <div class="text-sm leading-none text-amber-400/80">✦</div>
           <div class="font-western text-[9px] sm:text-[10px] tracking-wider text-amber-200/85 text-center leading-tight">
-            STAGE ${slotIdx + 1}
+            AFTER LV ${slotIdx * POWER_UNLOCK_INTERVAL}
           </div>
         </div>
       `;
@@ -150,14 +175,18 @@ export function renderAbilityTray(): void {
     const pct = Math.min(100, (ab.current / ab.max) * 100);
     const tierLabel = TIER_ROMAN[ab.tier];
     const tierCls = TIER_BADGE_CLASS[ab.tier];
+    const bonus = state.hero.powerBonuses[ab.color];
+    const trayName = ab.directName ?? 'Support';
+    const summary = describePowerType(ab);
 
     return `
-      <button type="button" id="ability-card-${ab.id}" aria-label="${ab.name}, ${tierLabel}, ${ab.current} of ${ab.max} gems" aria-expanded="false" aria-controls="power-description"
+      <button type="button" id="ability-card-${ab.id}" aria-label="${ab.name}, ${tierLabel}, ${summary}, ${ab.current} of ${ab.max} gems" aria-expanded="false" aria-controls="power-description"
               class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
         <span class="ability-meta w-full flex items-center justify-between gap-1 px-0.5">
           <span data-rank="${tierLabel.slice(5)}" class="ability-tier text-[8px] font-extrabold tracking-wider px-1.5 py-0.5 rounded border leading-none ${tierCls}">${tierLabel}</span>
         </span>
-        <span class="ability-name text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</span>
+        <span class="ability-name text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${trayName}</span>
+        ${powerSupportLabel(ab)}
         <span class="ability-icon my-1 flex items-center justify-center" aria-hidden="true">${ab.icon}</span>
         <span class="ability-meter block w-full h-2 bg-[#1e120a] rounded-full border border-[#1a110b] overflow-hidden">
           <span class="block h-full ${ab.barClass} transition-all duration-300" style="width:${pct}%"></span>
@@ -171,6 +200,7 @@ export function renderAbilityTray(): void {
             ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
           </span>
           <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</span>
+          ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Run bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
         </span>
       </button>
     `;
@@ -184,6 +214,22 @@ export function renderEnemies(): void {
   if (!stage) return;
 
   const target = getTargetEnemy();
+  const teamBonuses = document.getElementById('enemy-power-bonuses');
+  if (teamBonuses) {
+    const bonuses = Object.entries(state.enemyPowerBonuses)
+      .filter(([, bonus]) => bonus > 0)
+      .map(([color, bonus]) => `${color} +${formatBonus(bonus)}%`);
+    teamBonuses.textContent = bonuses.length ? `Team · ${bonuses.join(' · ')}` : '';
+    teamBonuses.hidden = bonuses.length === 0;
+  }
+
+  const shieldBadge = document.getElementById('enemy-shield-badge');
+  if (shieldBadge) {
+    const shield = target?.shield ?? 0;
+    shieldBadge.hidden = shield === 0;
+    shieldBadge.textContent = shield ? `◆ ${shield}` : '';
+    shieldBadge.setAttribute('aria-label', `${shield} shield`);
+  }
 
   stage.innerHTML = state.enemies
     .map((e) => {
@@ -193,7 +239,7 @@ export function renderEnemies(): void {
       return `
         <button type="button" id="enemy-wrap-${e.id}"
              data-enemy-id="${e.id}"
-             aria-label="${e.name}, ${e.hp} of ${e.maxHp} HP" aria-pressed="${Boolean(isTarget)}" ${dead ? 'disabled' : ''}
+             aria-label="${e.name}, ${e.hp} of ${e.maxHp} HP${e.shield ? `, ${e.shield} shield` : ''}" aria-pressed="${Boolean(isTarget)}" ${dead ? 'disabled' : ''}
              class="enemy-target relative flex flex-col items-center justify-end transition-opacity ${dead ? 'opacity-25 grayscale' : isTarget ? 'z-20' : 'opacity-85 hover:opacity-100 z-10'}">
           ${enemySprite(e.sprite)}
           <span class="block w-[82%] h-2.5 bg-[#1a110b] rounded-full border border-[#1a110b] overflow-hidden -mt-2 z-10">
@@ -228,18 +274,22 @@ export function renderEnemies(): void {
         abRow.innerHTML = target.abilities
           .map((ab) => {
             const pct = Math.min(100, (ab.current / ab.max) * 100);
+            const bonus = state.enemyPowerBonuses[ab.color];
             return `
-              <button type="button" aria-label="${ab.name}, ${ab.current} of ${ab.max} gems"
+              <button type="button" aria-label="${ab.name}, ${TIER_ROMAN[ab.tier]}, ${describePowerType(ab)}, ${ab.current} of ${ab.max} gems"
                       aria-expanded="false" aria-controls="power-description"
-                      class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b from-emerald-600 to-green-900 p-1 flex flex-col items-center shadow-md">
+                      class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1 flex flex-col items-center shadow-md">
                 <span class="ability-icon text-lg leading-none my-0.5" aria-hidden="true">${ab.icon}</span>
+                <span class="enemy-power-tier">${TIER_ROMAN[ab.tier]}</span>
+                ${powerSupportLabel(ab)}
                 <span class="block w-full h-1.5 bg-[#1a110b] rounded-full overflow-hidden">
-                  <span class="block h-full bg-lime-400 transition-all duration-300" style="width:${pct}%"></span>
+                  <span class="block h-full ${ab.barClass} transition-all duration-300" style="width:${pct}%"></span>
                 </span>
                 <span class="card-tooltip" aria-hidden="true">
                   <span class="block font-western text-xs text-rose-300 mb-0.5">${ab.name}</span>
                   <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/85 mb-0.5">⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS</span>
-                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</span>
+                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.enemyDesc}</span>
+                  ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Team bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
                 </span>
               </button>
             `;

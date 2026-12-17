@@ -1,4 +1,4 @@
-import type { Enemy, GameState } from '../types';
+import type { AbilityColor, Enemy, GameState } from '../types';
 
 const BEST_LEVEL_STORAGE_KEY = 'deadeye_best_level';
 
@@ -15,6 +15,10 @@ function loadBestEncounter(): number {
     }
   }
   return 1;
+}
+
+export function createPowerBonuses(): Record<AbilityColor, number> {
+  return { gold: 0, star: 0, cactus: 0, tonic: 0, dynamite: 0 };
 }
 
 export const state: GameState = {
@@ -40,9 +44,11 @@ export const state: GameState = {
     shield: 0,
     bountyHealPct: 15,
     abilityMult: 1,
+    powerBonuses: createPowerBonuses(),
     abilities: [],
   },
   enemies: [],
+  enemyPowerBonuses: createPowerBonuses(),
   targetEnemyId: null,
   pendingBounties: [],
   pendingPowers: [],

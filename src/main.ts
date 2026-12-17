@@ -1,4 +1,6 @@
+/// <reference types="vite/client" />
 import './styles/main.css';
+import { initWebAnalytics } from './ui/analytics';
 import { SoundFX } from './audio/sound-fx';
 import { attemptSwap, startNewGame } from './engine/combat';
 import { state } from './engine/state';
@@ -40,6 +42,7 @@ function bindControls(): void {
   });
 }
 
+initWebAnalytics(window, import.meta.env.PROD && import.meta.env.MODE === 'production');
 mountStaticGraphics();
 bindControls();
 startNewGame();

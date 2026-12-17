@@ -1,8 +1,9 @@
 import { SoundFX } from '../audio/sound-fx';
-import { createStarterAbilities, rollPowerDraftChoices } from '../data/abilities';
+import { applyPowerSupport, createStarterAbilities, rollPowerDraftChoices } from '../data/abilities';
 import { rollBountyChoices } from '../data/bounties';
 import { getEncounterWave, makeEnemy } from '../data/enemies';
-import { MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type TileType } from '../types';
+import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type Enemy, type HeroAbility, type TileType } from '../types';
+import { reportRunEnd } from '../ui/analytics';
 import { playMatch } from '../ui/match';
 import { renderBoard, renderSwap } from '../ui/board-view';
 import { showCallout } from '../ui/fx';
@@ -13,10 +14,8 @@ import {
   renderTopHUD,
   updateTurnBadges,
 } from '../ui/hud';
-import { activeSynergy, availableSynergies, beforeAttack, finishPlayerMove, recordAttack,
-  resetSynergy, skullAttack, type Synergy } from './synergies';
-import { showSynergyModal, hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
-import { dealDamageToHero } from './actions';
+import { hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
+import { dealDamageToEnemy, dealDamageToHero } from './actions';
 import { pickBestEnemyMove } from './ai';
 import {
   applyGravityAndRefill,
@@ -25,21 +24,31 @@ import {
   initBoard,
   swapCells,
 } from './board';
-import { saveBestEncounter, state, wait } from './state';
+import { createPowerBonuses, getTargetEnemy, saveBestEncounter, state, wait } from './state';
 
 function checkEncounterEnd(): boolean {
+  if (state.phase !== 'combat') return true;
+  if (state.hero.hp <= 0) {
+    state.isBusy = true;
+    state.phase = 'defeat';
+    reportRunEnd(state);
+    SoundFX.defeat();
+    showEndModal(false, startNewGame);
+    return true;
+  }
   if (state.enemies.every((e) => e.hp <= 0)) {
     state.isBusy = true;
     SoundFX.victory();
     saveBestEncounter(state.encounter);
-    if (state.maxLevelCap !== null && state.encounter >= state.maxLevelCap) {
+    if (state.encounter >= Math.min(GAME_LEVEL_CAP, state.maxLevelCap ?? GAME_LEVEL_CAP)) {
       state.phase = 'victory';
+      reportRunEnd(state);
       showEndModal(true, startNewGame);
       return true;
     }
     if (state.encounter % POWER_UNLOCK_INTERVAL === 0) {
       state.phase = 'power_draft';
-      state.pendingPowers = rollPowerDraftChoices(state.hero.abilities, state.encounter);
+      state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
       showPowerDraftModal(state.pendingPowers, choosePower);
     } else {
       state.phase = 'bounty_draft';
@@ -48,41 +57,41 @@ function checkEncounterEnd(): boolean {
     }
     return true;
   }
-  if (state.hero.hp <= 0) {
-    state.isBusy = true;
-    state.phase = 'defeat';
-    SoundFX.defeat();
-    showEndModal(false, startNewGame);
-    return true;
-  }
   return false;
 }
 
-async function fireReadyAbilities(): Promise<void> {
+function activeCards(): { card: HeroAbility; caster?: Enemy }[] {
   if (state.turn === 'player') {
-    for (const ab of state.hero.abilities) {
-      if (ab.current >= ab.max) {
-        ab.current = Math.min(ab.max - 1, ab.current - ab.max);
-        renderAbilityTray();
-        const before = beforeAttack();
-        await ab.execute();
-        recordAttack(before, ab.color);
-        await wait(220);
-        if (checkEncounterEnd()) return;
-      }
+    return state.hero.abilities.map(card => ({ card }));
+  }
+  return state.enemies.filter(enemy => enemy.hp > 0)
+    .flatMap(caster => caster.abilities.map(card => ({ card, caster })));
+}
+
+export function chargeMatchedCards(counts: Partial<Record<TileType, number>>): void {
+  for (const { card } of activeCards()) {
+    card.current += counts[card.color] ?? 0;
+  }
+}
+
+export async function fireReadyAbilities(): Promise<void> {
+  // Each card fires once per pass. Desperado can ready earlier slots or allies.
+  let pending = activeCards();
+  while (pending.length) {
+    const ready = pending.filter(({ card }) => card.current >= card.max);
+    if (!ready.length) break;
+    pending = pending.filter(({ card }) => card.current < card.max);
+    // Credit the entire side's simultaneous support before any lethal hit.
+    for (const { card, caster } of ready) {
+      card.current = Math.min(card.max - 1, card.current - card.max);
+      applyPowerSupport(card, caster);
     }
-  } else {
-    for (const enemy of state.enemies) {
-      if (enemy.hp <= 0) continue;
-      for (const ab of enemy.abilities) {
-        if (ab.current >= ab.max) {
-          ab.current = 0;
-          renderEnemies();
-          await ab.execute(enemy);
-          await wait(220);
-          if (checkEncounterEnd()) return;
-        }
-      }
+    if (state.turn === 'player') renderAbilityTray();
+    else renderEnemies();
+    for (const { card, caster } of ready) {
+      await card.execute({ caster, supportAlreadyApplied: true });
+      await wait(220);
+      if (checkEncounterEnd()) return;
     }
   }
 }
@@ -138,7 +147,7 @@ async function resolveCascades(): Promise<void> {
       const sizeMult = counts.skull === 4 ? 1.45 : counts.skull >= 5 ? 1.9 : 1;
       const comboMult = 1 + (combo - 1) * 0.2;
       if (state.turn === 'player') {
-        skullAttack(state.hero.atk * sizeMult * comboMult);
+        dealDamageToEnemy(getTargetEnemy(), state.hero.atk * sizeMult * comboMult);
       } else {
         const living = state.enemies.filter((e) => e.hp > 0);
         const avgAtk =
@@ -147,22 +156,7 @@ async function resolveCascades(): Promise<void> {
       }
     }
 
-    (Object.entries(counts) as [TileType, number][]).forEach(([type, amt]) => {
-      if (type === 'skull') return;
-      if (state.turn === 'player') {
-        state.hero.abilities.forEach((a) => {
-          if (a.color === type) a.current += amt;
-        });
-      } else {
-        state.enemies
-          .filter((e) => e.hp > 0)
-          .forEach((e) => {
-            e.abilities.forEach((a) => {
-              if (a.color === type) a.current += amt;
-            });
-          });
-      }
-    });
+    chargeMatchedCards(counts);
 
     renderAbilityTray();
     renderEnemies();
@@ -185,11 +179,7 @@ async function resolveCascades(): Promise<void> {
     return;
   }
 
-  let extra = earnedExtraTurn || state.pendingExtraTurn;
-  if (state.turn === 'player' && activeSynergy) {
-    extra = finishPlayerMove(extra);
-    if (checkEncounterEnd()) return;
-  }
+  const extra = earnedExtraTurn || state.pendingExtraTurn;
   if (extra) {
     state.pendingExtraTurn = false;
     state.ap = Math.min(4, state.ap + 1);
@@ -261,11 +251,11 @@ export function selectTargetEnemy(id: string): boolean {
 export function choosePower(
   choiceIndex: number,
   replaceSlotIndex?: number,
-  select?: (options: Synergy[]) => Synergy,
 ): void {
   if (state.phase !== 'power_draft') return;
 
   if (choiceIndex === -1) {
+    if (state.hero.abilities.length < MAX_HERO_POWERS) return;
     state.hero.hp = Math.min(
       state.hero.maxHp,
       state.hero.hp + Math.round(state.hero.maxHp * 0.35),
@@ -283,7 +273,7 @@ export function choosePower(
   if (!picked) return;
 
   if (state.hero.abilities.length < MAX_HERO_POWERS) {
-    state.hero.abilities.push({ ...picked, current: 0 });
+    state.hero.abilities.push(picked);
   } else {
     let slotIdx: number;
     if (
@@ -300,23 +290,18 @@ export function choosePower(
         }
       }
     }
-    state.hero.abilities[slotIdx] = { ...picked, current: 0 };
+    state.hero.abilities[slotIdx] = picked;
   }
 
   state.hero.hp = Math.min(
     state.hero.maxHp,
-    state.hero.hp + Math.round(state.hero.maxHp * 0.35),
+    state.hero.hp + Math.round(state.hero.maxHp * 0.2),
   );
   state.hero.lv++;
   SoundFX.extraTurn();
   state.pendingPowers = [];
   hideModal();
-  const options = availableSynergies(state.hero.abilities);
-  const finish = (choice: Synergy | null) => startEncounter(state.encounter + 1, choice);
-  if (!options.length) finish(null);
-  else if (select) finish(select(options));
-  else if (typeof document === 'undefined') finish(options[0]);
-  else showSynergyModal(options, finish);
+  startEncounter(state.encounter + 1);
 }
 
 export function chooseBounty(index: number): void {
@@ -334,7 +319,7 @@ export function chooseBounty(index: number): void {
   startEncounter(state.encounter + 1);
 }
 
-export function startEncounter(num: number, choice: Synergy | null = activeSynergy ?? null): void {
+export function startEncounter(num: number): void {
   state.encounter = num;
   if (num > state.bestEncounter) {
     saveBestEncounter(num);
@@ -348,7 +333,7 @@ export function startEncounter(num: number, choice: Synergy | null = activeSyner
   state.selected = null;
   state.pendingBounties = [];
   state.pendingPowers = [];
-  resetSynergy(choice ?? undefined);
+  state.enemyPowerBonuses = createPowerBonuses();
   state.hero.shield = 0;
   state.hero.abilities.forEach((a) => {
     a.current = 0;
@@ -374,11 +359,12 @@ export function startNewGame(): void {
     maxHp: 180,
     atk: 18,
     shield: 0,
-    bountyHealPct: 30,
+    bountyHealPct: 15,
     abilityMult: 1,
+    powerBonuses: createPowerBonuses(),
     abilities: createStarterAbilities(),
   };
   state.pendingBounties = [];
   state.pendingPowers = [];
-  startEncounter(1, null);
+  startEncounter(1);
 }

@@ -1,10 +1,10 @@
 import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
-import { dealDamageToEnemy, destroyRandomArea } from '../engine/actions';
+import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea } from '../engine/actions';
 import { getTargetEnemy, state } from '../engine/state';
-import type { AbilityColor, AbilityTier, HeroAbility } from '../types';
-import { showCallout, spawnFloatText, triggerHeroCast } from '../ui/fx';
-import { renderAbilityTray, renderHeroHUD } from '../ui/hud';
+import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerSupport } from '../types';
+import { showCallout, spawnFloatText, triggerEnemyCast, triggerHeroCast } from '../ui/fx';
+import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
 
 const COLOR_STYLES: Record<AbilityColor, { bgClass: string; barClass: string }> = {
   gold: {
@@ -29,17 +29,29 @@ const COLOR_STYLES: Record<AbilityColor, { bgClass: string; barClass: string }> 
   },
 };
 
-interface AbilityBlueprint {
+export const POWER_DRAFT_TIER_WEIGHTS: Readonly<Record<AbilityTier, number>> = { 1: 0.60, 2: 0.30, 3: 0.10 };
+export const POWER_SUPPORT_BONUSES: Readonly<Record<AbilityTier, number>> = { 1: 0.10, 2: 0.15, 3: 0.22 };
+
+function powerBonuses(caster?: Enemy): Record<AbilityColor, number> {
+  return caster ? state.enemyPowerBonuses : state.hero.powerBonuses;
+}
+
+interface DirectEffect {
   id: string;
   name: string;
   color: AbilityColor;
   tier: AbilityTier;
   max: number;
   desc: string;
-  execute: () => Promise<void>;
+  damage?: number;
+  healFraction?: number;
+  shield?: number;
+  spillDamage?: number;
+  allyCharge?: number;
+  blastSize?: 2 | 3;
 }
 
-const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
+const DIRECT_EFFECTS: DirectEffect[] = [
   // ==================== TIER 1 (6–7 gems) ====================
   {
     id: 'snap_shot',
@@ -48,14 +60,7 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 1,
     max: 6,
     desc: 'Quick revolver shot dealing 1.65× ATK damage to the focused outlaw.',
-    execute: async () => {
-      const target = getTargetEnemy();
-      if (!target) return;
-      await triggerHeroCast('snap_shot', 'SNAP SHOT!');
-      SoundFX.gunshot();
-      const dmg = Math.round(state.hero.atk * 1.65 * state.hero.abilityMult);
-      dealDamageToEnemy(target, dmg);
-    },
+    damage: 1.65,
   },
   {
     id: 'spur_jab',
@@ -64,18 +69,7 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 1,
     max: 7,
     desc: 'Deals 0.9× ATK damage to target and grants +1 EXTRA TURN!',
-    execute: async () => {
-      const target = getTargetEnemy();
-      await triggerHeroCast('spur_jab', 'SPUR JAB!');
-      SoundFX.gunshot();
-      if (target) {
-        const dmg = Math.round(state.hero.atk * 0.9 * state.hero.abilityMult);
-        dealDamageToEnemy(target, dmg);
-      }
-      state.pendingExtraTurn = true;
-      SoundFX.extraTurn();
-      showCallout('+1 EXTRA TURN!', 'text-amber-300');
-    },
+    damage: 0.9,
   },
   {
     id: 'dust_cloak',
@@ -84,16 +78,8 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 1,
     max: 6,
     desc: 'Restores 12% Max HP and grants 18 Shield.',
-    execute: async () => {
-      await triggerHeroCast('dust_cloak', 'DUST CLOAK!');
-      SoundFX.heal();
-      const healAmt = Math.round(state.hero.maxHp * 0.12 * state.hero.abilityMult);
-      const shieldAmt = Math.round(18 * state.hero.abilityMult);
-      state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + healAmt);
-      state.hero.shield += shieldAmt;
-      spawnFloatText('hero-stage', `+${healAmt} HP`, 'text-emerald-300');
-      renderHeroHUD();
-    },
+    healFraction: 0.12,
+    shield: 18,
   },
   {
     id: 'sawed_off',
@@ -102,12 +88,7 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 1,
     max: 7,
     desc: 'Short-barrel blast hitting ALL living outlaws for 0.95× ATK damage.',
-    execute: async () => {
-      await triggerHeroCast('sawed_off', 'SAWED-OFF!');
-      SoundFX.gunshot();
-      const dmg = Math.round(state.hero.atk * 0.95 * state.hero.abilityMult);
-      state.enemies.filter((e) => e.hp > 0).forEach((e) => dealDamageToEnemy(e, dmg));
-    },
+    damage: 0.95,
   },
   {
     id: 'firecracker',
@@ -116,16 +97,8 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 1,
     max: 7,
     desc: 'Deals 1.2× ATK damage to target and blasts a 2×2 area on the board.',
-    execute: async () => {
-      await triggerHeroCast('firecracker', 'FIRECRACKER!');
-      SoundFX.boom();
-      const target = getTargetEnemy();
-      if (target) {
-        const dmg = Math.round(state.hero.atk * 1.2 * state.hero.abilityMult);
-        dealDamageToEnemy(target, dmg);
-      }
-      await destroyRandomArea(2);
-    },
+    damage: 1.2,
+    blastSize: 2,
   },
 
   // ==================== TIER 2 (10–11 gems) ====================
@@ -136,14 +109,7 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 2,
     max: 11,
     desc: 'Focused rifle shot dealing 2.6× ATK damage to the target outlaw.',
-    execute: async () => {
-      const target = getTargetEnemy();
-      if (!target) return;
-      await triggerHeroCast('deadeye', 'DEADEYE!');
-      SoundFX.gunshot();
-      const dmg = Math.round(state.hero.atk * 2.6 * state.hero.abilityMult);
-      dealDamageToEnemy(target, dmg);
-    },
+    damage: 2.6,
   },
   {
     id: 'quickdraw',
@@ -152,18 +118,7 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 2,
     max: 10,
     desc: 'Deals 1.45× ATK damage to target and grants +1 EXTRA TURN!',
-    execute: async () => {
-      const target = getTargetEnemy();
-      await triggerHeroCast('quickdraw', 'QUICK DRAW!');
-      SoundFX.gunshot();
-      if (target) {
-        const dmg = Math.round(state.hero.atk * 1.45 * state.hero.abilityMult);
-        dealDamageToEnemy(target, dmg);
-      }
-      state.pendingExtraTurn = true;
-      SoundFX.extraTurn();
-      showCallout('+1 EXTRA TURN!', 'text-amber-300');
-    },
+    damage: 1.45,
   },
   {
     id: 'cover',
@@ -172,16 +127,8 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 2,
     max: 10,
     desc: 'Restores 22% Max HP and grants 35 Shield.',
-    execute: async () => {
-      await triggerHeroCast('cover', 'TAKE COVER!');
-      SoundFX.heal();
-      const healAmt = Math.round(state.hero.maxHp * 0.22 * state.hero.abilityMult);
-      const shieldAmt = Math.round(35 * state.hero.abilityMult);
-      state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + healAmt);
-      state.hero.shield += shieldAmt;
-      spawnFloatText('hero-stage', `+${healAmt} HP`, 'text-emerald-300');
-      renderHeroHUD();
-    },
+    healFraction: 0.22,
+    shield: 35,
   },
   {
     id: 'buckshot',
@@ -190,12 +137,7 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 2,
     max: 11,
     desc: 'Wide shotgun spread hitting ALL living outlaws for 1.5× ATK damage.',
-    execute: async () => {
-      await triggerHeroCast('buckshot', 'BUCKSHOT!');
-      SoundFX.gunshot();
-      const dmg = Math.round(state.hero.atk * 1.5 * state.hero.abilityMult);
-      state.enemies.filter((e) => e.hp > 0).forEach((e) => dealDamageToEnemy(e, dmg));
-    },
+    damage: 1.5,
   },
   {
     id: 'dynamite_toss',
@@ -204,16 +146,8 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 2,
     max: 11,
     desc: 'Deals 1.95× ATK damage to target and blasts a 3×3 area on the board.',
-    execute: async () => {
-      await triggerHeroCast('dynamite_toss', 'DYNAMITE TOSS!');
-      SoundFX.boom();
-      const target = getTargetEnemy();
-      if (target) {
-        const dmg = Math.round(state.hero.atk * 1.95 * state.hero.abilityMult);
-        dealDamageToEnemy(target, dmg);
-      }
-      await destroyRandomArea(3);
-    },
+    damage: 1.95,
+    blastSize: 3,
   },
 
   // ==================== TIER 3 (14–16 gems) ====================
@@ -224,21 +158,8 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 3,
     max: 15,
     desc: 'Deals 3.8× ATK damage to target; if lethal, deals 1.5× ATK spillover to the next outlaw!',
-    execute: async () => {
-      const target = getTargetEnemy();
-      if (!target) return;
-      await triggerHeroCast('high_noon', 'HIGH NOON!');
-      SoundFX.gunshot();
-      const dmg = Math.round(state.hero.atk * 3.8 * state.hero.abilityMult);
-      dealDamageToEnemy(target, dmg);
-      if (target.hp <= 0) {
-        const nextTarget = getTargetEnemy();
-        if (nextTarget) {
-          const spillDmg = Math.round(state.hero.atk * 1.5 * state.hero.abilityMult);
-          dealDamageToEnemy(nextTarget, spillDmg);
-        }
-      }
-    },
+    damage: 3.8,
+    spillDamage: 1.5,
   },
   {
     id: 'desperado',
@@ -247,24 +168,8 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 3,
     max: 15,
     desc: 'Deals 2.2× ATK damage, grants +1 EXTRA TURN, and adds +3 charge to other powers!',
-    execute: async () => {
-      const target = getTargetEnemy();
-      await triggerHeroCast('desperado', 'DESPERADO!');
-      SoundFX.gunshot();
-      if (target) {
-        const dmg = Math.round(state.hero.atk * 2.2 * state.hero.abilityMult);
-        dealDamageToEnemy(target, dmg);
-      }
-      state.hero.abilities.forEach((a) => {
-        if (a.id !== 'desperado') {
-          a.current = Math.min(a.max, a.current + 3);
-        }
-      });
-      renderAbilityTray();
-      state.pendingExtraTurn = true;
-      SoundFX.extraTurn();
-      showCallout('+1 EXTRA TURN!', 'text-amber-300');
-    },
+    damage: 2.2,
+    allyCharge: 3,
   },
   {
     id: 'ironclad_grit',
@@ -273,16 +178,8 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 3,
     max: 14,
     desc: 'Restores 38% Max HP and fortifies with 65 Shield.',
-    execute: async () => {
-      await triggerHeroCast('ironclad_grit', 'IRONCLAD GRIT!');
-      SoundFX.heal();
-      const healAmt = Math.round(state.hero.maxHp * 0.38 * state.hero.abilityMult);
-      const shieldAmt = Math.round(65 * state.hero.abilityMult);
-      state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + healAmt);
-      state.hero.shield += shieldAmt;
-      spawnFloatText('hero-stage', `+${healAmt} HP`, 'text-emerald-300');
-      renderHeroHUD();
-    },
+    healFraction: 0.38,
+    shield: 65,
   },
   {
     id: 'gatling_volley',
@@ -291,12 +188,7 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 3,
     max: 15,
     desc: 'Rains lead on ALL living outlaws for 2.35× ATK damage!',
-    execute: async () => {
-      await triggerHeroCast('gatling_volley', 'GATLING VOLLEY!');
-      SoundFX.gunshot();
-      const dmg = Math.round(state.hero.atk * 2.35 * state.hero.abilityMult);
-      state.enemies.filter((e) => e.hp > 0).forEach((e) => dealDamageToEnemy(e, dmg));
-    },
+    damage: 2.35,
   },
   {
     id: 'fan_hammer',
@@ -305,126 +197,186 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = [
     tier: 3,
     max: 16,
     desc: 'Deals 2.9× ATK damage to target and blasts a 3×3 area on the board!',
-    execute: async () => {
-      await triggerHeroCast('fan_hammer', 'FAN THE HAMMER!');
-      SoundFX.boom();
-      const target = getTargetEnemy();
-      if (target) {
-        const dmg = Math.round(state.hero.atk * 2.9 * state.hero.abilityMult);
-        dealDamageToEnemy(target, dmg);
-      }
-      await destroyRandomArea(3);
-    },
+    damage: 2.9,
+    blastSize: 3,
   },
 ];
 
+interface AbilityBlueprint {
+  id: string;
+  base: DirectEffect;
+  hasDirectEffect: boolean;
+  support: PowerSupport | null;
+}
+
+const ABILITY_COLORS = Object.keys(COLOR_STYLES) as AbilityColor[];
+const ABILITY_BLUEPRINTS: AbilityBlueprint[] = DIRECT_EFFECTS.flatMap((base) => {
+  const variants: AbilityBlueprint[] = ABILITY_COLORS
+    .filter((target) => target !== base.color)
+    .map((target) => ({
+      id: `${base.id}_${target}`,
+      base,
+      hasDirectEffect: base.tier !== 1,
+      support: { target, amount: POWER_SUPPORT_BONUSES[base.tier] },
+    }));
+
+  if (base.tier === 1) {
+    variants.unshift({ id: base.id, base, hasDirectEffect: true, support: null });
+  }
+  return variants;
+});
+
+const ABILITY_BY_ID = new Map(ABILITY_BLUEPRINTS.map((blueprint) => [blueprint.id, blueprint]));
+
+const POWER_EFFECT_LABEL: Record<AbilityColor, string> = {
+  gold: 'Gold power damage',
+  star: 'Star power damage',
+  cactus: 'Cactus power healing and Shield',
+  tonic: 'Tonic power damage',
+  dynamite: 'Dynamite power damage',
+};
+
+async function executeDirectEffect(base: DirectEffect, card: HeroAbility, caster?: Enemy): Promise<void> {
+  const actor = caster ?? state.hero;
+  const multiplier = (caster ? 1 : state.hero.abilityMult) * (1 + powerBonuses(caster)[base.color]);
+
+  if (base.color === 'cactus') {
+    SoundFX.heal();
+    const heal = Math.round(actor.maxHp * (base.healFraction ?? 0) * multiplier);
+    actor.hp = Math.min(actor.maxHp, actor.hp + heal);
+    actor.shield += Math.round((base.shield ?? 0) * multiplier);
+    spawnFloatText(caster ? `enemy-wrap-${caster.id}` : 'hero-stage', `+${heal} HP`, 'text-emerald-300');
+    if (caster) renderEnemies();
+    else renderHeroHUD();
+    return;
+  }
+
+  if (base.color === 'dynamite') SoundFX.boom();
+  else SoundFX.gunshot();
+
+  const damage = Math.round(actor.atk * (base.damage ?? 0) * multiplier);
+  if (caster) {
+    dealDamageToHero(damage);
+  } else if (base.color === 'tonic') {
+    for (const enemy of state.enemies) dealDamageToEnemy(enemy, damage);
+  } else {
+    const target = getTargetEnemy();
+    dealDamageToEnemy(target, damage);
+    if (base.spillDamage && target && target.hp <= 0) {
+      dealDamageToEnemy(getTargetEnemy(), Math.round(actor.atk * base.spillDamage * multiplier));
+    }
+  }
+
+  if (base.allyCharge) {
+    const allies = caster
+      ? state.enemies.filter((enemy) => enemy.hp > 0).flatMap((enemy) => enemy.abilities)
+      : state.hero.abilities;
+    for (const allyCard of allies) {
+      if (allyCard !== card) allyCard.current = Math.min(allyCard.max, allyCard.current + base.allyCharge);
+    }
+    if (caster) renderEnemies();
+    else renderAbilityTray();
+  }
+
+  if (base.color === 'star') {
+    state.pendingExtraTurn = true;
+    SoundFX.extraTurn();
+    showCallout('+1 EXTRA TURN!', 'text-amber-300');
+  }
+  if (base.blastSize) await destroyRandomArea(base.blastSize);
+}
+
+export function applyPowerSupport(ability: Pick<HeroAbility, 'support'>, caster?: Enemy): void {
+  if (!ability.support) return;
+  const { target, amount } = ability.support;
+  const bonuses = powerBonuses(caster);
+  bonuses[target] = +(bonuses[target] + amount).toFixed(2);
+}
+
+function describeEnemyEffect(base: DirectEffect): string {
+  if (base.color === 'cactus') {
+    return `Restores ${Math.round((base.healFraction ?? 0) * 100)}% Max HP and grants ${base.shield} Shield to the caster.`;
+  }
+  const effects = [`Deals ${base.damage}× ATK damage to the hero.`];
+  if (base.color === 'star') effects.push('Grants +1 extra turn.');
+  if (base.allyCharge) effects.push(`Adds +${base.allyCharge} charge to all other living outlaw powers.`);
+  if (base.blastSize) effects.push(`Blasts a ${base.blastSize}×${base.blastSize} area on the board.`);
+  return effects.join(' ');
+}
+
 export function createAbility(id: string): HeroAbility {
-  const bp = ABILITY_BLUEPRINTS.find((b) => b.id === id) ?? ABILITY_BLUEPRINTS[0];
-  const style = COLOR_STYLES[bp.color];
-  return {
-    id: bp.id,
-    name: bp.name,
-    color: bp.color,
-    tier: bp.tier,
+  const blueprint = ABILITY_BY_ID.get(id);
+  if (!blueprint) throw new Error(`Unknown power ID: ${id}`);
+  const { id: cardId, base, hasDirectEffect, support } = blueprint;
+  const style = COLOR_STYLES[base.color];
+  const targetName = support?.target.toUpperCase();
+  const name = !hasDirectEffect
+    ? `${base.color.toUpperCase()} → ${targetName} SUPPORT`
+    : support ? `${base.name} · ${targetName} SUPPORT` : base.name;
+  const describeSupport = (duration: 'run' | 'fight') => support
+    ? `Each cast adds +${Math.round(support.amount * 100)}% to ${POWER_EFFECT_LABEL[support.target]} for this ${duration}. Bonuses stack additively.`
+    : '';
+  const desc = [hasDirectEffect ? base.desc : '', describeSupport('run')].filter(Boolean).join(' ');
+  const enemyDesc = [hasDirectEffect ? describeEnemyEffect(base) : '', describeSupport('fight')].filter(Boolean).join(' ');
+  const card: HeroAbility = {
+    id: cardId,
+    name,
+    directName: hasDirectEffect ? base.name : null,
+    color: base.color,
+    tier: base.tier,
     current: 0,
-    max: bp.max,
+    max: base.max,
     bgClass: style.bgClass,
     barClass: style.barClass,
-    icon: powerIcon(bp.id),
-    desc: bp.desc,
-    execute: bp.execute,
+    icon: powerIcon(base.id),
+    desc,
+    enemyDesc,
+    hasDirectEffect,
+    support,
+    execute: async ({ supportAlreadyApplied = false, caster } = {}) => {
+      if (support) {
+        if (!supportAlreadyApplied) applyPowerSupport({ support }, caster);
+        showCallout(`+${Math.round(support.amount * 100)}% ${targetName} POWER`, 'text-amber-300');
+        if (caster) renderEnemies();
+        else {
+          renderHeroHUD();
+          renderAbilityTray();
+        }
+      }
+      const label = hasDirectEffect ? `${base.name}!` : `${name}!`;
+      if (caster) await triggerEnemyCast(caster, label);
+      else await triggerHeroCast(cardId, label);
+      if (hasDirectEffect) await executeDirectEffect(base, card, caster);
+    },
   };
+  return card;
 }
 
 export function getAllAbilities(): HeroAbility[] {
-  return ABILITY_BLUEPRINTS.map((b) => createAbility(b.id));
+  return ABILITY_BLUEPRINTS.map(({ id }) => createAbility(id));
 }
 
 export function createStarterAbilities(): HeroAbility[] {
   return [createAbility('snap_shot')];
 }
 
-function getStageTierWeights(stageCleared: number): Record<AbilityTier, number> {
-  if (stageCleared === 1) return { 1: 0.6, 2: 0.35, 3: 0.05 };
-  if (stageCleared === 2) return { 1: 0.25, 2: 0.5, 3: 0.25 };
-  if (stageCleared === 3) return { 1: 0.1, 2: 0.45, 3: 0.45 };
-  return { 1: 0.0, 2: 0.35, 3: 0.65 };
-}
-
-function sampleTargetTier(weights: Record<AbilityTier, number>): AbilityTier {
+function sampleTargetTier(): AbilityTier {
   const roll = Math.random();
-  if (roll < weights[1]) return 1;
-  if (roll < weights[1] + weights[2]) return 2;
+  if (roll < POWER_DRAFT_TIER_WEIGHTS[1]) return 1;
+  if (roll < POWER_DRAFT_TIER_WEIGHTS[1] + POWER_DRAFT_TIER_WEIGHTS[2]) return 2;
   return 3;
 }
 
-function getTierFallbackOrder(
-  targetTier: AbilityTier,
-  weights: Record<AbilityTier, number>,
-): AbilityTier[] {
-  if (targetTier === 1) return [1, 2, 3];
-  if (targetTier === 3) return [3, 2, 1];
-  return weights[3] >= weights[1] ? [2, 3, 1] : [2, 1, 3];
-}
-
-export function rollPowerDraftChoices(
-  ownedAbilities: HeroAbility[],
-  encounterCleared = 5,
-): HeroAbility[] {
-  const stageCleared = Math.max(1, Math.floor(encounterCleared / 5));
-  const weights = getStageTierWeights(stageCleared);
-
-  const ownedIds = new Set(ownedAbilities.map((a) => a.id));
-  const ownedColors = new Set(ownedAbilities.map((a) => a.color));
-  const preferUnownedColors = ownedAbilities.length < 3;
-
-  const pickedIds = new Set<string>();
-  const pickedColors = new Set<AbilityColor>();
+export function rollPowerDraftChoices(ownedAbilities: HeroAbility[]): HeroAbility[] {
+  const excludedIds = new Set(ownedAbilities.map(({ id }) => id));
   const choices: HeroAbility[] = [];
-
   for (let i = 0; i < 3; i++) {
-    const targetTier = sampleTargetTier(weights);
-    const tierOrder = getTierFallbackOrder(targetTier, weights);
-
-    let tierPool: AbilityBlueprint[] = [];
-    for (const tier of tierOrder) {
-      const available = ABILITY_BLUEPRINTS.filter(
-        (b) => b.tier === tier && !ownedIds.has(b.id) && !pickedIds.has(b.id),
-      );
-      if (available.length > 0) {
-        tierPool = available;
-        break;
-      }
-    }
-
-    if (tierPool.length === 0) break;
-
-    let candidatePool = tierPool;
-    if (preferUnownedColors) {
-      const freshDraftAndOwned = tierPool.filter(
-        (b) => !pickedColors.has(b.color) && !ownedColors.has(b.color),
-      );
-      const freshDraft = tierPool.filter((b) => !pickedColors.has(b.color));
-      const freshOwned = tierPool.filter((b) => !ownedColors.has(b.color));
-      if (freshDraftAndOwned.length > 0) {
-        candidatePool = freshDraftAndOwned;
-      } else if (freshDraft.length > 0) {
-        candidatePool = freshDraft;
-      } else if (freshOwned.length > 0) {
-        candidatePool = freshOwned;
-      }
-    } else {
-      const freshDraft = tierPool.filter((b) => !pickedColors.has(b.color));
-      if (freshDraft.length > 0) {
-        candidatePool = freshDraft;
-      }
-    }
-
-    const picked = candidatePool[Math.floor(Math.random() * candidatePool.length)];
-    pickedIds.add(picked.id);
-    pickedColors.add(picked.color);
+    const tier = sampleTargetTier();
+    // At most four equipped cards and two preceding offers are excluded from a tier.
+    const pool = ABILITY_BLUEPRINTS.filter(({ id, base }) => base.tier === tier && !excludedIds.has(id));
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    excludedIds.add(picked.id);
     choices.push(createAbility(picked.id));
   }
-
   return choices;
 }

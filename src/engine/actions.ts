@@ -2,19 +2,22 @@ import { COLS, ROWS, type Enemy } from '../types';
 import { applyGravityAndRefill } from './board';
 import { getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
-import { showHit, spawnFloatText, triggerHeroShootAnim } from '../ui/fx';
+import { showHit, triggerHeroShootAnim } from '../ui/fx';
 import { renderEnemies, renderHeroHUD } from '../ui/hud';
 
 export function dealDamageToEnemy(enemy: Enemy | null, amount: number): void {
   if (!enemy || enemy.hp <= 0) return;
-  const dmg = Math.max(1, Math.round(amount));
+  let dmg = Math.max(1, Math.round(amount));
+  const absorbed = Math.min(enemy.shield, dmg);
+  enemy.shield -= absorbed;
+  dmg -= absorbed;
   enemy.hp = Math.max(0, enemy.hp - dmg);
   triggerHeroShootAnim();
   if (enemy.hp === 0 && enemy.id === state.targetEnemyId) {
     getTargetEnemy();
   }
   renderEnemies();
-  showHit(`enemy-wrap-${enemy.id}`, dmg);
+  showHit(`enemy-wrap-${enemy.id}`, dmg, absorbed);
 }
 
 export function dealDamageToHero(amount: number): void {
@@ -26,13 +29,6 @@ export function dealDamageToHero(amount: number): void {
   state.hero.hp = Math.max(0, state.hero.hp - dmg);
   showHit('hero-sprite-wrap', dmg, absorbed);
   renderHeroHUD();
-}
-
-export function healEnemy(enemy: Enemy | null, amount: number): void {
-  if (!enemy || enemy.hp <= 0) return;
-  enemy.hp = Math.min(enemy.maxHp, enemy.hp + amount);
-  spawnFloatText(`enemy-wrap-${enemy.id}`, `+${amount}`, 'text-emerald-300');
-  renderEnemies();
 }
 
 export async function destroyRandomArea(size: 2 | 3): Promise<void> {

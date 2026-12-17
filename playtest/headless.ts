@@ -1,9 +1,9 @@
-import { gemBonus, personaDraft, pickSynergy, weights, type Persona } from './personas';
-import { activeSynergy, synergyTriggers } from '../src/engine/synergies';
+import { gemBonus, personaDraft, weights, type Persona } from './personas';
 import { SoundFX } from '../src/audio/sound-fx';
 import { getAllAbilities } from '../src/data/abilities';
 import {
   COLS,
+  GAME_LEVEL_CAP,
   MAX_HERO_POWERS,
   POWER_UNLOCK_INTERVAL,
   ROWS,
@@ -11,6 +11,7 @@ import {
   type AbilityColor,
   type AbilityTier,
   type GamePhase,
+  type HeroAbility,
   type TileType,
 } from '../src/types';
 import { findAllValidMoves, findMatches, swapCells } from '../src/engine/board';
@@ -92,17 +93,13 @@ const COMPACT_BOUNTY_DESC: Record<string, string> = {
   hollow_points: '+0.25xAbilityPwr',
 };
 
-const EXTRA_TURN_POWERS = new Set(['spur_jab', 'quickdraw', 'desperado']);
-const HEAL_POWERS = new Set(['dust_cloak', 'cover', 'ironclad_grit']);
-const AOE_POWERS = new Set(['sawed_off', 'buckshot', 'gatling_volley']);
-
 function normalizeMaxLevel(
   val: number | null | undefined,
   fallback: number | null,
 ): number | null {
   if (val === undefined) return fallback;
   if (val === null || !Number.isFinite(val) || val <= 0) return null;
-  return Math.floor(val);
+  return Math.max(1, Math.min(GAME_LEVEL_CAP, Math.floor(val)));
 }
 
 function slug(text: string): string {
@@ -124,6 +121,18 @@ function silenceHeadlessAudio(): void {
   SoundFX.extraTurn = noop;
   SoundFX.victory = noop;
   SoundFX.defeat = noop;
+}
+
+function snapshotPower(card: HeroAbility) {
+  const { id, name, tier, color, current, max, hasDirectEffect, support } = card;
+  return { id, name, tier, color, current, max, hasDirectEffect, support: support && { ...support } };
+}
+
+function formatPowerBonuses(bonuses: Record<AbilityColor, number>): string {
+  return Object.entries(bonuses)
+    .filter(([, amount]) => amount > 0)
+    .map(([color, amount]) => `${color} +${Math.round(amount * 100)}%`)
+    .join(', ');
 }
 
 function snapshotEquippedPowers(): {
@@ -150,8 +159,11 @@ function createEmptyTelemetry(maxLevel: number | null): RunTelemetry {
     stageReached: 1,
     totalPlayerSwaps: 0,
     extraTurnsEarned: 0,
+    enemyExtraTurnsEarned: 0,
     totalDamageDealt: 0,
     totalDamageTaken: 0,
+    totalDamageBlockedByHero: 0,
+    totalDamageBlockedByEnemies: 0,
     equippedPowers: [],
     powersDrafted: [],
     bountiesPicked: [],
@@ -226,14 +238,10 @@ export class HeadlessPlaytestSession {
         name: e.name,
         hp: e.hp,
         maxHp: e.maxHp,
+        shield: e.shield,
         atk: e.atk,
         isTarget,
-        abilities: e.abilities.map((a) => ({
-          name: a.name,
-          color: a.color,
-          current: a.current,
-          max: a.max,
-        })),
+        abilities: e.abilities.map(snapshotPower),
       };
     });
 
@@ -251,16 +259,10 @@ export class HeadlessPlaytestSession {
         atk: state.hero.atk,
         bountyHealPct: state.hero.bountyHealPct,
         abilityMult: state.hero.abilityMult,
-        powers: state.hero.abilities.map((a, slot) => ({
-          slot,
-          id: a.id,
-          name: a.name,
-          tier: a.tier,
-          color: a.color,
-          current: a.current,
-          max: a.max,
-        })),
+        powerBonuses: { ...state.hero.powerBonuses },
+        powers: state.hero.abilities.map((card, slot) => ({ slot, ...snapshotPower(card) })),
       },
+      enemyPowerBonuses: { ...state.enemyPowerBonuses },
       targetEnemyIndex,
       enemies,
       boardRows: this.getBoardRowStrings(),
@@ -306,8 +308,11 @@ export class HeadlessPlaytestSession {
       stageReached: state.stage,
       totalPlayerSwaps: 0,
       extraTurnsEarned: 0,
+      enemyExtraTurnsEarned: 0,
       totalDamageDealt: 0,
       totalDamageTaken: 0,
+      totalDamageBlockedByHero: 0,
+      totalDamageBlockedByEnemies: 0,
       equippedPowers: snapshotEquippedPowers(),
       powersDrafted: [],
       bountiesPicked: [],
@@ -315,7 +320,7 @@ export class HeadlessPlaytestSession {
       turnsPerLevel: { [state.encounter]: 0 },
     };
 
-    const capStr = this.maxLevel !== null ? `${state.encounter}/${this.maxLevel}` : `${state.encounter}/inf`;
+    const capStr = this.maxLevel !== null ? `${state.encounter}/${this.maxLevel}` : `${state.encounter}/${GAME_LEVEL_CAP}`;
     return this.makeResult(true, 'Started new run at Level 1', [`Started new run (Lv ${capStr})`]);
   }
 
@@ -380,11 +385,11 @@ export class HeadlessPlaytestSession {
       const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
 
       let score = 0;
-      if (livingEnemies.length === 1 && target && estimatedSkullDamage >= target.hp) {
+      if (livingEnemies.length === 1 && target && estimatedSkullDamage >= target.hp + target.shield) {
         score += 2500;
       }
       if (m.res.hasExtraTurn) score += 1100;
-      if (target && estimatedSkullDamage >= target.hp) score += 360;
+      if (target && estimatedSkullDamage >= target.hp + target.shield) score += 360;
 
       for (const ab of state.hero.abilities) {
         const gain = countsByType[ab.color] ?? 0;
@@ -392,11 +397,11 @@ export class HeadlessPlaytestSession {
           const needed = Math.max(1, ab.max - ab.current);
           score += Math.min(gain, needed + 1) * 24;
           if (ab.current + gain >= ab.max) {
-            if (EXTRA_TURN_POWERS.has(ab.id)) score += 680;
-            else if (HEAL_POWERS.has(ab.id)) {
+            if (ab.hasDirectEffect && ab.color === 'star') score += 680;
+            else if (ab.hasDirectEffect && ab.color === 'cactus') {
               score += hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : state.hero.shield === 0 ? 95 : 35;
-            } else if (AOE_POWERS.has(ab.id)) score += 95 * livingEnemies.length;
-            else score += 145;
+            } else if (ab.hasDirectEffect && ab.color === 'tonic') score += 95 * livingEnemies.length;
+            else score += ab.hasDirectEffect ? 145 : 55;
           }
         }
       }
@@ -478,7 +483,7 @@ export class HeadlessPlaytestSession {
     const lines: string[] = [];
 
     const turnNum = this.getCurrentTurnNumber();
-    const capStr = state.maxLevelCap !== null ? String(state.maxLevelCap) : 'inf';
+    const capStr = state.maxLevelCap !== null ? String(state.maxLevelCap) : String(GAME_LEVEL_CAP);
     const h = state.hero;
     const multStr = Number.isInteger(h.abilityMult)
       ? `${h.abilityMult.toFixed(1)}x`
@@ -489,7 +494,8 @@ export class HeadlessPlaytestSession {
       `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Heal:${h.bountyHealPct}% Mult:${multStr}`,
     );
 
-    if (activeSynergy) lines.push(`Synergy: ${activeSynergy.name} (${synergyTriggers} activations)`);
+    const bonuses = formatPowerBonuses(h.powerBonuses);
+    if (bonuses) lines.push(`Power bonuses: ${bonuses}`);
     if (h.abilities.length === 0) {
       lines.push(`Powers(0/${MAX_HERO_POWERS}): none`);
     } else {
@@ -507,13 +513,18 @@ export class HeadlessPlaytestSession {
           return `[${idx}]DEAD`;
         }
         const focusMark = activeTarget && activeTarget.id === e.id ? '*' : '';
-        const pwr =
-          e.abilities.length === 0
-            ? ''
-            : ` (${e.abilities.map((a) => `${slug(a.name)} ${TILE_CHAR[a.color]}:${a.current}/${a.max}`).join(',')})`;
-        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp ${e.atk}atk${pwr}`;
+        const powers = e.abilities.map(card => {
+          const support = card.support
+            ? `->${TILE_CHAR[card.support.target]}+${Math.round(card.support.amount * 100)}%`
+            : '';
+          return `${slug(card.name)} T${card.tier}${TILE_CHAR[card.color]}:${card.current}/${card.max}${support}`;
+        });
+        const pwr = powers.length ? ` (${powers.join(',')})` : '';
+        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp${e.shield ? ` ${e.shield}shd` : ''} ${e.atk}atk${pwr}`;
       });
       lines.push(`Outlaws: ${enemyStrs.join(' | ')}`);
+      const enemyBonuses = formatPowerBonuses(state.enemyPowerBonuses);
+      if (enemyBonuses) lines.push(`Outlaw power bonuses: ${enemyBonuses}`);
 
       if (includeBoard && state.board.length === ROWS) {
         const rowTokens = this.getBoardRowStrings().map((s, r) => `r${r}:${s}`);
@@ -531,7 +542,7 @@ export class HeadlessPlaytestSession {
       });
       if (h.abilities.length >= MAX_HERO_POWERS) {
         lines.push(
-          `PowerDraft(3/3 FULL -> p:0..2 + r:0..2 [+20%HP] or -1:SKIP[+35%HP,+3ATK]): ${optsStrs.join(' | ')}`,
+          `PowerDraft(4/4 FULL -> p:0..2 + r:0..3 [+20%HP] or -1:KEEP[+35%HP,+3ATK]): ${optsStrs.join(' | ')}`,
         );
       } else {
         const nextSlot = h.abilities.length + 1;
@@ -614,6 +625,8 @@ export class HeadlessPlaytestSession {
     let dmgDealt = 0;
     let dmgTaken = 0;
     let shieldBlocked = 0;
+    let enemyShieldBlocked = 0;
+    let enemyExtraTurnsEarned = 0;
     let heroHealed = 0;
     let enemyHealed = 0;
     let enemyTurnOccurred = false;
@@ -625,7 +638,9 @@ export class HeadlessPlaytestSession {
     let heroHpVal = state.hero.hp;
     let heroShieldVal = state.hero.shield;
     let turnVal = state.turn;
+    let apVal = state.ap;
     const enemyHpVals = state.enemies.map((e) => e.hp);
+    const enemyShieldVals = state.enemies.map((e) => e.shield);
     const origHeroExecs = state.hero.abilities.map((ab) => ab.execute);
     const origEnemyExecs = state.enemies.map((e) => e.abilities.map((ab) => ab.execute));
 
@@ -660,6 +675,17 @@ export class HeadlessPlaytestSession {
       },
     });
 
+    Object.defineProperty(state, 'ap', {
+      configurable: true,
+      enumerable: true,
+      get: () => apVal,
+      set: (value: number) => {
+        // Enemy AP increases once per extra move and remains capped at four.
+        if (turnVal === 'enemy' && value > 1 && value >= apVal) enemyExtraTurnsEarned++;
+        apVal = value;
+      },
+    });
+
     state.enemies.forEach((enemy, idx) => {
       Object.defineProperty(enemy, 'hp', {
         configurable: true,
@@ -671,20 +697,29 @@ export class HeadlessPlaytestSession {
           enemyHpVals[idx] = v;
         },
       });
+      Object.defineProperty(enemy, 'shield', {
+        configurable: true,
+        enumerable: true,
+        get: () => enemyShieldVals[idx],
+        set: (value: number) => {
+          if (value < enemyShieldVals[idx]) enemyShieldBlocked += enemyShieldVals[idx] - value;
+          enemyShieldVals[idx] = value;
+        },
+      });
       enemy.abilities.forEach((eab, j) => {
         const orig = origEnemyExecs[idx][j];
-        eab.execute = async (en) => {
-          enemyPowersFired.push(`${en.name}: ${eab.name}`);
-          return orig(en);
+        eab.execute = async (...args) => {
+          enemyPowersFired.push(`${enemy.name}: ${eab.name}`);
+          return orig(...args);
         };
       });
     });
 
     state.hero.abilities.forEach((ab, i) => {
       const orig = origHeroExecs[i];
-      ab.execute = async () => {
+      ab.execute = async (options) => {
         heroPowersFired.push(ab.name);
-        return orig();
+        return orig(options);
       };
     });
 
@@ -709,9 +744,21 @@ export class HeadlessPlaytestSession {
         enumerable: true,
         configurable: true,
       });
+      Object.defineProperty(state, 'ap', {
+        value: apVal,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
       state.enemies.forEach((enemy, idx) => {
         Object.defineProperty(enemy, 'hp', {
           value: enemyHpVals[idx],
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+        Object.defineProperty(enemy, 'shield', {
+          value: enemyShieldVals[idx],
           writable: true,
           enumerable: true,
           configurable: true,
@@ -733,6 +780,9 @@ export class HeadlessPlaytestSession {
       (this.telemetry.turnsPerLevel[encounterBefore] ?? 0) + 1;
     this.telemetry.totalDamageDealt += dmgDealt;
     this.telemetry.totalDamageTaken += dmgTaken;
+    this.telemetry.totalDamageBlockedByHero += shieldBlocked;
+    this.telemetry.totalDamageBlockedByEnemies += enemyShieldBlocked;
+    this.telemetry.enemyExtraTurnsEarned += enemyExtraTurnsEarned;
     if (earnedExtraTurn) {
       this.telemetry.extraTurnsEarned += 1;
     }
@@ -750,8 +800,9 @@ export class HeadlessPlaytestSession {
     if (heroPowersFired.length > 0) {
       events.push(`Cast ${heroPowersFired.join(', ')}`);
     }
-    if (dmgDealt > 0) {
-      events.push(`Dealt ${dmgDealt} dmg`);
+    if (dmgDealt > 0 || enemyShieldBlocked > 0) {
+      const damage = dmgDealt > 0 ? `Dealt ${dmgDealt} dmg` : 'Outlaws blocked all damage';
+      events.push(enemyShieldBlocked > 0 ? `${damage} (${enemyShieldBlocked} blocked)` : damage);
     }
     if (heroHealed > 0) {
       events.push(`Healed ${heroHealed} HP`);
@@ -776,6 +827,7 @@ export class HeadlessPlaytestSession {
     } else if (shieldBlocked > 0) {
       events.push(`Blocked ${shieldBlocked} dmg`);
     }
+    if (enemyExtraTurnsEarned > 0) events.push(`Outlaws earned ${enemyExtraTurnsEarned} extra move(s)`);
     if (enemyHealed > 0) {
       events.push(`Enemy healed ${enemyHealed} HP`);
     }
@@ -939,6 +991,9 @@ export class HeadlessPlaytestSession {
   public stepDraftChoice(choiceIndex: number, replaceSlotIndex?: number): TurnActionResult {
     if (state.phase === 'power_draft') {
       if (choiceIndex === -1) {
+        if (state.hero.abilities.length < MAX_HERO_POWERS) {
+          return this.makeResult(false, 'pick -1', [], 'Keeping the tray requires four equipped powers.');
+        }
         const hpBefore = state.hero.hp;
         const atkBefore = state.hero.atk;
         choosePower(-1);
@@ -949,7 +1004,7 @@ export class HeadlessPlaytestSession {
         this.telemetry.hpByLevelStart[state.encounter] = state.hero.hp;
         this.telemetry.turnsPerLevel[state.encounter] = 0;
 
-        const summary = 'Skipped power draft (+35% HP, +3 ATK)';
+        const summary = 'Kept equipped powers (+35% HP, +3 ATK)';
         return this.makeResult(true, summary, [
           summary,
           `Started Lv ${state.encounter} (HP ${hpBefore}->${state.hero.hp}, ATK ${atkBefore}->${state.hero.atk})`,
@@ -962,7 +1017,7 @@ export class HeadlessPlaytestSession {
           false,
           `pick ${choiceIndex}`,
           [],
-          `Power choice ${choiceIndex} out of range (0..${Math.max(0, state.pendingPowers.length - 1)}, or -1 to skip).`,
+          `Power choice ${choiceIndex} out of range (0..${Math.max(0, state.pendingPowers.length - 1)}, or -1 to keep a full tray).`,
         );
       }
 
@@ -1005,8 +1060,7 @@ export class HeadlessPlaytestSession {
       }
 
       const hpBefore = state.hero.hp;
-      choosePower(choiceIndex, replaceSlotIndex, options =>
-        pickSynergy(this.persona, options));
+      choosePower(choiceIndex, replaceSlotIndex);
 
       this.telemetry.powersDrafted.push(picked.id);
       this.telemetry.equippedPowers = snapshotEquippedPowers();
@@ -1077,7 +1131,7 @@ export class HeadlessPlaytestSession {
 
     for (const { e, idx } of livingIndices) {
       let score = 0;
-      if (bestSkullDmg >= e.hp) {
+      if (bestSkullDmg >= e.hp + e.shield) {
         score += 220;
       }
       score += (1 - Math.min(1, e.hp / 260)) * 75 + (90 / Math.max(15, e.hp)) * 20;
@@ -1127,14 +1181,14 @@ export class HeadlessPlaytestSession {
     for (const m of moves) {
       let score = 0;
 
-      if (livingEnemies.length === 1 && target && m.estimatedSkullDamage >= target.hp) {
+      if (livingEnemies.length === 1 && target && m.estimatedSkullDamage >= target.hp + target.shield) {
         score += 2500;
       }
       if (m.hasExtraTurn) {
         score += 1100 * turnW;
       }
 
-      if (target && m.estimatedSkullDamage >= target.hp) {
+      if (target && m.estimatedSkullDamage >= target.hp + target.shield) {
         score += 360;
       }
 
@@ -1147,25 +1201,21 @@ export class HeadlessPlaytestSession {
         score += effectiveGain * (24 + gemBonus(this.persona, ab.color, livingEnemies.length));
 
         if (ab.current + gain >= ab.max) {
-          if (EXTRA_TURN_POWERS.has(ab.id)) {
+          if (ab.hasDirectEffect && ab.color === 'star') {
             score += 680 * offW;
-          } else if (HEAL_POWERS.has(ab.id)) {
+          } else if (ab.hasDirectEffect && ab.color === 'cactus') {
             score +=
               (hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : state.hero.shield === 0 ? 95 : 35) * defW;
-          } else if (AOE_POWERS.has(ab.id)) {
+          } else if (ab.hasDirectEffect && ab.color === 'tonic') {
             score += 95 * livingEnemies.length * offW;
           } else {
-            score += 145;
+            score += ab.hasDirectEffect ? 145 : 55;
           }
         }
       }
 
       const skulls = m.countsByType.skull ?? 0;
       score += (m.estimatedSkullDamage * 3.4 + skulls * 8) * dmgW;
-
-      if (this.persona === 'Time Bomb' && activeSynergy?.name === 'Time Bomb' && state.ap > 1) {
-        score += m.estimatedSkullDamage * 2;
-      }
 
       for (const e of livingEnemies) {
         for (const eab of e.abilities) {
@@ -1233,155 +1283,37 @@ export class HeadlessPlaytestSession {
     const options = state.pendingPowers;
     if (options.length === 0) return { choiceIndex: -1 };
 
-    if (policy === 'heuristic' && this.persona !== 'Generalist' && tierPreference === 'any') {
-      return personaDraft(this.persona, state.hero.abilities, options);
+    const full = state.hero.abilities.length >= MAX_HERO_POWERS;
+    if (policy === 'random' && tierPreference === 'any') {
+      const choiceIndex = Math.floor(Math.random() * (options.length + Number(full))) - Number(full);
+      return {
+        choiceIndex,
+        replaceSlotIndex: full && choiceIndex >= 0
+          ? Math.floor(Math.random() * MAX_HERO_POWERS)
+          : undefined,
+      };
     }
 
-    const powDmgW = this.heuristicWeights.power_dmg ?? 1;
-    const powDefW = this.heuristicWeights.power_def ?? 1;
-
-    const isFull = state.hero.abilities.length >= MAX_HERO_POWERS;
-
-    // When 3/3 slots are full:
-    if (isFull) {
-      if (policy === 'random') {
-        // Uniform random among skip (-1) and options 0..N-1 with random slot
-        const roll = Math.floor(Math.random() * (options.length + 1)) - 1;
-        if (roll === -1) return { choiceIndex: -1 };
-        return {
-          choiceIndex: roll,
-          replaceSlotIndex: Math.floor(Math.random() * MAX_HERO_POWERS),
-        };
-      }
-
-      // Find lowest-tier equipped power slot (preferring duplicate colors on tie)
-      const colorCounts: Record<string, number> = {};
-      for (const ab of state.hero.abilities) {
-        colorCounts[ab.color] = (colorCounts[ab.color] ?? 0) + 1;
-      }
-
-      let lowestSlot = 0;
-      for (let i = 1; i < state.hero.abilities.length; i++) {
-        const cur = state.hero.abilities[i];
-        const best = state.hero.abilities[lowestSlot];
-        if (cur.tier < best.tier) {
-          lowestSlot = i;
-        } else if (
-          cur.tier === best.tier &&
-          (colorCounts[cur.color] ?? 0) > (colorCounts[best.color] ?? 0)
-        ) {
-          lowestSlot = i;
-        }
-      }
-      const lowestTier = state.hero.abilities[lowestSlot].tier;
-
-      // Filter offered powers strictly higher tier than our lowest-tier slot
-      const higherIndices = options
-        .map((p, idx) => ({ p, idx }))
-        .filter(({ p }) => p.tier > lowestTier);
-
-      if (higherIndices.length === 0) {
-        // No higher-tier power offered -> pick -1 skip & heal (+35% HP, +3 ATK)
-        return { choiceIndex: -1 };
-      }
-
-      if (tierPreference !== 'any') {
-        const desiredTier: AbilityTier =
-          tierPreference === 'tier1' ? 1 : tierPreference === 'tier2' ? 2 : 3;
-        if (desiredTier <= lowestTier) {
-          return { choiceIndex: -1 };
-        }
-        const exact = higherIndices.find(({ p }) => p.tier === desiredTier);
-        if (exact) {
-          return { choiceIndex: exact.idx, replaceSlotIndex: lowestSlot };
-        }
-      }
-
-      const remainingColors = new Set(
-        state.hero.abilities.filter((_, i) => i !== lowestSlot).map((a) => a.color),
-      );
-      const hasHeal = state.hero.abilities.some(
-        (a, i) => i !== lowestSlot && HEAL_POWERS.has(a.id),
-      );
-      const hasExtraTurn = state.hero.abilities.some(
-        (a, i) => i !== lowestSlot && EXTRA_TURN_POWERS.has(a.id),
-      );
-      const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
-
-      let bestIdx = higherIndices[0].idx;
-      let bestScore = -Infinity;
-      for (const { p, idx } of higherIndices) {
-        let score = p.tier * 25;
-        if (!remainingColors.has(p.color)) score += 32;
-        if (EXTRA_TURN_POWERS.has(p.id)) score += (hasExtraTurn ? 16 : 30) * powDmgW;
-        if (HEAL_POWERS.has(p.id)) score += (!hasHeal ? (hpRatio < 0.75 ? 34 : 24) : 6) * powDefW;
-        if (AOE_POWERS.has(p.id)) score += 24 * powDmgW;
-        score += Math.random() * 10;
-        if (score > bestScore) {
-          bestScore = score;
-          bestIdx = idx;
-        }
-      }
-
-      return { choiceIndex: bestIdx, replaceSlotIndex: lowestSlot };
-    }
-
-    // Fewer than 3 powers equipped: add a new slot
-    if (options.length === 1) return { choiceIndex: 0 };
-
-    if (tierPreference !== 'any') {
-      const desiredTier: AbilityTier =
-        tierPreference === 'tier1' ? 1 : tierPreference === 'tier2' ? 2 : 3;
-      const exactIdx = options.findIndex((p) => p.tier === desiredTier);
-      if (exactIdx !== -1) return { choiceIndex: exactIdx };
-
-      let closestIdx = 0;
-      let bestDist = Infinity;
-      options.forEach((p, idx) => {
-        const d = Math.abs(p.tier - desiredTier);
-        if (d < bestDist) {
-          bestDist = d;
-          closestIdx = idx;
-        }
-      });
-      return { choiceIndex: closestIdx };
-    }
-
+    const desiredTier = { any: 0, tier1: 1, tier2: 2, tier3: 3 }[tierPreference];
+    const distance = Math.min(...options.map(card => Math.abs(card.tier - desiredTier)));
     if (policy === 'random') {
-      return { choiceIndex: Math.floor(Math.random() * options.length) };
+      const candidates = options.flatMap((card, index) =>
+        Math.abs(card.tier - desiredTier) === distance ? [index] : []);
+      if (full) candidates.push(-1);
+      const choiceIndex = candidates[Math.floor(Math.random() * candidates.length)];
+      return {
+        choiceIndex,
+        replaceSlotIndex: full && choiceIndex >= 0
+          ? Math.floor(Math.random() * MAX_HERO_POWERS)
+          : undefined,
+      };
     }
-
-    const ownedColors = new Set(state.hero.abilities.map((a) => a.color));
-    const hasHeal = state.hero.abilities.some((a) => HEAL_POWERS.has(a.id));
-    const hasExtraTurn = state.hero.abilities.some((a) => EXTRA_TURN_POWERS.has(a.id));
-    const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
-
-    let bestIdx = 0;
-    let bestScore = -Infinity;
-
-    options.forEach((p, idx) => {
-      let score = 50;
-      if (!ownedColors.has(p.color)) score += 32;
-      const completesPair = p.color === 'star'
-        ? ownedColors.has('tonic') || ownedColors.has('dynamite')
-        : ownedColors.has('star') && (p.color === 'tonic' || p.color === 'dynamite');
-      if (completesPair) score += 32;
-      if (EXTRA_TURN_POWERS.has(p.id)) score += (hasExtraTurn ? 16 : 30) * powDmgW;
-      if (HEAL_POWERS.has(p.id)) score += (!hasHeal ? (hpRatio < 0.75 ? 34 : 24) : 6) * powDefW;
-      if (AOE_POWERS.has(p.id)) score += 24 * powDmgW;
-      if (p.tier === 1) score += 10;
-      else if (p.tier === 2) score += 12;
-      else if (p.tier === 3) score += 8;
-
-      score += Math.random() * 14;
-
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = idx;
-      }
+    return personaDraft(this.persona, state.hero.abilities, options, {
+      accept: card => !desiredTier || Math.abs(card.tier - desiredTier) === distance,
+      bonuses: state.hero.powerBonuses,
+      offense: this.heuristicWeights.power_dmg,
+      defense: this.heuristicWeights.power_def,
     });
-
-    return { choiceIndex: bestIdx };
   }
 
   public async stepAuto(
@@ -1464,30 +1396,53 @@ export class HeadlessPlaytestSession {
   }
 }
 
-export async function runBatchSimulation(opts?: {
+interface BatchSimOptions {
   runs?: number;
   maxLevel?: number | null;
   policy?: BaselinePolicyName;
   tierPreference?: TierPreference;
   maxTurnsPerLevel?: number;
-}): Promise<BatchSimReport> {
+  seed?: number;
+}
+
+/** The harness drives shared game state, so run batches sequentially. */
+export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchSimReport> {
+  const originalRandom = Math.random;
+  const seed = opts?.seed === undefined ? null : opts.seed >>> 0;
+  if (seed !== null) {
+    let rngState = seed;
+    Math.random = () => {
+      rngState = (Math.imul(1664525, rngState) + 1013904223) >>> 0;
+      return rngState / 2 ** 32;
+    };
+  }
+  try {
+    return await simulateBatch(opts, seed);
+  } finally {
+    Math.random = originalRandom;
+  }
+}
+
+async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | null): Promise<BatchSimReport> {
   const runs = Math.max(1, Math.floor(opts?.runs ?? 100));
   const maxLevel = normalizeMaxLevel(opts?.maxLevel, DEFAULT_MAX_LEVEL);
   const policy: BaselinePolicyName = opts?.policy ?? 'heuristic';
   const tierPreference: TierPreference = opts?.tierPreference ?? 'any';
   const maxTurnsPerLevel = Math.max(10, Math.floor(opts?.maxTurnsPerLevel ?? 120));
-  const endlessSafetyLevelCap = 200;
 
   const powerPickCounts: Record<string, number> = {};
   const powerWinCounts: Record<string, number> = {};
   const allAbilities = getAllAbilities();
   const abilityMeta = new Map(allAbilities.map((a) => [a.id, a]));
 
-  const runOutcomes: { won: boolean; finalLevel: number }[] = [];
+  const runOutcomes: { outcome: 'win' | 'death' | 'capClear' | 'turnLimit'; finalLevel: number }[] = [];
+  const finalLevelHistogram: BatchSimReport['finalLevelHistogram'] = {};
+  let capClears = 0;
+  let turnLimitTruncations = 0;
   let wins = 0;
   let totalLevelsReached = 0;
   let totalTurnsAllRuns = 0;
-  let maxObservedLevel = maxLevel ?? DEFAULT_MAX_LEVEL;
+  let maxObservedLevel = 0;
 
   const session = new HeadlessPlaytestSession({
     includeBoard: false,
@@ -1502,10 +1457,6 @@ export async function runBatchSimulation(opts?: {
 
     while (getPhase() !== 'victory' && getPhase() !== 'defeat') {
       const currentEncounter = state.encounter;
-      if (maxLevel === null && currentEncounter > endlessSafetyLevelCap) {
-        stalled = true;
-        break;
-      }
       const turnsThisLevel = session.getTelemetry().turnsPerLevel[currentEncounter] ?? 0;
       if (getPhase() === 'combat' && turnsThisLevel >= maxTurnsPerLevel) {
         stalled = true;
@@ -1518,13 +1469,20 @@ export async function runBatchSimulation(opts?: {
     const won = !stalled && tel.outcome === 'victory';
     const finalLevel = tel.levelReached;
 
-    if (won) {
-      wins++;
-    }
-    if (finalLevel > maxObservedLevel) {
-      maxObservedLevel = finalLevel;
-    }
-    runOutcomes.push({ won, finalLevel });
+    const outcome = stalled ? 'turnLimit' : won
+      ? finalLevel === GAME_LEVEL_CAP ? 'win' : 'capClear'
+      : 'death';
+    if (outcome === 'win') wins++;
+    if (outcome === 'capClear') capClears++;
+    if (outcome === 'turnLimit') turnLimitTruncations++;
+    maxObservedLevel = Math.max(maxObservedLevel, finalLevel);
+    runOutcomes.push({ outcome, finalLevel });
+    finalLevelHistogram[finalLevel] ??= { wins: 0, deaths: 0, capClears: 0, turnLimitTruncations: 0 };
+    const bucket = finalLevelHistogram[finalLevel];
+    if (outcome === 'win') bucket.wins++;
+    else if (outcome === 'death') bucket.deaths++;
+    else if (outcome === 'capClear') bucket.capClears++;
+    else bucket.turnLimitTruncations++;
 
     totalLevelsReached += finalLevel;
     totalTurnsAllRuns += tel.totalPlayerSwaps;
@@ -1535,7 +1493,7 @@ export async function runBatchSimulation(opts?: {
       if (powerWinCounts[pid] === undefined) {
         powerWinCounts[pid] = 0;
       }
-      if (won) {
+      if (outcome === 'win') {
         powerWinCounts[pid] += 1;
       }
     }
@@ -1551,21 +1509,24 @@ export async function runBatchSimulation(opts?: {
     survivedByLevel[lv] = 0;
   }
 
-  for (const { won, finalLevel } of runOutcomes) {
-    if (!won) {
+  for (const { outcome, finalLevel } of runOutcomes) {
+    if (outcome === 'death') {
       deathsByLevel[finalLevel] = (deathsByLevel[finalLevel] ?? 0) + 1;
     }
     for (let lv = 1; lv <= tableMaxLevel; lv++) {
       if (finalLevel >= lv) {
         reachedByLevel[lv]++;
       }
-      if (won || finalLevel > lv) {
+      if (finalLevel > lv || (finalLevel === lv && (outcome === 'win' || outcome === 'capClear'))) {
         survivedByLevel[lv]++;
       }
     }
   }
 
   const winRate = wins / runs;
+  const capClearRate = capClears / runs;
+  const levels = runOutcomes.map(run => run.finalLevel).sort((a, b) => a - b);
+  const medianLevelReached = (levels[Math.floor((runs - 1) / 2)] + levels[Math.floor(runs / 2)]) / 2;
   const avgLevelReached = totalLevelsReached / runs;
   const avgTurnsPerRun = totalTurnsAllRuns / runs;
 
@@ -1574,24 +1535,24 @@ export async function runBatchSimulation(opts?: {
     survivalRateByLevel[lv] = +(survivedByLevel[lv] / runs).toFixed(4);
   }
 
-  const capLabel = maxLevel !== null ? String(maxLevel) : 'Endless';
+  const capLabel = maxLevel !== null ? String(maxLevel) : String(GAME_LEVEL_CAP);
   const md: string[] = [];
   md.push(`## Red Rock Redemption Batch Simulation (${runs} runs, cap: ${capLabel})`);
   md.push(
-    `- **Policy:** \`${policy}\` | **Tier Preference:** \`${tierPreference}\` | **Max Level:** \`${capLabel}\` | **Max Turns/Lv:** \`${maxTurnsPerLevel}\``,
+    `- **Policy:** \`${policy}\` | **Tier Preference:** \`${tierPreference}\` | **Max Level:** \`${capLabel}\` | **Max Turns/Lv:** \`${maxTurnsPerLevel}\` | **Seed:** \`${seed ?? 'unseeded'}\``,
   );
   md.push(
-    `- **Win Rate:** **${(winRate * 100).toFixed(1)}%** (${wins}/${runs}) | **Avg Level Reached:** **${avgLevelReached.toFixed(2)}**${maxLevel !== null ? ` / ${maxLevel}` : ''} | **Avg Swaps/Run:** **${avgTurnsPerRun.toFixed(1)}**`,
+    `- **Win Rate:** **${(winRate * 100).toFixed(1)}%** (${wins}/${runs}) | **Cap Clears:** **${capClears}** | **Turn Limit Truncations:** **${turnLimitTruncations}** | **Avg Level Reached:** **${avgLevelReached.toFixed(2)}**${maxLevel !== null ? ` / ${maxLevel}` : ''} | **Median:** **${medianLevelReached}** | **Max Reached:** **${maxObservedLevel}** | **Avg Swaps/Run:** **${avgTurnsPerRun.toFixed(1)}**`,
   );
   md.push('');
   md.push('### Level-by-Level Survival & Death Distribution');
-  md.push('| Lv | Stage | Reached | Cleared | Survival % | Deaths |');
-  md.push('|---:|------:|--------:|--------:|-----------:|-------:|');
+  md.push('| Lv | Stage | Reached | Cleared | Survival % | Deaths | Wins | Cap Clears | Turn Limit |');
+  md.push('|---:|------:|--------:|--------:|-----------:|-------:|-----:|-----------:|-----------:|');
   for (let lv = 1; lv <= tableMaxLevel; lv++) {
     const stg = Math.ceil(lv / POWER_UNLOCK_INTERVAL);
     const survPct = (survivalRateByLevel[lv] * 100).toFixed(1);
     md.push(
-      `| ${lv} | ${stg} | ${reachedByLevel[lv]} | ${survivedByLevel[lv]} | ${survPct}% | ${deathsByLevel[lv]} |`,
+      `| ${lv} | ${stg} | ${reachedByLevel[lv]} | ${survivedByLevel[lv]} | ${survPct}% | ${deathsByLevel[lv]} | ${finalLevelHistogram[lv]?.wins ?? 0} | ${finalLevelHistogram[lv]?.capClears ?? 0} | ${finalLevelHistogram[lv]?.turnLimitTruncations ?? 0} |`,
     );
   }
 
@@ -1629,6 +1590,14 @@ export async function runBatchSimulation(opts?: {
     policy,
     tierPreference,
     wins,
+    capClears,
+    capClearRate: +capClearRate.toFixed(4),
+    turnLimitTruncations,
+    finalLevelHistogram,
+    seed,
+    maxTurnsPerLevel,
+    medianLevelReached,
+    maxLevelReached: maxObservedLevel,
     winRate: +winRate.toFixed(4),
     avgLevelReached: +avgLevelReached.toFixed(2),
     avgTurnsPerRun: +avgTurnsPerRun.toFixed(2),

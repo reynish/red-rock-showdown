@@ -44,7 +44,7 @@ const newRunTool = defineTool({
   name: "deadeye_new_run",
   label: "Deadeye New Run",
   description:
-    "Start or reset a headless Red Rock Redemption playtest run (default cap: 15 levels, or 0 for uncapped endless). Returns compact state observation and legal moves (board scan order, not pre-ranked).",
+    "Start or reset a headless Red Rock Redemption playtest run (default cap: 15 levels, or 0 for the full campaign to level 100). Returns compact state observation and legal moves (board scan order, not pre-ranked).",
   promptSnippet: "Start/reset a headless Red Rock Redemption playtest run",
   executionMode: "sequential",
   parameters: Type.Object({
@@ -60,7 +60,7 @@ const newRunTool = defineTool({
     ),
     maxLevel: Type.Optional(
       Type.Number({
-        description: "Max encounter level cap before victory (default 15; pass 0 for uncapped endless)",
+        description: "Max encounter level cap before victory (default 15; pass 0 for the full campaign to level 100)",
       }),
     ),
   }),
@@ -90,7 +90,7 @@ const actTool = defineTool({
   name: "deadeye_act",
   label: "Deadeye Act",
   description:
-    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 skip with optional replaceSlot 0..2 when 3/3 full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state).",
+    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 keep with optional replaceSlot 0..3 when all four slots are full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state, including outlaw shields, powers, and shared bonuses).",
   promptSnippet: "Take a combat move, draft pick, or target switch in Red Rock Redemption",
   executionMode: "sequential",
   parameters: Type.Object({
@@ -100,7 +100,7 @@ const actTool = defineTool({
     index: Type.Optional(
       Type.Number({
         description:
-          "Move index for 'move'/'tmove', enemy index for 'target', or draft choice 0..2 (or -1 skip in 3/3 power_draft) for 'pick'",
+          "Move index for 'move'/'tmove', enemy index for 'target', or draft choice 0..2 (or -1 to keep all four equipped powers) for 'pick'",
       }),
     ),
     targetIndex: Type.Optional(
@@ -110,7 +110,7 @@ const actTool = defineTool({
     ),
     replaceSlot: Type.Optional(
       Type.Number({
-        description: "Equipped power slot 0..2 to replace when 3/3 full during 'pick' in power_draft",
+        description: "Equipped power slot 0..3 to replace when all four slots are full during 'pick' in power_draft",
       }),
     ),
     swap: Type.Optional(
@@ -200,9 +200,10 @@ const batchSimTool = defineTool({
   name: "deadeye_batch_sim",
   label: "Deadeye Batch Sim",
   description:
-    "Run fast headless Monte Carlo simulations (e.g. 100-500 runs in <1s) to measure survival rates by level, win rate at maxLevel cap (default 15), and Tier I/II/III power performance. Note: running a batch simulation resets any active playtest run.",
+    "Run fast headless Monte Carlo simulations (e.g. 100-500 runs in <1s) to measure survival rates by level, level 100 victories, clears at the requested simulation cap (default 15), and Tier I/II/III power performance. Note: running a batch simulation resets any active playtest run.",
   promptSnippet: "Run Monte Carlo batch balance simulations of Red Rock Redemption",
   parameters: Type.Object({
+    seed: Type.Optional(Type.Number({ description: "Optional unsigned 32-bit seed for repeatable batches" })),
     runs: Type.Optional(
       Type.Number({
         description: "Number of runs to simulate (default 100, max 1000)",
@@ -210,7 +211,7 @@ const batchSimTool = defineTool({
     ),
     maxLevel: Type.Optional(
       Type.Number({
-        description: "Max encounter level cap per run (default 15; pass 0 for uncapped endless)",
+        description: "Max encounter level cap per run (default 15; pass 0 for the full campaign to level 100)",
       }),
     ),
     policy: Type.Optional(
@@ -242,6 +243,7 @@ const batchSimTool = defineTool({
         maxLevel,
         policy,
         tierPreference,
+        seed: params.seed,
       });
     } finally {
       session = null;
@@ -275,8 +277,8 @@ export default function playtestExtension(pi: ExtensionAPI): void {
       } finally {
         session = null;
       }
-      const pct = (report.winRate * 100).toFixed(1);
-      const msg = `Deadeye Sim (${report.runs} runs, Lv ${DEFAULT_MAX_LEVEL} cap, heuristic): ${pct}% win rate (${report.wins}/${report.runs}), avg Lv ${report.avgLevelReached.toFixed(1)}, avg ${report.avgTurnsPerRun.toFixed(1)} turns`;
+      const pct = (report.capClearRate * 100).toFixed(1);
+      const msg = `Deadeye Sim (${report.runs} runs, Lv ${DEFAULT_MAX_LEVEL} cap, heuristic): ${pct}% cap clear rate (${report.capClears}/${report.runs}), avg Lv ${report.avgLevelReached.toFixed(1)}, avg ${report.avgTurnsPerRun.toFixed(1)} turns`;
       if (ctx.hasUI) {
         ctx.ui.notify(msg, "info");
       }

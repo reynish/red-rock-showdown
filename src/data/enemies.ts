@@ -1,196 +1,48 @@
-import { powerIcon } from '../graphics/powers';
-import { TILE_SVG } from '../graphics/tiles';
-import { SoundFX } from '../audio/sound-fx';
-import { dealDamageToHero, healEnemy } from '../engine/actions';
-import { state } from '../engine/state';
-import type { Enemy, EnemyAbility, EnemySpriteType } from '../types';
-import { triggerEnemyCast } from '../ui/fx';
-import { renderAbilityTray } from '../ui/hud';
+import { createAbility } from './abilities';
+import { GAME_LEVEL_CAP, type Enemy, type EnemySpriteType } from '../types';
 
 interface EnemyDef {
   name: string;
-  sprite: EnemySpriteType;
   hp: number;
   atk: number;
-  isBoss?: boolean;
-  abilities: Omit<EnemyAbility, 'current'>[];
+  // Each row replaces the previous loadout at the indicated level.
+  loadouts: [fromLevel: number, ...cards: string[]][];
 }
 
 const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
-  // Stage 1 (Levels 1–5): No special powers
-  drifter: {
-    name: 'DUST DRIFTER',
-    sprite: 'drifter',
-    hp: 68,
-    atk: 10,
-    abilities: [],
-  },
-  rustler: {
-    name: 'CATTLE RUSTLER',
-    sprite: 'rustler',
-    hp: 82,
-    atk: 11,
-    abilities: [],
-  },
-  brawler: {
-    name: 'SALOON BRAWLER',
-    sprite: 'brawler',
-    hp: 112,
-    atk: 13,
-    abilities: [],
-  },
-
-  // Stage 2 (Levels 6–10): 1 special power
+  drifter: { name: 'DUST DRIFTER', hp: 68, atk: 10, loadouts: [] },
+  rustler: { name: 'CATTLE RUSTLER', hp: 82, atk: 11, loadouts: [] },
+  brawler: { name: 'SALOON BRAWLER', hp: 112, atk: 13, loadouts: [] },
   outlaw: {
-    name: 'DUST OUTLAW',
-    sprite: 'outlaw',
-    hp: 85,
-    atk: 12,
-    abilities: [
-      {
-        name: 'SIX-SHOOTER',
-        color: 'dynamite',
-        max: 9,
-        icon: powerIcon('quickdraw'),
-        desc: 'Fires a wild shot for 20 damage.',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'SIX-SHOOTER!');
-          SoundFX.gunshot();
-          dealDamageToHero(20);
-        },
-      },
-    ],
+    name: 'DUST OUTLAW', hp: 85, atk: 12,
+    loadouts: [[1, 'sawed_off'], [31, 'buckshot_gold'], [71, 'gatling_volley_gold']],
   },
   rattler: {
-    name: 'RATTLER BANDIT',
-    sprite: 'rattler',
-    hp: 92,
-    atk: 11,
-    abilities: [
-      {
-        name: 'VENOM SHOT',
-        color: 'cactus',
-        max: 8,
-        icon: TILE_SVG.skull,
-        desc: 'Deals 18 venom damage to The Stranger.',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'VENOM SHOT!');
-          SoundFX.gunshot();
-          dealDamageToHero(18);
-        },
-      },
-    ],
+    name: 'RATTLER BANDIT', hp: 92, atk: 11,
+    loadouts: [[1, 'dust_cloak'], [36, 'cover_gold'], [76, 'ironclad_grit_gold']],
   },
   dynakid: {
-    name: 'DYNAMITE KID',
-    sprite: 'dynakid',
-    hp: 96,
-    atk: 13,
-    abilities: [
-      {
-        name: 'TNT TOSS',
-        color: 'dynamite',
-        max: 8,
-        icon: powerIcon('dynamite_toss'),
-        desc: 'Throws dynamite for 25 explosive damage!',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'TNT TOSS!');
-          SoundFX.boom();
-          dealDamageToHero(25);
-        },
-      },
-    ],
+    name: 'DYNAMITE KID', hp: 96, atk: 13,
+    loadouts: [[1, 'firecracker'], [26, 'dynamite_toss_gold'], [66, 'fan_hammer_gold']],
   },
   brute: {
-    name: 'CANYON BRUTE',
-    sprite: 'brute',
-    hp: 138,
-    atk: 14,
-    abilities: [
-      {
-        name: 'HEAVY BLAST',
-        color: 'gold',
-        max: 10,
-        icon: powerIcon('sawed_off'),
-        desc: 'Blasts for 28 damage & steals 2 energy.',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'HEAVY BLAST!');
-          SoundFX.boom();
-          dealDamageToHero(28);
-          state.hero.abilities.forEach((a) => {
-            a.current = Math.max(0, a.current - 2);
-          });
-          renderAbilityTray();
-        },
-      },
-    ],
+    name: 'CANYON BRUTE', hp: 138, atk: 14,
+    loadouts: [[1, 'snap_shot'], [21, 'deadeye_tonic'], [61, 'high_noon_tonic']],
   },
-
-  // Stage 3 (Levels 11–15): Multi-power elites & Boss
   hunter: {
-    name: 'BOUNTY HUNTER',
-    sprite: 'hunter',
-    hp: 114,
-    atk: 14,
-    abilities: [
-      {
-        name: 'SNIPE',
-        color: 'star',
-        max: 9,
-        icon: powerIcon('deadeye'),
-        desc: 'Precise rifle shot for 26 damage.',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'SNIPE!');
-          SoundFX.gunshot();
-          dealDamageToHero(26);
-        },
-      },
-      {
-        name: 'TONIC SWIG',
-        color: 'tonic',
-        max: 9,
-        icon: TILE_SVG.tonic,
-        desc: 'Heals self for 28 HP.',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'TONIC SWIG!');
-          SoundFX.heal();
-          healEnemy(e, 28);
-        },
-      },
+    name: 'BOUNTY HUNTER', hp: 114, atk: 14,
+    loadouts: [
+      [1, 'sawed_off', 'snap_shot_tonic'],
+      [21, 'buckshot_gold', 'deadeye_tonic'],
+      [61, 'gatling_volley_gold', 'high_noon_tonic'],
     ],
   },
   boss: {
-    name: 'EL DIABLO - BANDIT BOSS',
-    sprite: 'boss',
-    hp: 265,
-    atk: 18,
-    isBoss: true,
-    abilities: [
-      {
-        name: 'DUAL VOLLEY',
-        color: 'dynamite',
-        max: 9,
-        icon: powerIcon('fan_hammer'),
-        desc: 'Fires both revolvers for 34 damage!',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'DUAL VOLLEY!');
-          SoundFX.boom();
-          dealDamageToHero(34);
-        },
-      },
-      {
-        name: 'DIABLO CURSE',
-        color: 'cactus',
-        max: 10,
-        icon: TILE_SVG.skull,
-        desc: 'Deals 22 damage & heals El Diablo for 32 HP.',
-        execute: async (e) => {
-          await triggerEnemyCast(e, 'DIABLO CURSE!');
-          SoundFX.gunshot();
-          dealDamageToHero(22);
-          healEnemy(e, 32);
-        },
-      },
+    name: 'EL DIABLO - BANDIT BOSS', hp: 265, atk: 18,
+    loadouts: [
+      [1, 'firecracker', 'spur_jab'],
+      [20, 'dynamite_toss_star', 'quickdraw_dynamite'],
+      [60, 'fan_hammer_star', 'desperado_dynamite'],
     ],
   },
 };
@@ -218,14 +70,14 @@ export const ENCOUNTERS: EnemySpriteType[][] = [
   ['boss', 'dynakid', 'rattler'],
 ];
 
-const ENDLESS_ELITE_SQUADS: EnemySpriteType[][] = [
+const ELITE_SQUADS: EnemySpriteType[][] = [
   ['hunter', 'brute', 'rattler'],
   ['brute', 'dynakid', 'dynakid'],
   ['hunter', 'hunter', 'outlaw'],
   ['brute', 'brute', 'hunter'],
 ];
 
-const ENDLESS_BOSS_WAVES: EnemySpriteType[][] = [
+const BOSS_WAVES: EnemySpriteType[][] = [
   ['boss', 'brute', 'hunter'],
   ['boss', 'hunter', 'dynakid'],
 ];
@@ -237,31 +89,58 @@ export function getEncounterWave(level: number): EnemySpriteType[] {
   }
   if (lv % 5 === 0) {
     const stage = Math.floor(lv / 5);
-    return [...ENDLESS_BOSS_WAVES[stage % ENDLESS_BOSS_WAVES.length]];
+    return [...BOSS_WAVES[stage % BOSS_WAVES.length]];
   }
-  return [...ENDLESS_ELITE_SQUADS[(lv - 16) % ENDLESS_ELITE_SQUADS.length]];
+  return [...ELITE_SQUADS[(lv - 16) % ELITE_SQUADS.length]];
+}
+
+// Give new builds time to fill their slots. After the midpoint, raise
+// durability and skull pressure faster as run-long bonuses accumulate.
+const DIFFICULTY = [
+  { level: 1,  hp: 0.75, atk: 0.65 },
+  { level: 10, hp: 0.85, atk: 0.70 },
+  { level: 20, hp: 0.95, atk: 0.72 },
+  { level: 35, hp: 1.18, atk: 0.79 },
+  { level: 50, hp: 1.48, atk: 0.89 },
+  { level: 65, hp: 2.10, atk: 1.15 },
+  { level: 80, hp: 3.00, atk: 1.60 },
+  { level: GAME_LEVEL_CAP, hp: 4.00, atk: 2.00 },
+];
+
+function enemyDifficulty(level: number) {
+  const next = DIFFICULTY.findIndex(point => point.level >= level);
+  if (next < 0) return DIFFICULTY[DIFFICULTY.length - 1];
+  if (next === 0) return DIFFICULTY[0];
+  const a = DIFFICULTY[next - 1];
+  const b = DIFFICULTY[next];
+  const interpolate = (low: number, high: number) =>
+    (low * (b.level - level) + high * (level - a.level)) / (b.level - a.level);
+  return {
+    hp: interpolate(a.hp, b.hp),
+    atk: interpolate(a.atk, b.atk),
+  };
 }
 
 export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
   const id = `enemy-${level}-${Math.random().toString(36).slice(2, 6)}`;
   const d = ENEMY_DEFS[key];
-  const hpScale = (1 + (level - 1) * 0.015) * (level <= 15 ? 0.75 : 0.65);
-  const atkScale = (1 + (level - 1) * 0.015) * (level <= 15 ? 0.75 : 0.65);
-  const scaledHp = Math.round(d.hp * hpScale);
-  const maxReduction = level > 15 ? Math.min(2, Math.floor((level - 11) / 5)) : 0;
+  const scale = enemyDifficulty(level);
+  const scaledHp = Math.round(d.hp * scale.hp);
+  const loadout = d.loadouts.filter(([from]) => level >= from).pop();
+  const [, ...cards] = loadout ?? [1];
+  // The double-Kid wave has Dynamite instead of a Tonic partner.
+  const supportDynamite = key === 'brute' && !getEncounterWave(level).includes('hunter');
   return {
     id,
     name: d.name,
-    sprite: d.sprite,
-    isBoss: Boolean(d.isBoss),
+    sprite: key,
+    isBoss: key === 'boss',
     lv: level,
     hp: scaledHp,
     maxHp: scaledHp,
-    atk: Math.round(d.atk * atkScale),
-    abilities: d.abilities.map((a) => ({
-      ...a,
-      max: Math.max(6, a.max - maxReduction),
-      current: 0,
-    })),
+    atk: Math.round(d.atk * scale.atk),
+    shield: 0,
+    abilities: cards.map(card =>
+      createAbility(supportDynamite ? card.replace('_tonic', '_dynamite') : card)),
   };
 }

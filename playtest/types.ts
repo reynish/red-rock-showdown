@@ -1,4 +1,4 @@
-import type { AbilityColor, AbilityTier, GamePhase } from '../src/types';
+import type { AbilityColor, AbilityTier, GamePhase, HeroAbility } from '../src/types';
 
 export type BaselinePolicyName = 'heuristic' | 'random';
 export type TierPreference = 'any' | 'tier1' | 'tier2' | 'tier3';
@@ -50,6 +50,9 @@ export interface DraftOptionSummary {
   desc: string;
 }
 
+type PowerSnapshot = Pick<HeroAbility,
+  'id' | 'name' | 'tier' | 'color' | 'current' | 'max' | 'hasDirectEffect' | 'support'>;
+
 export interface StateSnapshot {
   level: number;
   maxLevel: number | null;
@@ -64,25 +67,20 @@ export interface StateSnapshot {
     atk: number;
     bountyHealPct: number;
     abilityMult: number;
-    powers: {
-      slot: number;
-      id: string;
-      name: string;
-      tier: AbilityTier;
-      color: AbilityColor;
-      current: number;
-      max: number;
-    }[];
+    powerBonuses: Record<AbilityColor, number>;
+    powers: (PowerSnapshot & { slot: number })[];
   };
+  enemyPowerBonuses: Record<AbilityColor, number>;
   targetEnemyIndex: number | null;
   enemies: {
     index: number;
     name: string;
     hp: number;
     maxHp: number;
+    shield: number;
     atk: number;
     isTarget: boolean;
-    abilities: { name: string; color: AbilityColor; current: number; max: number }[];
+    abilities: PowerSnapshot[];
   }[];
   boardRows: string[];
 }
@@ -105,8 +103,11 @@ export interface RunTelemetry {
   stageReached: number;
   totalPlayerSwaps: number;
   extraTurnsEarned: number;
+  enemyExtraTurnsEarned: number;
   totalDamageDealt: number;
   totalDamageTaken: number;
+  totalDamageBlockedByHero: number;
+  totalDamageBlockedByEnemies: number;
   equippedPowers: {
     id: string;
     name: string;
@@ -126,6 +127,19 @@ export interface BatchSimReport {
   policy: BaselinePolicyName;
   tierPreference: TierPreference;
   wins: number;
+  capClears: number;
+  capClearRate: number;
+  turnLimitTruncations: number;
+  seed: number | null;
+  maxTurnsPerLevel: number;
+  medianLevelReached: number;
+  maxLevelReached: number;
+  finalLevelHistogram: Record<number, {
+    wins: number;
+    deaths: number;
+    capClears: number;
+    turnLimitTruncations: number;
+  }>;
   winRate: number;
   avgLevelReached: number;
   avgTurnsPerRun: number;

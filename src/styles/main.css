@@ -461,8 +461,25 @@ body {
 }
 .enemy-target:not(:only-child)[aria-pressed=true] > span { outline: 2px solid #ffdf89; }
 #enemy-ability-row { display: flex; justify-content: center; gap: 4px; z-index: 22; }
-#enemy-ability-row .ability-card { width: clamp(34px, 6vw, 64px); }
+#enemy-ability-row .ability-card { width: clamp(56px, 6vw, 78px); }
 #enemy-ability-row :is(svg, .power-art) { width: 24px; height: 24px; }
+.enemy-power-tier {
+  color: #fef3c7;
+  font: bold 8px/1.1 'Oswald', sans-serif;
+  text-shadow: 0 1px 2px #1a110b;
+}
+#enemy-ability-row .ability-support { font-size: 8px; }
+#enemy-shield-badge {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding-inline: 3px;
+  border-radius: 3px;
+  background: #135649;
+  font-size: .7em;
+  line-height: 1.15;
+}
 
 .vitals {
   position: relative;
@@ -521,6 +538,17 @@ body {
 .ability-meta { position: absolute; top: 38%; left: 4px; width: auto; }
 .ability-name { font-size: clamp(11px, 1.1vw, 16px); line-height: 1.15; white-space: normal; }
 #ability-tray .ability-icon { flex: 1; min-height: 0; margin: 0; }
+.ability-support {
+  flex: none;
+  align-self: stretch;
+  padding: 1px 0;
+  background: #210f0be0;
+  color: #fef3c7;
+  font: bold clamp(8px, 2.4cqi, 11px)/1.1 'Oswald', sans-serif;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 #ability-tray .power-art { width: calc(var(--cards) * .5); height: 100%; }
 .ability-meter { flex: none; }
 
@@ -556,7 +584,7 @@ body {
 #ability-tray { container-type: inline-size; }
 @container (max-width: 410px) {
   .ability-tier { font-size: 0; padding: 0; border: none; }
-  .ability-meta { left: 5px; top: 45%; }
+  .ability-meta { left: 4px; top: auto; bottom: 15%; }
   .ability-tier::after {
     content: attr(data-rank);
     display: block;
@@ -565,7 +593,7 @@ body {
   }
 }
 @media (orientation: portrait) {
-  .enemy-column:has(#enemy-ability-row > button) #enemy-stage { margin-right: max(38px, 7vw); }
+  .enemy-column:has(#enemy-ability-row > button) #enemy-stage { margin-right: max(60px, 7vw); }
 }
 
 /* Keep both ends of Main Street in frame. In portrait the street ends
@@ -603,6 +631,11 @@ body {
     linear-gradient(var(--tw-gradient-stops));
 }
 #ability-tray .ability-name {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   background: #210f0b80;
   border-block: 1px solid #ffdd974d;
   padding-block: 1px;

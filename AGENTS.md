@@ -7,20 +7,22 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 - `npm run dev` — local Vite dev server
 - `npm run build` — `tsc --noEmit && tsc --noEmit -p tsconfig.playtest.json && vite build` (outputs to `dist/`)
 - `npm run preview` — serve production `dist/`
-- `npm run playtest:check` — headless playtest typecheck (`tsconfig.playtest.json`); run agent playtests & Monte Carlo sims via `.pi/extensions/playtest.ts` (see `playtest/README.md`)
+- `npm run playtest:check` — headless playtest typecheck (`tsconfig.playtest.json`); run model-driven Pi playtests via `.pi/extensions/playtest.ts` (see `playtest/README.md`)
 
 ## Gameplay and balance playtests
 
-- Whenever you change gameplay mechanics or balance, simulate multiple games with the existing headless harness (see [playtest/README.md](playtest/README.md)). Use Pi's `deadeye_batch_sim` or call `runBatchSimulation` from `playtest/headless.ts`. A typecheck alone does not exercise gameplay.
-- Start with 25 heuristic runs capped at level 15. If the results look good, run a separate 100-game final smoke test with the same settings. Report each batch separately. Adjust settings for additional runs as needed to exercise the changed mechanic. When feasible, run the previous version with the same settings for comparison.
-- Share the results with the user. Include run count, level cap, bot policy, tier preference, and relevant outcomes such as win rate at the cap, average level reached or deaths by level. Explain what changed relative to the baseline, what it suggests for balance, and any limitations such as random variation, bot behavior or too few runs reaching the affected level.
+- For every playtest, including after gameplay or balance changes, use the real [Pi harness](playtest/README.md) with `.pi/extensions/playtest.ts`. Default to direct DeepSeek Flash (`deepseek/deepseek-flash`). Use another model only when explicitly requested, and report comparisons separately.
+- Use the official `https://api.deepseek.com` endpoint for Flash. Load `DEEPSEEK_API_KEY` securely from the ignored `playtest/.env` in the source checkout. Never print, log, copy or commit secrets. Stop if direct access is unavailable.
+- Have the selected model choose every move, target, bounty, power and replacement or keep decision from the current observation. Use `deadeye_new_run` and `deadeye_act`. Never substitute heuristic or random batches, direct simulation, autoplay, scripted choices, unit tests or typechecks for a playtest.
+- Honor the requested campaign count and level cap exactly. Set the cap explicitly. Count verification games toward the total. Respect budgets and review gates. Verify the actual endpoint, provider, model, cap and tool calls on the first game before expanding. Track usage and cost. If blocked, report the problem without silently switching models or methods.
+- Report each set separately with model, settings, attempts, completed games, deaths, cap clears, level 100 victories, truncations and errors. Distinguish reaching a level from clearing it. Include mean level reached, relevant distributions, comparisons and limitations. Never count failed requests or interrupted games as deaths.
 
 ## Structure (`src/`)
 
-- `types.ts` — shared types and constants (`8x7` board, 6 tile types, endless `5`-level stages via `POWER_UNLOCK_INTERVAL = 5`, `3` hero power slots, `AbilityTier` 1–3)
-- `engine/` — `state.ts` (store + speed-scaled/instant `wait`), `board.ts` (grid/match/gravity), `actions.ts` (damage/heal/board blast), `combat.ts` (turn/cascade loop + endless 5-level stage progression, add/replace power drafts & bounty rewards), `ai.ts` (enemy move scoring)
-- `data/` — `abilities.ts` (Tier I–III hero powers with stage-scaled draft odds), `enemies.ts` (Stage 1 0-power drifters -> Stage 2 1-power outlaws -> Stage 3+ multi-power elites & endless stage bosses), `bounties.ts`
-- `ui/` — `hud.ts` (5-pip current-stage banner with `BEST` tracker + 3-slot tiered ability tray), `board-view.ts` (click/drag swap input), `fx.ts` (animations/callouts), `modals.ts` (bounty, add/replace power draft, field guide & endless end modals) — all guarded with headless DOM/window checks
+- `types.ts` — shared types and constants (`8x7` board, 6 tile types, 20 `5`-level stages via `POWER_UNLOCK_INTERVAL = 5`, `4` hero power slots, `AbilityTier` 1–3)
+- `engine/` — `state.ts` (store + speed-scaled/instant `wait`), `board.ts` (grid/match/gravity), `actions.ts` (damage/heal/board blast), `combat.ts` (turn/cascade loop + 100-level campaign, add/replace power drafts & bounty rewards), `ai.ts` (enemy move scoring)
+- `data/` — `abilities.ts` (Tier I–III shared powers with fixed draft odds), `enemies.ts` (Stage 1 0-power drifters -> Stage 2 1-power outlaws -> Stage 3+ multi-power elites & stage bosses), `bounties.ts`
+- `ui/` — `hud.ts` (5-pip current-stage banner with `BEST` tracker + 4-slot tiered ability tray), `board-view.ts` (click/drag swap input), `fx.ts` (animations/callouts), `modals.ts` (bounty, add/replace power draft, field guide & victory/defeat modals) — all guarded with headless DOM/window checks
 - `graphics/` — inline SVG art (`backdrop.ts`, `hero-sprites.ts`, `enemy-sprites.ts` with 9 palettes, `tiles.ts`)
 - `audio/sound-fx.ts` — Web Audio API synthesizer (window-guarded for headless Node runs)
 - `styles/main.css` — `@import "tailwindcss";` + western wood/comic theme
@@ -39,6 +41,6 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 ## CI and release checklist
 
 - Use Node 22 and `npm ci`. Run `npm test` and `npm run build` before committing. Keep regression tests deterministic.
-- For gameplay or balance changes run `npm run smoke` and review both batches as described above. GitHub Actions also runs both on every PR and main build. Inspect the job summary before merging.
+- For gameplay or balance changes run `npm run smoke` and review the separate 25 and 100 heuristic batches capped at 15. These CI diagnostics are separate from Pi playtests. GitHub Actions also runs both on every PR and main build. Inspect the job summary before merging.
 - For release changes verify `RELEASE_BUILD=true npm run build` twice with full history. Compare the Field Guide and game-version meta tag against package major.minor and `git rev-list --count HEAD`. Preserve main history and avoid automated version commits.
 - Check the PR with `gh pr checks`. Only the current main commit may deploy through the gated Pages job.
