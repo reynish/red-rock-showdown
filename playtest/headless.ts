@@ -15,6 +15,7 @@ import {
   type PowerBoost,
   type TileType,
 } from '../src/types';
+import { calculateHitDamage, calculateSkullDamage } from '../src/engine/actions';
 import { findAllValidMoves, findMatches, swapCells } from '../src/engine/board';
 import {
   attemptSwap,
@@ -132,7 +133,7 @@ function snapshotPower(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoos
 
 // The same legal swap can be aimed at outlaws with different defenses.
 function hitsLethally(raw: number, target: { hp: number; shield: number; defense: number }): boolean {
-  return raw > 0 && Math.max(1, Math.round(raw * (1 - target.defense))) >= target.hp + target.shield;
+  return raw > 0 && calculateHitDamage(raw, target.defense) >= target.hp + target.shield;
 }
 
 function usefulCharge(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoost>): boolean {
@@ -369,16 +370,14 @@ export class HeadlessPlaytestSession {
       }
 
       const skulls = countsByType.skull ?? 0;
-      const sizeMult = skulls === 4 ? 1.45 : skulls >= 5 ? 1.9 : 1;
-      const estimatedSkullDamage =
-        skulls >= 3 ? Math.max(1, Math.round(state.hero.atk * sizeMult)) : 0;
+      const estimatedSkullDamage = calculateSkullDamage(state.hero.atk, skulls);
 
       const matchParts: string[] = [];
       for (const t of TILE_TYPES) {
         const cnt = countsByType[t];
         if (!cnt) continue;
         if (t === 'skull') {
-          matchParts.push(`${cnt}X ~${estimatedSkullDamage}dmg`);
+          matchParts.push(`${cnt}X ~${calculateHitDamage(estimatedSkullDamage, 0)}dmg`);
         } else {
           matchParts.push(`${cnt}${TILE_CHAR[t]}`);
         }

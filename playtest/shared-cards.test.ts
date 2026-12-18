@@ -5,7 +5,7 @@ import { dealDamageToEnemy, dealDamageToHero } from '../src/engine/actions';
 import { pickBestEnemyMove } from '../src/engine/ai';
 import { chargeMatchedCards, choosePower, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
 import { state } from '../src/engine/state';
-import type { CandidateMove, TileType } from '../src/types';
+import { COLS, ROWS, TILE_TYPES, type CandidateMove, type TileType } from '../src/types';
 
 function setup() {
   state.instantMode = true;
@@ -163,4 +163,233 @@ test('spent provisional HP is not deducted twice and boosts expire before bounty
   await fireReadyAbilities();
   assert.equal(state.phase, 'bounty_draft');
   assert.deepEqual([h.hp, h.maxHp, h.provisionalHp], [170, 180, 0]);
+});
+
+test('High Noon describes spillover only for the hero and omits spillover on enemyDesc', () => {
+  const highNoonCards = getAllAbilities().filter((card) => card.id.startsWith('high_noon_'));
+  assert.equal(highNoonCards.length, 4);
+  for (const card of highNoonCards) {
+    assert.match(card.desc, /spillover/i, card.id);
+    assert.ok(card.enemyDesc.startsWith('Deals 3.8× ATK damage to the hero.'), `${card.id}: ${card.enemyDesc}`);
+    assert.doesNotMatch(card.enemyDesc, /spill/i, card.id);
+  }
+});
+
+test('High Noon spillover hits the next outlaw once on lethal, never chains, skips on non-lethal, and ends cleanly for enemies', async () => {
+  // Lethal primary with 3 living enemies: primary dies, target advances, 2nd takes exact 1.5x ATK, 3rd takes 0.
+  {
+    const [e0, e1, e2] = setup();
+    state.turn = 'player';
+    state.hero.atk = 20;
+    state.hero.abilityMult = 1;
+    e0.hp = e0.maxHp = 10;
+    e1.hp = e1.maxHp = 500;
+    e2.hp = e2.maxHp = 500;
+    state.targetEnemyId = e0.id;
+    const card = createAbility('high_noon_cactus'); // defense boost keeps ATK/abilityMult exact
+    state.hero.abilities = [card];
+    card.current = card.max;
+    await fireReadyAbilities();
+    assert.equal(e0.hp, 0);
+    assert.equal(state.targetEnemyId, e1.id);
+    assert.equal(e1.hp, 500 - Math.round(20 * 1.5));
+    assert.equal(e2.hp, 500);
+  }
+
+  // Spillover killing the 2nd outlaw does not chain to the 3rd outlaw.
+  {
+    const [e0, e1, e2] = setup();
+    state.turn = 'player';
+    state.hero.atk = 20;
+    state.hero.abilityMult = 1;
+    e0.hp = e0.maxHp = 10;
+    e1.hp = e1.maxHp = 10;
+    e2.hp = e2.maxHp = 500;
+    state.targetEnemyId = e0.id;
+    const card = createAbility('high_noon_cactus');
+    state.hero.abilities = [card];
+    card.current = card.max;
+    await fireReadyAbilities();
+    assert.equal(e0.hp, 0);
+    assert.equal(e1.hp, 0);
+    assert.equal(state.targetEnemyId, e2.id);
+    assert.equal(e2.hp, 500);
+  }
+
+  // Non-lethal High Noon hits only the primary outlaw with 0 spillover.
+  {
+    const [e0, e1, e2] = setup();
+    state.turn = 'player';
+    state.hero.atk = 20;
+    state.hero.abilityMult = 1;
+    e0.hp = e0.maxHp = 500;
+    e1.hp = e1.maxHp = 500;
+    e2.hp = e2.maxHp = 500;
+    state.targetEnemyId = e0.id;
+    const card = createAbility('high_noon_cactus');
+    state.hero.abilities = [card];
+    card.current = card.max;
+    await fireReadyAbilities();
+    assert.equal(e0.hp, 500 - Math.round(20 * 3.8));
+    assert.equal(e1.hp, 500);
+    assert.equal(e2.hp, 500);
+    assert.equal(state.targetEnemyId, e0.id);
+  }
+
+  // Enemy lethal High Noon cleanly ends the duel in defeat.
+  {
+    const [enemy] = setup();
+    state.enemies = [enemy];
+    state.turn = 'enemy';
+    enemy.atk = 20;
+    state.hero.hp = 10;
+    const card = createAbility('high_noon_cactus');
+    enemy.abilities = [card];
+    card.current = card.max;
+    await fireReadyAbilities();
+    assert.equal(state.hero.hp, 0);
+    assert.equal(state.phase, 'defeat');
+  }
+});
+
+test('Dynamite board blasts clear exact 2x2 and 3x3 areas on both sides while non-direct cards leave the board untouched', async () => {
+  const rowTiles: readonly TileType[] = ['skull', 'dynamite', 'gold', 'star', 'tonic'];
+  const refillTile: TileType = 'cactus';
+  const refillRand = (TILE_TYPES.indexOf(refillTile) + 0.5) / TILE_TYPES.length;
+  const makeBoard = (): TileType[][] =>
+    Array.from({ length: ROWS }, (_, r) => Array.from({ length: COLS }, () => rowTiles[r % rowTiles.length]));
+
+  const cases: readonly [string, 2 | 3][] = [
+    ['firecracker', 2],
+    ['dynamite_toss_gold', 3],
+    ['fan_hammer_gold', 3],
+  ];
+
+  for (const [cardId, size] of cases) {
+    for (const side of ['player', 'enemy'] as const) {
+      const [enemy] = setup();
+      state.enemies = [enemy];
+      state.turn = side;
+      const actor = side === 'player' ? state.hero : enemy;
+      const target = side === 'player' ? enemy : state.hero;
+      target.hp = target.maxHp = 500;
+
+      const card = createAbility(cardId);
+      actor.abilities = [card];
+      card.current = card.max;
+
+      const initial = makeBoard();
+      state.board = initial.map((row) => [...row]);
+
+      const r0 = 2;
+      const c0 = 3;
+      const originalRandom = Math.random;
+      let calls = 0;
+      Math.random = () => {
+        calls++;
+        if (calls === 1) return (r0 + 0.1) / (ROWS - size + 1);
+        if (calls === 2) return (c0 + 0.1) / (COLS - size + 1);
+        return refillRand;
+      };
+      try {
+        await fireReadyAbilities();
+      } finally {
+        Math.random = originalRandom;
+      }
+
+      let refilledCount = 0;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const actual = state.board[r][c];
+          if (actual === refillTile) refilledCount++;
+          const inBlastCol = c >= c0 && c < c0 + size;
+          if (!inBlastCol) {
+            assert.equal(actual, initial[r][c], `${cardId} (${side}) untouched col (${r},${c})`);
+          } else if (r < size) {
+            assert.equal(actual, refillTile, `${cardId} (${side}) refilled top (${r},${c})`);
+          } else if (r < r0 + size) {
+            assert.equal(actual, initial[r - size][c], `${cardId} (${side}) gravity drop (${r},${c})`);
+          } else {
+            assert.equal(actual, initial[r][c], `${cardId} (${side}) below blast (${r},${c})`);
+          }
+        }
+      }
+      assert.equal(refilledCount, size * size, `${cardId} (${side}) refilled cell count`);
+    }
+  }
+
+  // Non-direct Dynamite cards must leave state.board completely untouched on both sides.
+  for (const cardId of ['firecracker_gold', 'firecracker_boost_atk', 'dynamite_toss_gold_boost_defense']) {
+    for (const side of ['player', 'enemy'] as const) {
+      const [enemy] = setup();
+      state.enemies = [enemy];
+      state.turn = side;
+      const actor = side === 'player' ? state.hero : enemy;
+      const card = createAbility(cardId);
+      actor.abilities = [card];
+      card.current = card.max;
+      const initial = makeBoard();
+      state.board = initial.map((row) => [...row]);
+      await fireReadyAbilities();
+      assert.deepEqual(state.board, initial, `${cardId} (${side}) should not alter board`);
+    }
+  }
+});
+
+test('Cactus support scales healing and shield on both sides across slot orders, casts, and living allies', async () => {
+  // Player side: both slot orders + stacking across casts.
+  for (const supportFirst of [false, true]) {
+    setup();
+    state.turn = 'player';
+    const h = state.hero;
+    h.maxHp = 200;
+    h.hp = 50;
+    h.shield = 0;
+    const direct = createAbility('dust_cloak');
+    const support = createAbility('snap_shot_cactus');
+    h.abilities = supportFirst ? [support, direct] : [direct, support];
+
+    chargeMatchedCards({ cactus: 6, gold: 6 });
+    await fireReadyAbilities();
+    assert.equal(h.powerBonuses.cactus, 0.10);
+    const hpAfter1 = 50 + Math.round(200 * 0.12 * 1.10);
+    const shieldAfter1 = Math.round(18 * 1.10);
+    assert.equal(h.hp, hpAfter1);
+    assert.equal(h.shield, shieldAfter1);
+
+    chargeMatchedCards({ cactus: 6, gold: 6 });
+    await fireReadyAbilities();
+    assert.equal(h.powerBonuses.cactus, 0.20);
+    assert.equal(h.hp, hpAfter1 + Math.round(200 * 0.12 * 1.20));
+    assert.equal(h.shield, shieldAfter1 + Math.round(18 * 1.20));
+  }
+
+  // Enemy side: living ally casts Cactus support simultaneously with caster's Cactus card in either enemy order.
+  for (const allyFirst of [false, true]) {
+    const [e0, e1] = setup();
+    const caster = allyFirst ? e1 : e0;
+    const ally = allyFirst ? e0 : e1;
+    state.enemies = [e0, e1];
+    state.turn = 'enemy';
+
+    caster.maxHp = 200;
+    caster.hp = 50;
+    caster.shield = 0;
+    caster.abilities = [createAbility('dust_cloak')];
+
+    ally.maxHp = 200;
+    ally.hp = 50;
+    ally.shield = 0;
+    ally.abilities = [createAbility('snap_shot_cactus')];
+
+    chargeMatchedCards({ cactus: 6, gold: 6 });
+    await fireReadyAbilities();
+
+    assert.equal(state.enemyPowerBonuses.cactus, 0.10);
+    assert.equal(state.hero.powerBonuses.cactus, 0);
+    assert.equal(caster.hp, 50 + Math.round(200 * 0.12 * 1.10));
+    assert.equal(caster.shield, Math.round(18 * 1.10));
+    assert.equal(ally.hp, 50);
+    assert.equal(ally.shield, 0);
+  }
 });

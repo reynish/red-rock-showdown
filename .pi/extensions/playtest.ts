@@ -1,44 +1,10 @@
 import { StringEnum, Type } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import {
-  DEFAULT_MAX_LEVEL,
-  HeadlessPlaytestSession,
-  runBatchSimulation,
-} from "../../playtest/headless";
-import type {
-  BaselinePolicyName,
-  BatchSimReport,
-  RunTelemetry,
-  TierPreference,
-  TurnActionResult,
-} from "../../playtest/types";
+import { DEFAULT_MAX_LEVEL } from "../../playtest/headless";
+import { createPlaytestToolController } from "../../playtest/pi-controller";
+import type { BatchSimReport, RunTelemetry } from "../../playtest/types";
 
-let session: HeadlessPlaytestSession | null = null;
-
-function getOrCreateSession(opts?: {
-  includeBoard?: boolean;
-  maxMoves?: number;
-  maxLevel?: number | null;
-}): HeadlessPlaytestSession {
-  if (!session) {
-    session = new HeadlessPlaytestSession(opts);
-  }
-  return session;
-}
-
-function formatTurnResult(res: TurnActionResult, observationOverride?: string): string {
-  const obs = observationOverride ?? res.observation;
-  const headerParts: string[] = [];
-  if (!res.ok && res.error) {
-    headerParts.push(`Error: ${res.error}`);
-  }
-  if (res.events.length > 0) {
-    headerParts.push(`Events: ${res.events.join(" | ")}`);
-  } else if (res.actionSummary) {
-    headerParts.push(`Events: ${res.actionSummary}`);
-  }
-  return headerParts.length > 0 ? `${headerParts.join("\n")}\n${obs}` : obs;
-}
+const controller = createPlaytestToolController();
 
 const newRunTool = defineTool({
   name: "deadeye_new_run",
@@ -65,32 +31,7 @@ const newRunTool = defineTool({
     ),
   }),
   async execute(_toolCallId, params): Promise<{ content: { type: "text"; text: string }[]; details: RunTelemetry }> {
-    const maxLevel =
-      params.maxLevel === undefined
-        ? DEFAULT_MAX_LEVEL
-        : params.maxLevel <= 0
-          ? null
-          : Math.floor(params.maxLevel);
-    const opts = {
-      includeBoard: params.includeBoard,
-      maxMoves: params.maxMoves,
-      maxLevel,
-    };
-    // Keep a model retry from silently discarding a paid campaign.
-    if (session && process.env.DEADEYE_SINGLE_CAMPAIGN === "1") {
-      return {
-        content: [{ type: "text", text: "Campaign already started. Continue with deadeye_act or stop if finished.\n" +
-          session.formatObservation({ includeBoard: true }) }],
-        details: session.getTelemetry(),
-      };
-    }
-    const active = getOrCreateSession(opts);
-    const res = active.reset(opts);
-
-    return {
-      content: [{ type: "text", text: formatTurnResult(res) }],
-      details: active.getTelemetry(),
-    };
+    return controller.newRun(params);
   },
 });
 
@@ -132,75 +73,11 @@ const actTool = defineTool({
       }),
     ),
   }),
-  async execute(_toolCallId, params): Promise<{ content: { type: "text"; text: string }[]; details: RunTelemetry }> {
-    const active = getOrCreateSession({ includeBoard: params.includeBoard });
-    let res: TurnActionResult;
-
-    switch (params.action) {
-      case "move":
-      case "tmove": {
-        const idx = params.index ?? 0;
-        if (params.targetIndex !== undefined) {
-          res = await active.stepTargetAndMove(params.targetIndex, idx);
-        } else {
-          res = await active.stepMove(idx);
-        }
-        break;
-      }
-      case "target": {
-        const idx = params.index ?? params.targetIndex ?? 0;
-        res = active.stepTarget(idx);
-        break;
-      }
-      case "pick": {
-        const idx = params.index ?? 0;
-        res = active.stepDraftChoice(idx, params.replaceSlot);
-        break;
-      }
-      case "swap": {
-        const coords = params.swap ?? [];
-        if (coords.length !== 4) {
-          res = {
-            ok: false,
-            error: "swap requires [r1, c1, r2, c2] (4 integers).",
-            actionSummary: "Invalid swap arguments",
-            events: [],
-            phase: "combat",
-            encounter: active.getTelemetry().levelReached,
-            turnNumber: active.getTelemetry().totalPlayerSwaps,
-            observation: active.formatObservation({ includeBoard: params.includeBoard }),
-          };
-        } else {
-          res = await active.stepSwap(coords[0], coords[1], coords[2], coords[3]);
-        }
-        break;
-      }
-      case "state":
-      default: {
-        const obs = active.formatObservation({ includeBoard: params.includeBoard });
-        const snap = active.getSnapshot();
-        res = {
-          ok: true,
-          actionSummary: "Current state snapshot",
-          events: [],
-          phase: snap.phase,
-          encounter: snap.level,
-          turnNumber: snap.turnNumber,
-          observation: obs,
-        };
-        break;
-      }
-    }
-
-    const obsOverride =
-      params.includeBoard !== undefined
-        ? active.formatObservation({ includeBoard: params.includeBoard })
-        : undefined;
-
-    return {
-      content: [{ type: "text", text: formatTurnResult(res, obsOverride) }],
-      details: active.getTelemetry(),
-    };
+  async execute(
+    _toolCallId,
+    params,
+  ): Promise<{ content: { type: "text"; text: string }[]; details: RunTelemetry | null }> {
+    return controller.act(params);
   },
 });
 
@@ -234,33 +111,7 @@ const batchSimTool = defineTool({
     ),
   }),
   async execute(_toolCallId, params): Promise<{ content: { type: "text"; text: string }[]; details: BatchSimReport }> {
-    const runs = Math.min(1000, Math.max(1, Math.round(params.runs ?? 100)));
-    const maxLevel =
-      params.maxLevel === undefined
-        ? DEFAULT_MAX_LEVEL
-        : params.maxLevel <= 0
-          ? null
-          : Math.floor(params.maxLevel);
-    const policy: BaselinePolicyName = params.policy ?? "heuristic";
-    const tierPreference: TierPreference = params.tierPreference ?? "any";
-
-    let report: BatchSimReport;
-    try {
-      report = await runBatchSimulation({
-        runs,
-        maxLevel,
-        policy,
-        tierPreference,
-        seed: params.seed,
-      });
-    } finally {
-      session = null;
-    }
-
-    return {
-      content: [{ type: "text", text: report.summaryText }],
-      details: report,
-    };
+    return controller.batchSim(params);
   },
 });
 
@@ -274,17 +125,7 @@ export default function playtestExtension(pi: ExtensionAPI): void {
     handler: async (args, ctx) => {
       const parsedRuns = Number.parseInt(args.trim(), 10);
       const runs = Number.isFinite(parsedRuns) && parsedRuns > 0 ? Math.min(1000, parsedRuns) : 100;
-      let report: BatchSimReport;
-      try {
-        report = await runBatchSimulation({
-          runs,
-          maxLevel: DEFAULT_MAX_LEVEL,
-          policy: "heuristic",
-          tierPreference: "any",
-        });
-      } finally {
-        session = null;
-      }
+      const report = await controller.runPlaytestSim(runs);
       const pct = (report.capClearRate * 100).toFixed(1);
       const msg = `Deadeye Sim (${report.runs} runs, Lv ${DEFAULT_MAX_LEVEL} cap, heuristic): ${pct}% cap clear rate (${report.capClears}/${report.runs}), avg Lv ${report.avgLevelReached.toFixed(1)}, avg ${report.avgTurnsPerRun.toFixed(1)} turns`;
       if (ctx.hasUI) {

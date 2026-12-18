@@ -341,7 +341,6 @@ function describeEnemyEffect(base: DirectEffect): string {
     return `Restores ${Math.round((base.healFraction ?? 0) * 100)}% Max HP and grants ${base.shield} Shield to the caster.`;
   }
   const effects = [`Deals ${base.damage}× ATK damage to the hero.`];
-  if (base.spillDamage) effects.push(`On a kill, ${base.spillDamage}× ATK spills to the next opponent if present.`);
   if (base.color === 'star') effects.push('Grants +1 extra turn.');
   if (base.allyCharge) effects.push(`Adds +${base.allyCharge} charge to all other living outlaw powers.`);
   if (base.blastSize) effects.push(`Blasts a ${base.blastSize}×${base.blastSize} area on the board.`);

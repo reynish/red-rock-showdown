@@ -5,8 +5,19 @@ import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
 import { renderEnemies, renderHeroHUD } from '../ui/hud';
 
+export function calculateSkullDamage(atk: number, skulls: number, combo = 1): number {
+  if (skulls < 3) return 0;
+  const sizeMult = skulls === 4 ? 1.45 : skulls >= 5 ? 1.9 : 1;
+  const comboMult = 1 + (combo - 1) * 0.2;
+  return atk * sizeMult * comboMult;
+}
+
+export function calculateHitDamage(amount: number, defense = 0): number {
+  return Math.max(1, Math.round(amount * (1 - defense)));
+}
+
 function takeHit(actor: Hero | Enemy, amount: number) {
-  const hit = Math.max(1, Math.round(amount * (1 - actor.defense)));
+  const hit = calculateHitDamage(amount, actor.defense);
   const absorbed = Math.min(actor.shield, hit);
   const dmg = hit - absorbed;
   actor.shield -= absorbed;

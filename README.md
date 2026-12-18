@@ -37,7 +37,7 @@ Each card has as many distinct properties as its tier. The cost depends only on 
 
 - **Direct** effects repeat every cast. Damage uses the caster’s ATK and healing uses maximum HP.
 - **Support** stacks on every cast, even before you equip the target color. All ready support applies before direct effects in that wave, regardless of slot order. Later casts benefit from existing support. Hero bonuses last the run, including through replacements. Outlaws share bonuses for the fight.
-- **Boosts** apply to the caster once per card per duel, before its direct effect. Choose from +4 ATK, 10 percentage points of damage reduction, +0.20× power multiplier or +30 current and maximum HP. Damage reduction applies before shield, then temporary HP absorbs damage before regular HP. Unspent temporary HP and all boosts expire before rewards.
+- **Boosts** apply to the caster once per card per duel. All fresh duel boosts in a ready wave apply to their casters before any direct effect in that wave, regardless of slot order, while remaining isolated to each card’s caster. Choose from +4 ATK, 10 percentage points of damage reduction, +0.20× power multiplier or +30 current and maximum HP. Damage reduction applies before shield, then temporary HP absorbs damage before regular HP. Unspent temporary HP and all boosts expire before rewards.
 
 ### Color pairs
 
@@ -91,7 +91,7 @@ Both sides equip cards from the same 95-card catalog. Each card uses the same co
 
 - Power damage uses the caster’s ATK. The hero can focus one outlaw, while enemy attacks have one possible target. Tonic hits each opponent once, and High Noon has no second target after killing the hero. Cactus heals and shields its caster.
 - Outlaws share one support total per color for their fight. A bonus survives its caster’s death until that team leaves play. The hero’s bonuses last the run. Only the hero collects bounties, so enemies start at a 1× power multiplier before duel boosts.
-- Star grants the casting side another move. Desperado charges every other card on that side, including copies held by living allies. Support is credited across the whole ready group before the first direct effect. Newly charged powers fire in the next wave of that pass.
+- Star grants the casting side another move. Desperado charges every other card on that side, including copies held by living allies. Support and fresh duel boosts are credited across the whole ready group before the first direct effect, regardless of slot order (with each boost applying only to its caster). Newly charged powers fire in the next wave of that pass.
 
 | First level | Enemy | Base HP / ATK | Initial loadout | Tier II from | Tier III from |
 |---:|---|---:|---|---:|---:|

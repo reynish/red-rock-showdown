@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAbility, getAllAbilities, rollPowerDraftChoices } from '../src/data/abilities';
+import { createAbility, getAllAbilities, POWER_SUPPORT_BONUSES, rollPowerDraftChoices } from '../src/data/abilities';
 import { choosePower, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
 import { state } from '../src/engine/state';
-import { GAME_LEVEL_CAP, MAX_HERO_POWERS } from '../src/types';
+import { GAME_LEVEL_CAP, MAX_HERO_POWERS, type AbilityColor, type PowerBoost } from '../src/types';
 
 function setup(level = 1) {
   state.instantMode = true;
@@ -172,4 +172,74 @@ test('Tier II and III Tonic → Gold hit the whole wave and stack Gold damage ac
   shot.current = shot.max;
   await fireReadyAbilities();
   assert.deepEqual(health(), [before[0] - Math.round(22 * 1.65 * 1.74), ...before.slice(1)]);
+});
+
+test('catalog matches documented Tier III boost matrix, Tier II extra-card assignments, support amounts, and boost values', () => {
+  const all = getAllAbilities();
+
+  // Exact documented Tier III (source, target) -> boost.stat matrix.
+  const expectedTier3Boosts: Record<AbilityColor, Partial<Record<AbilityColor, PowerBoost['stat']>>> = {
+    gold: { star: 'atk', cactus: 'defense', tonic: 'abilityMult', dynamite: 'maxHp' },
+    star: { gold: 'atk', cactus: 'defense', tonic: 'abilityMult', dynamite: 'maxHp' },
+    cactus: { gold: 'atk', star: 'defense', tonic: 'abilityMult', dynamite: 'maxHp' },
+    tonic: { gold: 'atk', star: 'defense', cactus: 'abilityMult', dynamite: 'maxHp' },
+    dynamite: { gold: 'atk', star: 'defense', cactus: 'abilityMult', tonic: 'maxHp' },
+  };
+
+  const tier3Cards = all.filter((card) => card.tier === 3);
+  assert.equal(tier3Cards.length, 20);
+  for (const card of tier3Cards) {
+    assert.ok(card.support && card.boost, card.id);
+    assert.equal(
+      card.boost.stat,
+      expectedTier3Boosts[card.color][card.support.target],
+      `${card.id} Tier III boost stat`,
+    );
+  }
+
+  // Exact documented Tier II extra-card (directBoost, supportTarget, supportBoost) per color.
+  const expectedTier2Extras: Record<
+    AbilityColor,
+    { directBoost: PowerBoost['stat']; supportTarget: AbilityColor; supportBoost: PowerBoost['stat'] }
+  > = {
+    gold: { directBoost: 'atk', supportTarget: 'star', supportBoost: 'defense' },
+    star: { directBoost: 'defense', supportTarget: 'cactus', supportBoost: 'abilityMult' },
+    cactus: { directBoost: 'abilityMult', supportTarget: 'tonic', supportBoost: 'maxHp' },
+    tonic: { directBoost: 'maxHp', supportTarget: 'dynamite', supportBoost: 'atk' },
+    dynamite: { directBoost: 'atk', supportTarget: 'gold', supportBoost: 'defense' },
+  };
+
+  for (const [color, expected] of Object.entries(expectedTier2Extras) as [
+    AbilityColor,
+    (typeof expectedTier2Extras)[AbilityColor],
+  ][]) {
+    const tier2 = all.filter((card) => card.tier === 2 && card.color === color);
+    const directBoostCards = tier2.filter((card) => card.hasDirectEffect && !card.support && card.boost);
+    const supportBoostCards = tier2.filter((card) => !card.hasDirectEffect && card.support && card.boost);
+    assert.equal(directBoostCards.length, 1, `${color} Tier II direct+boost count`);
+    assert.equal(supportBoostCards.length, 1, `${color} Tier II support+boost count`);
+    assert.equal(directBoostCards[0].boost!.stat, expected.directBoost, `${color} Tier II directBoost`);
+    assert.equal(supportBoostCards[0].support!.target, expected.supportTarget, `${color} Tier II supportTarget`);
+    assert.equal(supportBoostCards[0].boost!.stat, expected.supportBoost, `${color} Tier II supportBoost`);
+  }
+
+  // Exact support amounts by tier and exact boost values across all cards.
+  const expectedSupportByTier = { 1: 0.10, 2: 0.15, 3: 0.22 } as const;
+  assert.deepEqual(POWER_SUPPORT_BONUSES, expectedSupportByTier);
+
+  const expectedBoostAmounts: Record<PowerBoost['stat'], number> = {
+    atk: 4,
+    defense: 0.10,
+    abilityMult: 0.20,
+    maxHp: 30,
+  };
+
+  for (const card of all) {
+    if (card.support) {
+      assert.equal(card.support.amount, expectedSupportByTier[card.tier], `${card.id} support amount`);
+    }
+    if (card.boost) {
+      assert.equal(card.boost.amount, expectedBoostAmounts[card.boost.stat], `${card.id} boost amount`);
+    }
+  }
 });
