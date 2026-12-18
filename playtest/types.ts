@@ -51,7 +51,7 @@ export interface DraftOptionSummary {
 }
 
 type PowerSnapshot = Pick<HeroAbility,
-  'id' | 'name' | 'tier' | 'color' | 'current' | 'max' | 'hasDirectEffect' | 'support'>;
+  'id' | 'name' | 'tier' | 'color' | 'current' | 'max' | 'hasDirectEffect' | 'support' | 'boost'> & { boostActive: boolean };
 
 export interface StateSnapshot {
   level: number;
@@ -65,6 +65,8 @@ export interface StateSnapshot {
     maxHp: number;
     shield: number;
     atk: number;
+    defense: number;
+    provisionalHp: number;
     bountyHealPct: number;
     abilityMult: number;
     powerBonuses: Record<AbilityColor, number>;
@@ -79,6 +81,9 @@ export interface StateSnapshot {
     maxHp: number;
     shield: number;
     atk: number;
+    defense: number;
+    provisionalHp: number;
+    abilityMult: number;
     isTarget: boolean;
     abilities: PowerSnapshot[];
   }[];

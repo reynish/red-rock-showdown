@@ -19,7 +19,7 @@ test('Desperado can charge a support in an earlier slot without a second cast', 
   assert.deepEqual(state.hero.abilities.map(a => a.current), [0, 0, 0]);
   assert.equal(state.hero.powerBonuses.gold, 0.10);
   assert.equal(state.hero.powerBonuses.tonic, 0.22);
-  assert.equal(state.enemies[0].hp, 500 - Math.round(18 * 2.2) - Math.round(18 * 1.65 * 1.10));
+  assert.equal(state.enemies[0].hp, 500 - Math.round(18 * 2.2 * 1.2) - Math.round(18 * 1.65 * 1.2 * 1.10));
 });
 
 test('a lethal first slot still receives and banks simultaneous support', async () => {

@@ -44,7 +44,7 @@ const newRunTool = defineTool({
   name: "deadeye_new_run",
   label: "Deadeye New Run",
   description:
-    "Start or reset a headless Red Rock Redemption playtest run (default cap: 15 levels, or 0 for the full campaign to level 100). Returns compact state observation and legal moves (board scan order, not pre-ranked).",
+    "Start a headless Red Rock Redemption playtest run (default cap: 15 levels, or 0 for the full campaign to level 100). Returns compact state observation and legal moves (board scan order, not pre-ranked).",
   promptSnippet: "Start/reset a headless Red Rock Redemption playtest run",
   executionMode: "sequential",
   parameters: Type.Object({
@@ -76,6 +76,14 @@ const newRunTool = defineTool({
       maxMoves: params.maxMoves,
       maxLevel,
     };
+    // Keep a model retry from silently discarding a paid campaign.
+    if (session && process.env.DEADEYE_SINGLE_CAMPAIGN === "1") {
+      return {
+        content: [{ type: "text", text: "Campaign already started. Continue with deadeye_act or stop if finished.\n" +
+          session.formatObservation({ includeBoard: true }) }],
+        details: session.getTelemetry(),
+      };
+    }
     const active = getOrCreateSession(opts);
     const res = active.reset(opts);
 
@@ -90,7 +98,7 @@ const actTool = defineTool({
   name: "deadeye_act",
   label: "Deadeye Act",
   description:
-    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 keep with optional replaceSlot 0..3 when all four slots are full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state, including outlaw shields, powers, and shared bonuses).",
+    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 keep with optional replaceSlot 0..3 when all four slots are full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state, including shields, powers, first-cast stat boosts and color bonuses on both sides).",
   promptSnippet: "Take a combat move, draft pick, or target switch in Red Rock Redemption",
   executionMode: "sequential",
   parameters: Type.Object({

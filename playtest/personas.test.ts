@@ -28,3 +28,8 @@ test('hunter values compatible support and can keep a strong full tray', () => {
   const tray = cards('snap_shot', 'spur_jab', 'buckshot_gold', 'dust_cloak');
   assert.equal(personaDraft('Synergy Hunter', tray, cards('firecracker_tonic')).choiceIndex, -1);
 });
+
+test('the generalist recognizes a stat boost even without a direct effect or support', () => {
+  assert.equal(personaDraft('Generalist', cards('snap_shot'),
+    cards('sawed_off_star', 'spur_jab_boost_atk')).choiceIndex, 1);
+});

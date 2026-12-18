@@ -14,7 +14,7 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 - For every playtest, including after gameplay or balance changes, use the real [Pi harness](playtest/README.md) with `.pi/extensions/playtest.ts`. Default to direct DeepSeek Flash (`deepseek/deepseek-flash`). Use another model only when explicitly requested, and report comparisons separately.
 - Use the official `https://api.deepseek.com` endpoint for Flash. Load `DEEPSEEK_API_KEY` securely from the ignored `playtest/.env` in the source checkout. Never print, log, copy or commit secrets. Stop if direct access is unavailable.
 - Have the selected model choose every move, target, bounty, power and replacement or keep decision from the current observation. Use `deadeye_new_run` and `deadeye_act`. Never substitute heuristic or random batches, direct simulation, autoplay, scripted choices, unit tests or typechecks for a playtest.
-- Honor the requested campaign count and level cap exactly. Set the cap explicitly. Count verification games toward the total. Respect budgets and review gates. Verify the actual endpoint, provider, model, cap and tool calls on the first game before expanding. Track usage and cost. If blocked, report the problem without silently switching models or methods.
+- Use `DEADEYE_SINGLE_CAMPAIGN=1` in each isolated Pi campaign. Honor the requested campaign count and level cap exactly. Set the cap explicitly. Count verification games toward the total. Respect budgets and review gates. Verify the actual endpoint, provider, model, cap and tool calls on the first game before expanding. Track usage and cost. If blocked, report the problem without silently switching models or methods.
 - Report each set separately with model, settings, attempts, completed games, deaths, cap clears, level 100 victories, truncations and errors. Distinguish reaching a level from clearing it. Include mean level reached, relevant distributions, comparisons and limitations. Never count failed requests or interrupted games as deaths.
 
 ## Structure (`src/`)
@@ -29,14 +29,16 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 
 ## Conventions
 
-- The important thing is that **synergies work automatically**, regardless of when powers trigger.
+- Keep a single shared catalog. Hero and enemy cards must use identical IDs, costs, charge, overflow, direct effects, support and caster stat rules. No enemy-only cards. Resolve support automatically in either slot order and across turns, including between living allies.
+- Each color has nine Tier I cards (one direct, four directional support, four duel boosts), all three distinct two-property combinations at Tier II and all three properties at Tier III. Apply each card’s stat boost once per duel and clear it before rewards without changing permanent progression.
+- Test every card on both sides, including charge and overflow, support order, damage reduction, provisional HP and duel resets.
 
-- Keep README.md current in the same change as any gameplay, balance, UI, architecture or workflow change. Verify reward and ability tables against the implementation, including values, limits and availability.
+- Update README.md in the same change as gameplay, balance, UI, architecture or workflow changes. Check commands against package scripts and verify card counts, properties, pair matrix, rewards, costs, limits and availability against the implementation.
 
 - Keep module imports acyclic: `types -> state -> board/ui -> actions -> data -> modals -> combat -> main`.
 - Preserve `typeof document === 'undefined'` / `typeof window === 'undefined'` guards in `ui/` and `audio/` so `engine/` runs headlessly in Node.
 - Keep `base: './'` in `vite.config.ts` for GitHub Pages asset paths.
-- Run `npm run build` before committing; pushes to `main` auto-deploy `dist/` via `.github/workflows/deploy-pages.yml`.
+- Pushes to `main` auto-deploy `dist/` via `.github/workflows/deploy-pages.yml`.
 
 ## CI and release checklist
 

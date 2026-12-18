@@ -12,20 +12,31 @@ function setup(level = 1) {
   if (level !== 1) startEncounter(level);
 }
 
-test('65 distinct cards cover every ordered pair and tier', () => {
+test('95 distinct cards cover every ordered pair and tier', () => {
   const all = getAllAbilities();
   const colors = new Set(all.map(card => card.color));
-  assert.equal(all.length, 65);
+  assert.equal(all.length, 95);
   assert.equal(new Set(all.map(card => card.id)).size, all.length);
   assert.equal(colors.size, 5);
   for (const color of colors) {
-    const direct = all.filter(card => card.color === color && !card.support);
+    const cards = all.filter(card => card.color === color);
+    const stats = new Set(['atk', 'defense', 'abilityMult', 'maxHp']);
+    for (const card of cards) {
+      assert.equal([card.hasDirectEffect, card.support, card.boost].filter(Boolean).length, card.tier, card.id);
+      assert.notEqual(card.support?.target, color);
+    }
+    const byTier = (n: number) => cards.filter(c => c.tier === n);
+    assert.deepEqual([1, 2, 3].map(n => byTier(n).length), [9, 6, 4]);
+    for (const n of [1, 3]) assert.deepEqual(new Set(byTier(n).flatMap(c => c.boost ? [c.boost.stat] : [])), stats);
+    assert.equal(byTier(2).filter(c => !c.hasDirectEffect).length, 1);
+    assert.equal(byTier(2).filter(c => !c.support).length, 1);
+    const direct = cards.filter(card => !card.support && !card.boost);
     assert.equal(direct.length, 1);
     assert.equal(direct[0].tier, 1);
     assert.equal(direct[0].hasDirectEffect, true);
     for (const target of colors) {
       if (target === color) continue;
-      const partners = all.filter(card => card.color === color && card.support?.target === target)
+      const partners = all.filter(card => card.color === color && card.support?.target === target && (card.tier !== 2 || card.hasDirectEffect))
         .sort((a, b) => a.tier - b.tier);
       assert.deepEqual(partners.map(card => card.tier), [1, 2, 3]);
       assert.deepEqual(partners.map(card => card.hasDirectEffect), [false, true, true]);
@@ -147,9 +158,9 @@ test('Tier II and III Tonic → Gold hit the whole wave and stack Gold damage ac
   const health = () => state.enemies.map(enemy => enemy.hp);
   for (const [card, damage, totalBonus] of [
     [buckshot, 27, 0.15],
-    [volley, 42, 0.37],
-    [buckshot, 27, 0.52],
-    [volley, 42, 0.74],
+    [volley, 52, 0.37],
+    [buckshot, 33, 0.52],
+    [volley, 52, 0.74],
   ] as const) {
     const before = health();
     card.current = card.max;
@@ -160,5 +171,5 @@ test('Tier II and III Tonic → Gold hit the whole wave and stack Gold damage ac
   const before = health();
   shot.current = shot.max;
   await fireReadyAbilities();
-  assert.deepEqual(health(), [before[0] - Math.round(18 * 1.65 * 1.74), ...before.slice(1)]);
+  assert.deepEqual(health(), [before[0] - Math.round(22 * 1.65 * 1.74), ...before.slice(1)]);
 });

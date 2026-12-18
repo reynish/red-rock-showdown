@@ -24,11 +24,12 @@ import {
   initBoard,
   swapCells,
 } from './board';
-import { createPowerBonuses, getTargetEnemy, saveBestEncounter, state, wait } from './state';
+import { clearDuelBoosts, createDuelStats, createPowerBonuses, getTargetEnemy, saveBestEncounter, state, wait } from './state';
 
 function checkEncounterEnd(): boolean {
   if (state.phase !== 'combat') return true;
   if (state.hero.hp <= 0) {
+    clearDuelBoosts();
     state.isBusy = true;
     state.phase = 'defeat';
     reportRunEnd(state);
@@ -38,6 +39,7 @@ function checkEncounterEnd(): boolean {
   }
   if (state.enemies.every((e) => e.hp <= 0)) {
     state.isBusy = true;
+    clearDuelBoosts();
     SoundFX.victory();
     saveBestEncounter(state.encounter);
     if (state.encounter >= Math.min(GAME_LEVEL_CAP, state.maxLevelCap ?? GAME_LEVEL_CAP)) {
@@ -320,6 +322,7 @@ export function chooseBounty(index: number): void {
 }
 
 export function startEncounter(num: number): void {
+  clearDuelBoosts();
   state.encounter = num;
   if (num > state.bestEncounter) {
     saveBestEncounter(num);
@@ -360,7 +363,7 @@ export function startNewGame(): void {
     atk: 18,
     shield: 0,
     bountyHealPct: 15,
-    abilityMult: 1,
+    ...createDuelStats(),
     powerBonuses: createPowerBonuses(),
     abilities: createStarterAbilities(),
   };

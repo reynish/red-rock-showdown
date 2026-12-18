@@ -1,3 +1,4 @@
+import { createDuelStats } from '../engine/state';
 import { createAbility } from './abilities';
 import { GAME_LEVEL_CAP, type Enemy, type EnemySpriteType } from '../types';
 
@@ -140,6 +141,7 @@ export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
     maxHp: scaledHp,
     atk: Math.round(d.atk * scale.atk),
     shield: 0,
+    ...createDuelStats(),
     abilities: cards.map(card =>
       createAbility(supportDynamite ? card.replace('_tonic', '_dynamite') : card)),
   };

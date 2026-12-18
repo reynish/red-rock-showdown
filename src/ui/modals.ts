@@ -40,7 +40,7 @@ function supportBadge(ability: HeroAbility): string {
   if (!ability.support) return '';
   const { target } = ability.support;
   return `<span class="self-start rounded border px-1.5 py-0.5 text-[10px] font-bold ${COLOR_PILL_CLASS[target]}">
-    ${ability.hasDirectEffect ? 'Direct effect + support for' : 'Support only for'} <span class="capitalize">${target}</span>
+    ${ability.hasDirectEffect ? 'Direct effect + support for' : ability.boost ? 'Duel boost + support for' : 'Support only for'} <span class="capitalize">${target}</span>
   </span>`;
 }
 
@@ -136,7 +136,7 @@ export function showPowerDraftModal(
           STAGE ${state.stage} CLEARED (LV ${state.encounter}) — UPGRADE YOUR BUILD!
         </h2>
         <p class="text-xs text-amber-200/90 mt-1 font-sans">
-          Choose a slot to replace, or keep your loadout. Earned bonuses stay either way.
+          Choose a slot to replace, or keep your loadout. Color support carries over. Duel boosts reset.
         </p>
       </div>
     `
@@ -358,9 +358,10 @@ export function showFieldGuide(): void {
       <p><strong>Board and extra turns</strong> Click or drag adjacent tiles to swap. Match at least 3 Skulls to fire a shot scaled by ATK. A match of 4 or more, or an L or T intersection, gives an extra turn.</p>
       <p><strong>Automatic powers</strong> Gold, Star, Cactus, Tonic and Dynamite charge equipped powers of the same color. Both sides use the same powers. Each power fires at full charge and retains any excess gems.</p>
       <p><strong>Run-long synergies</strong> A support power adds its bonus every time it fires, even before you equip a power of the supported color. Bonuses add together and apply to future direct effects of that color. They carry through fights and replacements until you start a new run.</p>
-      <p><strong>Three offers per draft</strong> Every offer rolls its tier first at ${tierOdds} throughout the run. Tier I powers have a direct effect or support another color. Tier II and III powers do both, with stronger effects at Tier III.</p>
+      <p><strong>Three offers per draft</strong> Every offer rolls its tier first at ${tierOdds} throughout the run. Cards have one property at Tier I, two at Tier II or all three at Tier III. Direct effects and color support repeat. Duel boosts apply on the first cast only.</p>
       <p><strong>Four power slots</strong> Start with Snap Shot, then add a power after Levels 5, 10 and 15. Every five levels after that, you can replace a power or keep your loadout for +35% HP and +3 ATK. Taking a power heals 20%.</p>
       <p><strong>Bounties</strong> Pick one upgrade between power drafts. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales ability damage, healing and shields.</p>
+      <p><strong>Duel boosts</strong> ATK adds 4 attack, DEF reduces hits by 10% before shield, PWR adds 0.20× power and HP adds 30 temporary current and maximum HP. The caster loses these boosts after the fight. Boost-only cards give no further benefit in that duel.</p>
       <p><strong>Outlaw powers</strong> Enemies have no powers on Levels 1–5. Powered enemies carry one on Levels 6–10 and up to two from Level 11. Select an outlaw to inspect its powers. Enemy attacks target you, Cactus heals and shields its caster, and Desperado charges other living allies’ powers as well as the caster’s other powers. Outlaws share support bonuses for the current encounter.</p>
       <p><strong>Win the run</strong> Clear Level ${GAME_LEVEL_CAP} for game victory.</p>
     </div>

@@ -20,14 +20,16 @@ export function pickBestEnemyMove(moves: CandidateMove[]): CandidateMove {
       const gain = counts[card.color] ?? 0;
       if (!gain) continue;
       const helpsAlly = card.support && directColors.has(card.support.target);
-      if (!card.hasDirectEffect && !helpsAlly) continue;
+      const freshBoost = card.boost && !enemy.boostedCards.has(card.id);
+      if (!card.hasDirectEffect && !helpsAlly && !freshBoost) continue;
       score += gain * (card.hasDirectEffect ? 9 : 4);
       if (card.current + gain < card.max) continue;
       if (helpsAlly) score += 8;
+      if (freshBoost) score += card.boost?.stat === 'maxHp' && enemy.hp < enemy.maxHp / 2 ? 45 : 25;
       if (!card.hasDirectEffect) continue;
       if (card.color === 'star') score += 70;
       else if (card.color === 'cactus') score += enemy.hp < enemy.maxHp * 0.7 ? 40 : 12;
-      else score += 30 * (1 + state.enemyPowerBonuses[card.color]);
+      else score += 30 * enemy.abilityMult * (1 + state.enemyPowerBonuses[card.color]);
     }
     score += Math.random() * 2;
     if (score > bestScore) {

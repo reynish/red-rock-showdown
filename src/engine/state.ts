@@ -1,4 +1,4 @@
-import type { AbilityColor, Enemy, GameState } from '../types';
+import type { AbilityColor, Enemy, GameState, HeroAbility, PowerBoost } from '../types';
 
 const BEST_LEVEL_STORAGE_KEY = 'deadeye_best_level';
 
@@ -19,6 +19,35 @@ function loadBestEncounter(): number {
 
 export function createPowerBonuses(): Record<AbilityColor, number> {
   return { gold: 0, star: 0, cactus: 0, tonic: 0, dynamite: 0 };
+}
+
+export function createDuelStats() {
+  return { abilityMult: 1, defense: 0, boostedCards: new Map<string, PowerBoost>(), provisionalHp: 0 };
+}
+
+export function applyDuelBoost(card: HeroAbility, caster?: Enemy): void {
+  const actor = caster ?? state.hero;
+  const boost = card.boost;
+  if (!boost || actor.boostedCards.has(card.id)) return;
+  actor.boostedCards.set(card.id, boost);
+  actor[boost.stat] += boost.amount;
+  if (boost.stat === 'maxHp') {
+    actor.hp += boost.amount;
+    actor.provisionalHp += boost.amount;
+  }
+}
+
+// Remove only card bonuses. Unspent temporary HP cannot become a permanent heal.
+export function clearDuelBoosts(): void {
+  for (const actor of [state.hero, ...state.enemies]) {
+    if (!actor.boostedCards.size) continue;
+    for (const { stat, amount } of actor.boostedCards.values()) {
+      actor[stat] = Number((actor[stat] - amount).toFixed(10));
+    }
+    actor.hp = Math.min(actor.maxHp, Math.max(0, actor.hp - actor.provisionalHp));
+    actor.provisionalHp = 0;
+    actor.boostedCards.clear();
+  }
 }
 
 export const state: GameState = {
@@ -43,7 +72,7 @@ export const state: GameState = {
     atk: 18,
     shield: 0,
     bountyHealPct: 15,
-    abilityMult: 1,
+    ...createDuelStats(),
     powerBonuses: createPowerBonuses(),
     abilities: [],
   },

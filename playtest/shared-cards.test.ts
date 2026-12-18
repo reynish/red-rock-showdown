@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility, getAllAbilities } from '../src/data/abilities';
-import { dealDamageToEnemy } from '../src/engine/actions';
+import { dealDamageToEnemy, dealDamageToHero } from '../src/engine/actions';
 import { pickBestEnemyMove } from '../src/engine/ai';
 import { chargeMatchedCards, choosePower, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
 import { state } from '../src/engine/state';
@@ -15,7 +15,7 @@ function setup() {
   return state.enemies;
 }
 
-test('all 65 cards mirror damage, defense, support, charge and turn effects in a duel', async () => {
+test('all 95 cards mirror damage, defense, support, charge and turn effects in a duel', async () => {
   for (const { id } of getAllAbilities()) {
     const outcomes = [];
     for (const turn of ['player', 'enemy'] as const) {
@@ -31,9 +31,13 @@ test('all 65 cards mirror damage, defense, support, charge and turn effects in a
       const power = createAbility(id);
       const ally = createAbility('snap_shot');
       actor.abilities = [power, ally];
-      power.current = power.max + 2;
+      chargeMatchedCards({ [power.color]: power.max + 2 });
+      assert.equal(power.current, power.max + 2);
+      ally.current = 0;
       await fireReadyAbilities();
-      outcomes.push([target.hp, actor.hp, actor.shield, power.current, ally.current,
+      assert.equal(power.current, 2);
+      outcomes.push([target.hp, actor.hp, actor.maxHp, actor.provisionalHp, actor.atk,
+        actor.abilityMult, actor.defense, actor.shield, power.current, ally.current,
         state.pendingExtraTurn, turn === 'player' ? state.hero.powerBonuses : state.enemyPowerBonuses]);
     }
     assert.deepEqual(outcomes[0], outcomes[1], id);
@@ -115,4 +119,48 @@ test('AI values a shared match that readies multiple allies', () => {
   });
   const gold = move('gold');
   assert.equal(pickBestEnemyMove([move('skull'), gold]), gold);
+});
+
+for (const side of ['player', 'enemy'] as const) {
+  test(side + ' boosts stack across cards once, protect provisional HP and expire without removing progression', async () => {
+    const [enemy] = setup();
+    state.enemies = [enemy];
+    state.turn = side;
+    const actor = side === 'player' ? state.hero : enemy;
+    actor.atk = 26;
+    actor.abilityMult = 1.5;
+    actor.maxHp = 240;
+    actor.hp = 80;
+    actor.shield = 5;
+    actor.abilities = ['atk', 'defense', 'abilityMult', 'maxHp'].map(stat => createAbility('snap_shot_boost_' + stat));
+    for (let cast = 0; cast < 2; cast++) {
+      chargeMatchedCards({ gold: 6 });
+      await fireReadyAbilities();
+      assert.deepEqual([actor.atk, actor.abilityMult, actor.defense, actor.hp, actor.maxHp], [30, 1.7, 0.1, 110, 270]);
+    }
+    if (side === 'player') dealDamageToHero(20);
+    else dealDamageToEnemy(enemy, 20);
+    assert.deepEqual([actor.shield, actor.hp, actor.provisionalHp], [0, 97, 17]);
+    startEncounter(21);
+    assert.deepEqual([actor.atk, actor.abilityMult, actor.defense, actor.hp, actor.maxHp, actor.provisionalHp],
+      [26, 1.5, 0, 80, 240, 0]);
+    assert.equal(actor.boostedCards.size, 0);
+  });
+}
+
+test('spent provisional HP is not deducted twice and boosts expire before bounty healing', async () => {
+  const [target] = setup();
+  state.turn = 'player';
+  state.enemies = [target];
+  state.encounter = 21;
+  const h = state.hero;
+  h.abilities = [createAbility('snap_shot_boost_maxHp'), createAbility('snap_shot')];
+  h.abilities[0].current = 6;
+  await fireReadyAbilities();
+  dealDamageToHero(40);
+  target.hp = 1;
+  h.abilities[1].current = 6;
+  await fireReadyAbilities();
+  assert.equal(state.phase, 'bounty_draft');
+  assert.deepEqual([h.hp, h.maxHp, h.provisionalHp], [170, 180, 0]);
 });

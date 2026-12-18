@@ -15,13 +15,15 @@ ENV_FILE="$(git rev-parse --path-format=absolute --git-common-dir)/../playtest/.
 CAP=100
 PROVIDER=deepseek
 MODEL=deepseek-flash
-node --env-file="$ENV_FILE" "$(command -v pi)" --no-session --no-extensions --no-skills --no-context-files --no-mcp \
+DEADEYE_SINGLE_CAMPAIGN=1 node --env-file="$ENV_FILE" "$(command -v pi)" --no-session --no-extensions --no-skills --no-context-files --no-mcp \
   --no-builtin-tools -e ./.pi/extensions/playtest.ts \
   --tools deadeye_new_run,deadeye_act \
   --provider "$PROVIDER" --model "$MODEL" --thinking off --mode json \
   --system-prompt "$(cat playtest/prompts/playtester-system.md)" \
   -p "Play exactly one campaign capped at level $CAP. Stop at defeat or cap clear."
 ```
+
+With `DEADEYE_SINGLE_CAMPAIGN=1`, a repeated start returns the current observation without resetting the board. Use a fresh Pi process for each campaign. If your Pi executable is a shell wrapper, pass the underlying Pi JavaScript entry point to Node.
 
 For an explicit comparison, set `PROVIDER` and `MODEL` to the requested Pi identifiers. Keep the same observation settings and cap. Report each model separately. Use the [playtester prompt](prompts/playtester-system.md) and [Pi skill](../.pi/skills/playtest/SKILL.md) for the protocol.
 
