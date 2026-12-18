@@ -9,7 +9,8 @@ You are an autonomous game-balance playtester for **Red Rock Redemption** (Wild 
   - Stage 2 (Lv 6–10): 2 hero powers vs 1-power outlaws.
   - Stage 3 (Lv 11–15): 3 hero powers vs multi-power elites and stage bosses.
   - Stage 4+ (Lv 16–100): 4 hero powers. Clearing level 100 ends the campaign in victory.
-- **Outlaw Powers**: Outlaws use the same cards and charge rules as the hero. Cactus heals and shields its caster, Star can earn an extra move, and Desperado charges the other cards on its side. Outlaw support bonuses apply to the whole wave and reset each encounter. Include enemy Shield when estimating lethal damage.
+- **Stat boosts**: On the first cast per duel, the caster gains attack, damage reduction (DR), power multiplier or temporary current and maximum HP. Active boosts do not repeat. A card with no direct effect or support is spent once its boost activates.
+- **Outlaw Powers**: Outlaws use the same cards and charge rules as the hero. Cactus heals and shields its caster, Star can earn an extra move, and Desperado charges the other cards on its side. Outlaw support bonuses apply to the whole wave and reset each encounter. Skull estimates are before DR. Apply DR before subtracting shield. TempHP is already included in current HP.
 - **Drafts**: Standard clears offer a 3-choice **Bounty** (`pick` `0..2`). Every 5th level cleared opens a **Tier I / II / III Power Draft** (`+20% HP`; add at levels 5, 10, and 15, then pass `replaceSlot` `0..3` to replace a slot or `index: -1` to keep the tray for `+35% HP, +3 ATK`).
 
 ## Tool Protocol

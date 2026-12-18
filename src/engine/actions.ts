@@ -1,17 +1,34 @@
-import { COLS, ROWS, type Enemy } from '../types';
+import { COLS, ROWS, type Enemy, type Hero } from '../types';
 import { applyGravityAndRefill } from './board';
 import { getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
 import { renderEnemies, renderHeroHUD } from '../ui/hud';
 
+export function calculateSkullDamage(atk: number, skulls: number, combo = 1): number {
+  if (skulls < 3) return 0;
+  const sizeMult = skulls === 4 ? 1.45 : skulls >= 5 ? 1.9 : 1;
+  const comboMult = 1 + (combo - 1) * 0.2;
+  return atk * sizeMult * comboMult;
+}
+
+export function calculateHitDamage(amount: number, defense = 0): number {
+  return Math.max(1, Math.round(amount * (1 - defense)));
+}
+
+function takeHit(actor: Hero | Enemy, amount: number) {
+  const hit = calculateHitDamage(amount, actor.defense);
+  const absorbed = Math.min(actor.shield, hit);
+  const dmg = hit - absorbed;
+  actor.shield -= absorbed;
+  actor.provisionalHp = Math.max(0, actor.provisionalHp - dmg);
+  actor.hp = Math.max(0, actor.hp - dmg);
+  return { dmg, absorbed };
+}
+
 export function dealDamageToEnemy(enemy: Enemy | null, amount: number): void {
   if (!enemy || enemy.hp <= 0) return;
-  let dmg = Math.max(1, Math.round(amount));
-  const absorbed = Math.min(enemy.shield, dmg);
-  enemy.shield -= absorbed;
-  dmg -= absorbed;
-  enemy.hp = Math.max(0, enemy.hp - dmg);
+  const { dmg, absorbed } = takeHit(enemy, amount);
   triggerHeroShootAnim();
   if (enemy.hp === 0 && enemy.id === state.targetEnemyId) {
     getTargetEnemy();
@@ -22,11 +39,7 @@ export function dealDamageToEnemy(enemy: Enemy | null, amount: number): void {
 
 export function dealDamageToHero(amount: number): void {
   if (state.hero.hp <= 0) return;
-  let dmg = Math.max(1, Math.round(amount));
-  const absorbed = Math.min(state.hero.shield, dmg);
-  state.hero.shield -= absorbed;
-  dmg -= absorbed;
-  state.hero.hp = Math.max(0, state.hero.hp - dmg);
+  const { dmg, absorbed } = takeHit(state.hero, amount);
   showHit('hero-sprite-wrap', dmg, absorbed);
   renderHeroHUD();
 }

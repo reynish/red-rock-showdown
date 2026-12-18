@@ -99,14 +99,19 @@ export function updateTurnBadges(): void {
 }
 
 function describePowerType(ability: HeroAbility): string {
-  if (!ability.support) return `${ability.color} charge, direct effect`;
-  const effect = ability.hasDirectEffect ? 'direct effect and support' : 'support only';
-  return `${ability.color} charge, ${effect} for ${ability.support.target}`;
+  return [
+    ability.color + ' charge',
+    ability.hasDirectEffect && 'direct effect',
+    ability.support && 'support for ' + ability.support.target,
+    ability.boost && 'duel boost',
+  ].filter(Boolean).join(', ');
 }
 
 function powerSupportLabel(ability: HeroAbility): string {
-  if (!ability.support) return '';
-  return `<span class="ability-support" aria-hidden="true">${ability.hasDirectEffect ? '+' : '→'} ${ability.support.target}</span>`;
+  const labels = [];
+  if (ability.support) labels.push('→ ' + ability.support.target);
+  if (ability.boost) labels.push({ atk: 'ATK', maxHp: 'HP', defense: 'DEF', abilityMult: 'PWR' }[ability.boost.stat]);
+  return labels.length ? `<span class="ability-support" aria-hidden="true">${labels.join(' · ')}</span>` : '';
 }
 
 function formatBonus(bonus: number): string {
@@ -127,7 +132,7 @@ export function renderHeroHUD(): void {
   if (atkVal) atkVal.textContent = String(h.atk);
 
   const bonuses = document.getElementById('hero-bonuses');
-  if (bonuses) bonuses.textContent = `Heal ${h.bountyHealPct}% · Power ${h.abilityMult.toFixed(2)}×`;
+  if (bonuses) bonuses.textContent = `Heal ${h.bountyHealPct}% · Power ${h.abilityMult.toFixed(2)}×${h.defense ? " · DEF " + formatBonus(h.defense) + "%" : ""}`;
 
   const powerBonuses = document.getElementById('hero-power-bonuses');
   if (powerBonuses) {
@@ -176,7 +181,7 @@ export function renderAbilityTray(): void {
     const tierLabel = TIER_ROMAN[ab.tier];
     const tierCls = TIER_BADGE_CLASS[ab.tier];
     const bonus = state.hero.powerBonuses[ab.color];
-    const trayName = ab.directName ?? 'Support';
+    const trayName = ab.directName ?? (ab.support ? 'Support' : 'Boost');
     const summary = describePowerType(ab);
 
     return `
@@ -199,7 +204,7 @@ export function renderAbilityTray(): void {
           <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/90 mb-1">
             ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
           </span>
-          <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc}</span>
+          <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc} ${state.hero.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
           ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Run bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
         </span>
       </button>
@@ -288,7 +293,7 @@ export function renderEnemies(): void {
                 <span class="card-tooltip" aria-hidden="true">
                   <span class="block font-western text-xs text-rose-300 mb-0.5">${ab.name}</span>
                   <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/85 mb-0.5">⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS</span>
-                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.enemyDesc}</span>
+                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.enemyDesc} ${target.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
                   ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Team bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
                 </span>
               </button>

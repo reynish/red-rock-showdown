@@ -15,7 +15,7 @@ import {
   updateTurnBadges,
 } from '../ui/hud';
 import { hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
-import { dealDamageToEnemy, dealDamageToHero } from './actions';
+import { calculateSkullDamage, dealDamageToEnemy, dealDamageToHero } from './actions';
 import { pickBestEnemyMove } from './ai';
 import {
   applyGravityAndRefill,
@@ -24,11 +24,28 @@ import {
   initBoard,
   swapCells,
 } from './board';
-import { createPowerBonuses, getTargetEnemy, saveBestEncounter, state, wait } from './state';
+import {
+  applyDuelBoost,
+  clearDuelBoosts,
+  createDuelStats,
+  createPowerBonuses,
+  getTargetEnemy,
+  saveBestEncounter,
+  state,
+  wait,
+} from './state';
+
+function clearEncounterBoosts(): void {
+  clearDuelBoosts();
+  renderHeroHUD();
+  renderAbilityTray();
+  renderEnemies();
+}
 
 function checkEncounterEnd(): boolean {
   if (state.phase !== 'combat') return true;
   if (state.hero.hp <= 0) {
+    clearEncounterBoosts();
     state.isBusy = true;
     state.phase = 'defeat';
     reportRunEnd(state);
@@ -38,6 +55,7 @@ function checkEncounterEnd(): boolean {
   }
   if (state.enemies.every((e) => e.hp <= 0)) {
     state.isBusy = true;
+    clearEncounterBoosts();
     SoundFX.victory();
     saveBestEncounter(state.encounter);
     if (state.encounter >= Math.min(GAME_LEVEL_CAP, state.maxLevelCap ?? GAME_LEVEL_CAP)) {
@@ -81,13 +99,18 @@ export async function fireReadyAbilities(): Promise<void> {
     const ready = pending.filter(({ card }) => card.current >= card.max);
     if (!ready.length) break;
     pending = pending.filter(({ card }) => card.current < card.max);
-    // Credit the entire side's simultaneous support before any lethal hit.
+    // Credit the entire side's simultaneous support and fresh duel boosts before any direct effect.
     for (const { card, caster } of ready) {
       card.current = Math.min(card.max - 1, card.current - card.max);
       applyPowerSupport(card, caster);
+      applyDuelBoost(card, caster);
     }
-    if (state.turn === 'player') renderAbilityTray();
-    else renderEnemies();
+    if (state.turn === 'player') {
+      renderHeroHUD();
+      renderAbilityTray();
+    } else {
+      renderEnemies();
+    }
     for (const { card, caster } of ready) {
       await card.execute({ caster, supportAlreadyApplied: true });
       await wait(220);
@@ -144,15 +167,13 @@ async function resolveCascades(): Promise<void> {
 
     if (counts.skull) {
       SoundFX.gunshot();
-      const sizeMult = counts.skull === 4 ? 1.45 : counts.skull >= 5 ? 1.9 : 1;
-      const comboMult = 1 + (combo - 1) * 0.2;
       if (state.turn === 'player') {
-        dealDamageToEnemy(getTargetEnemy(), state.hero.atk * sizeMult * comboMult);
+        dealDamageToEnemy(getTargetEnemy(), calculateSkullDamage(state.hero.atk, counts.skull, combo));
       } else {
         const living = state.enemies.filter((e) => e.hp > 0);
         const avgAtk =
           living.reduce((s, e) => s + e.atk, 0) / Math.max(1, living.length);
-        dealDamageToHero(avgAtk * sizeMult * comboMult);
+        dealDamageToHero(calculateSkullDamage(avgAtk, counts.skull, combo));
       }
     }
 
@@ -320,6 +341,7 @@ export function chooseBounty(index: number): void {
 }
 
 export function startEncounter(num: number): void {
+  clearDuelBoosts();
   state.encounter = num;
   if (num > state.bestEncounter) {
     saveBestEncounter(num);
@@ -360,7 +382,7 @@ export function startNewGame(): void {
     atk: 18,
     shield: 0,
     bountyHealPct: 15,
-    abilityMult: 1,
+    ...createDuelStats(),
     powerBonuses: createPowerBonuses(),
     abilities: createStarterAbilities(),
   };

@@ -1,17 +1,6 @@
-# Red Rock Redemption
+# Red Rock Showdown
 
-A 100-level Wild West match-3 RPG built with Vite, TypeScript and Tailwind CSS v4. The browser game uses inline SVG art and synthesized Web Audio with no runtime dependencies.
-
-## Playing a run
-
-The Stranger starts with **180 HP, 18 ATK, no shield and Snap Shot**. You move first on a fresh 8×7 board each level. Select a living enemy to focus fire. Click two adjacent tiles or drag horizontally or vertically to swap. Swaps that fail to make a line of at least three revert without costing a turn.
-
-- **Skulls** deal one hit per clear wave. Count all distinct matched skulls together. Three use 1× ATK, four use 1.45× and five or more use 1.9×. Multiply by `1 + 0.2 × (wave − 1)`, counting even waves without skulls, then round. Enemies use the mean ATK of their living team.
-- **Colored tiles** give one charge per matched tile to every matching power on the moving side. Two powers of the same color each get the full amount.
-- **Automatic casts** happen after cascades settle, in loadout order, once per ready power per pass. Both sides spend the listed cost and retain overflow up to cost minus one. A blast removes tiles without paying out skulls or charge. Matches left after casts start a new cascade and cast pass.
-- **Extra turns** come from a line of four or more, intersecting lines or a direct Star power. Multiple triggers grant one more move together. If casts start another cascade pass, only that last pass’s match bonus counts. The Star bonus persists. The internal AP counter caps at four, but consecutive extra moves can continue.
-
-Defeat the whole wave to earn a reward through level 99. Clearing level 100 ends the run with **GAME VICTORY** immediately, without another draft. Dying there is a loss. HP carries forward, shield and charge reset, and each reward advances hero level by one. Shield stacks and absorbs damage before HP. At zero HP the run ends. BEST tracks the highest level reached, including an uncleared level.
+**TL;DR** A Wild West match-3 roguelike with 100 levels, four hero slots and 95 cards shared by heroes and outlaws.
 
 ## Bounty upgrades
 
@@ -24,9 +13,7 @@ After every level except multiples of five, pick **one of three** distinct [upgr
 | SALOON TONIC | Bounty healing | 15% | +5 percentage points | 100% |
 | HOLLOW POINTS | Hero power multiplier | 1.00× | +0.25× | No cap |
 
-For example, two Tonics raise recovery to 25% on the second pick and all later bounties. At 180 max HP that restores 45 HP. Power drafts and combat heals use their own rates. At 100% healing, Saloon Tonic leaves the pool and the other three upgrades always appear. Hero powers keep their listed gem costs throughout the run.
-
-Two Hollow Points give a 1.50× multiplier. Apply it to hero power damage, healing and shield before rounding each amount separately. It leaves skull hits, reward heals, charge, turns and blast sizes unchanged.
+Saloon Tonic leaves the pool at 100%. Hollow Points scales direct power damage, healing and shield before rounding, without changing skull hits, reward heals or charge costs.
 
 ## Power drafts
 
@@ -34,21 +21,49 @@ Clear levels **5, 10 and 15** to add a second, third and fourth power alongside 
 
 Each of the three offers independently rolls a tier first, then picks uniformly from that tier excluding equipped and already offered IDs. Different cards can share a color. These [odds](src/data/abilities.ts) stay fixed throughout the run.
 
-| Tier | Per offer | Cards | Support per activation |
-|---|---:|---:|---:|
-| I | 60% | 5 direct and 20 support-only | +10% |
-| II | 30% | 20 direct with support | +15% |
-| III | 10% | 20 direct with support | +22% |
+| Tier | Per offer | Cards per color | Total | Support per cast, if present |
+|---|---:|---|---:|---:|
+| I | 60% | 1 direct, 4 support, 4 boost | 45 | +10% |
+| II | 30% | 4 direct + support, 1 direct + boost, 1 support + boost | 30 | +15% |
+| III | 10% | 4 direct + support + boost | 20 | +22% |
 
-## Shared powers and automatic support
+## Playing a Run
 
-Each of the five colors has 13 cards. At Tier I, choose the standalone effect below or one of four support-only variants targeting any one of the other colors. The variants cost the same and skip the entire direct effect. Each Tier II and III row represents four cards that combine the listed effect with one of those four support targets.
+Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. Match four or more tiles or intersect lines for another turn. Clear level 100 to win.
 
-Support adds percentage points to a run-long bonus for the target color, even if you have no direct card of that color yet. Replacing either card preserves the bonus. A new run resets it. All ready cards contribute support before direct effects resolve in slot order. Cards newly charged by Desperado resolve in a following wave, once per card per pass.
+## Shared powers
 
-Support-only cards use the source and target colors as their name. In the tray, **Support → Gold** means support only. **Buckshot + Gold** means the volley also boosts Gold. For example, each Tier I Tonic → Gold activation adds 10% to Gold power damage without firing a volley. After three casts, Snap Shot deals `1.65 × ATK × Hollow Points multiplier × 1.30`, rounded once. Tier II and III Tonic → Gold also hit every enemy. Cactus bonuses scale both healing and shield. Support never increases skull damage, extra turns, blast size, charge or the size of another support bonus.
+Each card has as many distinct properties as its tier. The cost depends only on tier and source color. A card without a direct effect skips the entire attack, heal, extra move or blast in the table below.
 
-Costs are gems of the source color. Damage uses hero ATK against the selected target unless specified. Blast positions are random.
+- **Direct** effects repeat every cast. Damage uses the caster’s ATK and healing uses maximum HP.
+- **Support** stacks on every cast, even before you equip the target color. All ready support applies before direct effects in that wave, regardless of slot order. Later casts benefit from existing support. Hero bonuses last the run, including through replacements. Outlaws share bonuses for the fight.
+- **Boosts** apply to the caster once per card per duel. All fresh duel boosts in a ready wave apply to their casters before any direct effect in that wave, regardless of slot order, while remaining isolated to each card’s caster. Choose from +4 ATK, 10 percentage points of damage reduction, +0.20× power multiplier or +30 current and maximum HP. Damage reduction applies before shield, then temporary HP absorbs damage before regular HP. Unspent temporary HP and all boosts expire before rewards.
+
+### Color pairs
+
+Every source can support all four other colors. Read each row across for the **Tier III boost** attached to each target. The same pairs exist as Tier I support only and Tier II direct plus support.
+
+| Source ↓ / Target → | Gold | Star | Cactus | Tonic | Dynamite |
+|---|---|---|---|---|---|
+| Gold | — | ATK | Defense | Power | HP |
+| Star | ATK | — | Defense | Power | HP |
+| Cactus | ATK | Defense | — | Power | HP |
+| Tonic | ATK | Defense | Power | — | HP |
+| Dynamite | ATK | Defense | Power | HP | — |
+
+The two extra Tier II cards per color use these combinations.
+
+| Source | Direct + boost | Support target + boost |
+|---|---|---|
+| Gold | Deadeye + ATK | Star + defense |
+| Star | Quick Draw + defense | Cactus + power |
+| Cactus | Take Cover + power | Tonic + HP |
+| Tonic | Buckshot + HP | Dynamite + ATK |
+| Dynamite | Dynamite Toss + ATK | Gold + defense |
+
+Support scales damage, healing and shield. Three Tier I Tonic → Gold casts give Snap Shot +30% damage. Support never scales skull hits, charge, blast size, extra turns or another support bonus.
+
+### Direct effects and charge costs
 
 | Tier | Power | Color | Cost | Base effect |
 |---|---|---|---:|---|
@@ -72,11 +87,11 @@ Costs are gems of the source color. Damage uses hero ATK against the selected ta
 
 Levels 1–5 feature Dust Drifter (68 HP / 10 ATK), Cattle Rustler (82 / 11) and Saloon Brawler (112 / 13). These base stats scale from level one. All three rely on skulls alone. A Drifter also joins the level 6 wave.
 
-Both sides equip cards from the same 65-card catalog. Each card uses the same cost, overflow, direct effect and support amount on either side. Every living outlaw charges every matching card from each enemy clear, even when two outlaws have the same card. The enemy AI scores the charge and ready effects for each of them.
+Both sides equip cards from the same 95-card catalog. Each card uses the same cost, overflow, direct effect and support amount on either side. Every living outlaw charges every matching card from each enemy clear, even when two outlaws have the same card. The enemy AI scores the charge and ready effects for each of them.
 
 - Power damage uses the caster’s ATK. The hero can focus one outlaw, while enemy attacks have one possible target. Tonic hits each opponent once, and High Noon has no second target after killing the hero. Cactus heals and shields its caster.
-- Outlaws share one support total per color for their fight. A bonus survives its caster’s death until that team leaves play. The hero’s bonuses last the run. Only the hero collects bounties, so enemies use the starting 1× power multiplier.
-- Star grants the casting side another move. Desperado charges every other card on that side, including copies held by living allies. Support is credited across the whole ready group before the first direct effect. Newly charged powers fire in the next wave of that pass.
+- Outlaws share one support total per color for their fight. A bonus survives its caster’s death until that team leaves play. The hero’s bonuses last the run. Only the hero collects bounties, so enemies start at a 1× power multiplier before duel boosts.
+- Star grants the casting side another move. Desperado charges every other card on that side, including copies held by living allies. Support and fresh duel boosts are credited across the whole ready group before the first direct effect, regardless of slot order (with each boost applying only to its caster). Newly charged powers fire in the next wave of that pass.
 
 | First level | Enemy | Base HP / ATK | Initial loadout | Tier II from | Tier III from |
 |---:|---|---:|---|---:|---:|
@@ -105,6 +120,10 @@ The upgrade levels apply on the enemy’s next appearance. Upgraded Outlaws, Rat
 Interpolate each multiplier linearly between rows. Multiply base HP and ATK before rounding. Gem costs change only when the equipped card changes.
 
 See [combat resolution](src/engine/combat.ts) for turn and reward timing and [actions](src/engine/actions.ts) for damage, shield and blast handling.
+
+## Difficulty goals
+
+An average level of 25 was the historical target for the endless game. Track the current campaign by milestones instead. Players add powers after levels 5, 10 and 15, start replacing them after 20, and face increasingly strong waves through level 100. Report reaching a milestone separately from clearing it. Only a level 100 clear is victory.
 
 ## Web score distribution
 
@@ -141,11 +160,11 @@ src/
 ## Development & Build
 
 ```bash
-npm install
+npm ci
 npm run dev           # Start local Vite dev server
 npm run build         # Type-check game and playtests, then bundle to dist/
 npm run playtest:check # Type-check the headless playtest harness
-npm test  # Check bounties, drafts and both synergy orders
+npm test  # Check shared card parity, boosts, support order and progression
 npm run preview       # Preview production build locally
 ```
 
@@ -153,7 +172,7 @@ npm run preview       # Preview production build locally
 
 Use the [Pi playtest guide](playtest/README.md) for every playtest. DeepSeek Flash (`deepseek/deepseek-flash`) is the default. An explicitly requested comparison can select another model. The selected model makes every decision through the project extension, including targets and drafts. Automated simulations and unit tests do not count as playtests.
 
-Set the requested run count and level cap explicitly. Verify the actual provider, model and tool calls before expanding a run. Report errors, usage and costs alongside completed outcomes. Clearing a lower test cap is an early cap clear. Only clearing level 100 wins the campaign.
+Use a fresh Pi process with `DEADEYE_SINGLE_CAMPAIGN=1` per campaign to prevent accidental resets. Set the requested run count and level cap explicitly. Verify the actual provider, model and tool calls before expanding a run. Report errors, usage and costs alongside completed outcomes. Clearing a lower test cap is an early cap clear. Only clearing level 100 wins the campaign.
 
 ## CI and Pages releases
 

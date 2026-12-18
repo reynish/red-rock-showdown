@@ -55,6 +55,14 @@ function value(persona: Persona, cards: HeroAbility[], preferences: DraftPrefere
       score += 12 * Math.log1p(preferences.bonuses?.[card.color] ?? 0);
       if (card.color === preferredColor) score += 24;
     }
+    if (card.boost) {
+      const defensive = card.boost.stat === 'maxHp' || card.boost.stat === 'defense';
+      const boostWeight = defensive ? preferences.defense ?? 1 : preferences.offense ?? 1;
+      // A multiplier cannot help a tray with no direct effects.
+      if (card.boost.stat !== 'abilityMult' || directColors.size) {
+        score += (defensive && persona === 'Survivalist' ? 38 : 24) * boostWeight;
+      }
+    }
     if (card.support) {
       const paired = directColors.has(card.support.target);
       const supportValue = paired ? 22 : 6;

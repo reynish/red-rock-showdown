@@ -1,8 +1,8 @@
 import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
 import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea } from '../engine/actions';
-import { getTargetEnemy, state } from '../engine/state';
-import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerSupport } from '../types';
+import { applyDuelBoost, getTargetEnemy, state } from '../engine/state';
+import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
 import { showCallout, spawnFloatText, triggerEnemyCast, triggerHeroCast } from '../ui/fx';
 import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
 
@@ -207,21 +207,64 @@ interface AbilityBlueprint {
   base: DirectEffect;
   hasDirectEffect: boolean;
   support: PowerSupport | null;
+  boost: PowerBoost | null;
 }
 
 const ABILITY_COLORS = Object.keys(COLOR_STYLES) as AbilityColor[];
+const BOOSTS: readonly PowerBoost[] = [
+  { stat: 'atk', amount: 4 },
+  { stat: 'defense', amount: 0.10 },
+  { stat: 'abilityMult', amount: 0.20 },
+  { stat: 'maxHp', amount: 30 },
+];
+
+const BOOST_NAMES: Record<PowerBoost['stat'], string> = {
+  atk: 'ATTACK', defense: 'DEFENSE', abilityMult: 'POWER', maxHp: 'HEALTH',
+};
+
+function describeBoost({ stat, amount }: PowerBoost): string {
+  const effects = {
+    atk: `+${amount} ATK`,
+    defense: `${Math.round(amount * 100)}% damage reduction`,
+    abilityMult: `+${amount}× power multiplier`,
+    maxHp: `+${amount} current and maximum HP`,
+  };
+  return `First cast grants the caster ${effects[stat]} for this duel.`;
+}
+
+// Keep the original directional support IDs, including those in enemy loadouts.
 const ABILITY_BLUEPRINTS: AbilityBlueprint[] = DIRECT_EFFECTS.flatMap((base) => {
-  const variants: AbilityBlueprint[] = ABILITY_COLORS
-    .filter((target) => target !== base.color)
-    .map((target) => ({
-      id: `${base.id}_${target}`,
-      base,
-      hasDirectEffect: base.tier !== 1,
-      support: { target, amount: POWER_SUPPORT_BONUSES[base.tier] },
-    }));
+  const partners = ABILITY_COLORS.filter((target) => target !== base.color);
+  const variants: AbilityBlueprint[] = partners.map((target, index) => ({
+    id: `${base.id}_${target}`,
+    base,
+    hasDirectEffect: base.tier !== 1,
+    support: { target, amount: POWER_SUPPORT_BONUSES[base.tier] },
+    boost: base.tier === 3 ? BOOSTS[index] : null,
+  }));
 
   if (base.tier === 1) {
-    variants.unshift({ id: base.id, base, hasDirectEffect: true, support: null });
+    variants.unshift({ id: base.id, base, hasDirectEffect: true, support: null, boost: null });
+    for (const boost of BOOSTS) {
+      variants.push({
+        id: `${base.id}_boost_${boost.stat}`,
+        base, hasDirectEffect: false, support: null, boost,
+      });
+    }
+  } else if (base.tier === 2) {
+    // Rotate the extra variants so each combination covers all four stats.
+    const index = ABILITY_COLORS.indexOf(base.color);
+    const directBoost = BOOSTS[index % BOOSTS.length];
+    const supportBoost = BOOSTS[(index + 1) % BOOSTS.length];
+    const target = ABILITY_COLORS[(index + 1) % ABILITY_COLORS.length];
+    variants.push({
+      id: `${base.id}_boost_${directBoost.stat}`,
+      base, hasDirectEffect: true, support: null, boost: directBoost,
+    }, {
+      id: `${base.id}_${target}_boost_${supportBoost.stat}`,
+      base, hasDirectEffect: false, boost: supportBoost,
+      support: { target, amount: POWER_SUPPORT_BONUSES[base.tier] },
+    });
   }
   return variants;
 });
@@ -238,7 +281,7 @@ const POWER_EFFECT_LABEL: Record<AbilityColor, string> = {
 
 async function executeDirectEffect(base: DirectEffect, card: HeroAbility, caster?: Enemy): Promise<void> {
   const actor = caster ?? state.hero;
-  const multiplier = (caster ? 1 : state.hero.abilityMult) * (1 + powerBonuses(caster)[base.color]);
+  const multiplier = actor.abilityMult * (1 + powerBonuses(caster)[base.color]);
 
   if (base.color === 'cactus') {
     SoundFX.heal();
@@ -307,17 +350,20 @@ function describeEnemyEffect(base: DirectEffect): string {
 export function createAbility(id: string): HeroAbility {
   const blueprint = ABILITY_BY_ID.get(id);
   if (!blueprint) throw new Error(`Unknown power ID: ${id}`);
-  const { id: cardId, base, hasDirectEffect, support } = blueprint;
+  const { id: cardId, base, hasDirectEffect, support, boost } = blueprint;
   const style = COLOR_STYLES[base.color];
   const targetName = support?.target.toUpperCase();
-  const name = !hasDirectEffect
-    ? `${base.color.toUpperCase()} → ${targetName} SUPPORT`
-    : support ? `${base.name} · ${targetName} SUPPORT` : base.name;
+  const source = hasDirectEffect ? base.name : base.color.toUpperCase();
+  const label = support
+    ? `${source} ${hasDirectEffect ? '·' : '→'} ${targetName} SUPPORT`
+    : source;
+  const name = boost ? `${label} · ${BOOST_NAMES[boost.stat]}` : label;
+  const boostDesc = boost ? describeBoost(boost) : '';
   const describeSupport = (duration: 'run' | 'fight') => support
     ? `Each cast adds +${Math.round(support.amount * 100)}% to ${POWER_EFFECT_LABEL[support.target]} for this ${duration}. Bonuses stack additively.`
     : '';
-  const desc = [hasDirectEffect ? base.desc : '', describeSupport('run')].filter(Boolean).join(' ');
-  const enemyDesc = [hasDirectEffect ? describeEnemyEffect(base) : '', describeSupport('fight')].filter(Boolean).join(' ');
+  const desc = [hasDirectEffect ? base.desc : '', describeSupport('run'), boostDesc].filter(Boolean).join(' ');
+  const enemyDesc = [hasDirectEffect ? describeEnemyEffect(base) : '', describeSupport('fight'), boostDesc].filter(Boolean).join(' ');
   const card: HeroAbility = {
     id: cardId,
     name,
@@ -333,10 +379,14 @@ export function createAbility(id: string): HeroAbility {
     enemyDesc,
     hasDirectEffect,
     support,
+    boost,
     execute: async ({ supportAlreadyApplied = false, caster } = {}) => {
+      if (boost) applyDuelBoost(card, caster);
       if (support) {
         if (!supportAlreadyApplied) applyPowerSupport({ support }, caster);
         showCallout(`+${Math.round(support.amount * 100)}% ${targetName} POWER`, 'text-amber-300');
+      }
+      if (support || boost) {
         if (caster) renderEnemies();
         else {
           renderHeroHUD();

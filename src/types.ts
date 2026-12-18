@@ -27,7 +27,20 @@ export interface PowerSupport {
   amount: number;
 }
 
+export interface PowerBoost {
+  stat: 'atk' | 'defense' | 'abilityMult' | 'maxHp';
+  amount: number;
+}
+
+interface DuelActor {
+  abilityMult: number;
+  defense: number;
+  boostedCards: Map<string, PowerBoost>;
+  provisionalHp: number;
+}
+
 export interface HeroAbility {
+  boost: PowerBoost | null;
   id: string;
   name: string;
   color: AbilityColor;
@@ -45,19 +58,18 @@ export interface HeroAbility {
   execute: (options?: { supportAlreadyApplied?: boolean; caster?: Enemy }) => Promise<void>;
 }
 
-export interface Hero {
+export interface Hero extends DuelActor {
   lv: number;
   hp: number;
   maxHp: number;
   atk: number;
   shield: number;
   bountyHealPct: number;
-  abilityMult: number;
   powerBonuses: Record<AbilityColor, number>;
   abilities: HeroAbility[];
 }
 
-export interface Enemy {
+export interface Enemy extends DuelActor {
   id: string;
   name: string;
   sprite: EnemySpriteType;
