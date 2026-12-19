@@ -1,7 +1,7 @@
 import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
 import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea } from '../engine/actions';
-import { applyDuelBoost, currentResolutionEpoch, getTargetEnemy, state } from '../engine/state';
+import { applyDuelBoost, armPendingHitBoost, currentResolutionEpoch, getTargetEnemy, state } from '../engine/state';
 import { MAX_HERO_POWERS } from '../types';
 import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
 import { showCallout, spawnFloatText, triggerEnemyCast, triggerHeroCast } from '../ui/fx';
@@ -213,24 +213,33 @@ interface AbilityBlueprint {
 
 const ABILITY_COLORS = Object.keys(COLOR_STYLES) as AbilityColor[];
 const BOOSTS: readonly PowerBoost[] = [
-  { stat: 'atk', amount: 4 },
-  { stat: 'defense', amount: 0.10 },
+  { stat: 'nextAttack', amount: 0.5 },
+  { stat: 'nextDefense', amount: 0.5 },
   { stat: 'abilityMult', amount: 0.20 },
   { stat: 'maxHp', amount: 30 },
 ];
 
 const BOOST_NAMES: Record<PowerBoost['stat'], string> = {
-  atk: 'ATTACK', defense: 'DEFENSE', abilityMult: 'POWER', maxHp: 'HEALTH',
+  nextAttack: 'ATTACK', nextDefense: 'DEFENSE', abilityMult: 'POWER', maxHp: 'HEALTH',
+};
+
+// Preserve original catalog IDs so stored v1 checkpoints keep resolving.
+const BOOST_ID_SUFFIX: Record<PowerBoost['stat'], string> = {
+  nextAttack: 'atk', nextDefense: 'defense', abilityMult: 'abilityMult', maxHp: 'maxHp',
 };
 
 function describeBoost({ stat, amount }: PowerBoost): string {
-  const effects = {
-    atk: `+${amount} ATK`,
-    defense: `${Math.round(amount * 100)}% damage reduction`,
-    abilityMult: `+${amount}× power multiplier`,
-    maxHp: `+${amount} current and maximum HP`,
-  };
-  return `First cast grants the caster ${effects[stat]} for this duel.`;
+  const pct = Math.round(amount * 100);
+  switch (stat) {
+    case 'nextAttack':
+      return `First cast arms +${pct}% damage on the caster’s next outgoing hit (skulls or powers) after this cast, once per duel.`;
+    case 'nextDefense':
+      return `First cast arms -${pct}% damage on the caster’s next incoming hit (skulls or powers) after this cast, once per duel.`;
+    case 'abilityMult':
+      return `First cast grants the caster +${amount}× power multiplier for this duel.`;
+    case 'maxHp':
+      return `First cast grants the caster +${amount} current and maximum HP for this duel.`;
+  }
 }
 
 // Keep the original directional support IDs, including those in enemy loadouts.
@@ -248,7 +257,7 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = DIRECT_EFFECTS.flatMap((base) => 
     variants.unshift({ id: base.id, base, hasDirectEffect: true, support: null, boost: null });
     for (const boost of BOOSTS) {
       variants.push({
-        id: `${base.id}_boost_${boost.stat}`,
+        id: `${base.id}_boost_${BOOST_ID_SUFFIX[boost.stat]}`,
         base, hasDirectEffect: false, support: null, boost,
       });
     }
@@ -259,10 +268,10 @@ const ABILITY_BLUEPRINTS: AbilityBlueprint[] = DIRECT_EFFECTS.flatMap((base) => 
     const supportBoost = BOOSTS[(index + 1) % BOOSTS.length];
     const target = ABILITY_COLORS[(index + 1) % ABILITY_COLORS.length];
     variants.push({
-      id: `${base.id}_boost_${directBoost.stat}`,
+      id: `${base.id}_boost_${BOOST_ID_SUFFIX[directBoost.stat]}`,
       base, hasDirectEffect: true, support: null, boost: directBoost,
     }, {
-      id: `${base.id}_${target}_boost_${supportBoost.stat}`,
+      id: `${base.id}_${target}_boost_${BOOST_ID_SUFFIX[supportBoost.stat]}`,
       base, hasDirectEffect: false, boost: supportBoost,
       support: { target, amount: POWER_SUPPORT_BONUSES[base.tier] },
     });
@@ -303,16 +312,16 @@ async function executeDirectEffect(
   if (base.color === 'dynamite') SoundFX.boom();
   else SoundFX.gunshot();
 
-  const damage = Math.round(actor.atk * (base.damage ?? 0) * multiplier);
+  const damage = actor.atk * (base.damage ?? 0) * multiplier;
   if (caster) {
-    dealDamageToHero(damage);
+    dealDamageToHero(damage, actor);
   } else if (base.color === 'tonic') {
-    for (const enemy of state.enemies) dealDamageToEnemy(enemy, damage);
+    for (const enemy of state.enemies) dealDamageToEnemy(enemy, damage, actor);
   } else {
     const target = getTargetEnemy();
-    dealDamageToEnemy(target, damage);
+    dealDamageToEnemy(target, damage, actor);
     if (base.spillDamage && target && target.hp <= 0) {
-      dealDamageToEnemy(getTargetEnemy(), Math.round(actor.atk * base.spillDamage * multiplier));
+      dealDamageToEnemy(getTargetEnemy(), actor.atk * base.spillDamage * multiplier, actor);
     }
   }
 
@@ -388,12 +397,14 @@ export function createAbility(id: string): HeroAbility {
     boost,
     execute: async ({ supportAlreadyApplied = false, caster } = {}) => {
       const epoch = currentResolutionEpoch();
-      if (boost) applyDuelBoost(card, caster);
+      const actor = caster ?? state.hero;
+      const freshBoost = Boolean(boost && !actor.boostedCards.has(cardId));
+      if (freshBoost) applyDuelBoost(card, caster);
       if (support) {
         if (!supportAlreadyApplied) applyPowerSupport({ support }, caster);
         showCallout(`+${Math.round(support.amount * 100)}% ${targetName} POWER`, 'text-amber-300');
       }
-      if (support || boost) {
+      if (support || freshBoost) {
         if (caster) renderEnemies();
         else {
           renderHeroHUD();
@@ -405,6 +416,12 @@ export function createAbility(id: string): HeroAbility {
       else await triggerHeroCast(cardId, label);
       if (epoch !== currentResolutionEpoch()) return;
       if (hasDirectEffect) await executeDirectEffect(base, card, caster, epoch);
+      if (epoch !== currentResolutionEpoch()) return;
+      if (freshBoost) {
+        armPendingHitBoost(card, caster);
+        if (caster) renderEnemies();
+        else renderHeroHUD();
+      }
     },
   };
   return card;

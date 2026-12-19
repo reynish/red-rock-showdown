@@ -27,15 +27,23 @@ export interface PowerSupport {
   amount: number;
 }
 
+export type PowerBoostStat = 'nextAttack' | 'nextDefense' | 'abilityMult' | 'maxHp';
+
 export interface PowerBoost {
-  stat: 'atk' | 'defense' | 'abilityMult' | 'maxHp';
+  stat: PowerBoostStat;
   amount: number;
 }
 
-interface DuelActor {
+export interface PendingHitBoosts {
+  attack: number | null;
+  defense: number | null;
+}
+
+export interface DuelActor {
   abilityMult: number;
   defense: number;
   boostedCards: Map<string, PowerBoost>;
+  pendingHitBoosts: PendingHitBoosts;
   provisionalHp: number;
 }
 

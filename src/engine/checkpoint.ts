@@ -3,12 +3,12 @@ import { BOUNTY_REWARDS } from '../data/bounties';
 import { enemyIdentity, getEncounterWave } from '../data/enemies';
 import {
   COLS, GAME_LEVEL_CAP, MAX_HERO_POWERS, ROWS, TILE_TYPES,
-  type Enemy, type GameState, type Hero, type PowerBoost,
+  type Enemy, type GameState, type Hero, type PendingHitBoosts, type PowerBoost,
 } from '../types';
 import { findAllValidMoves, findMatches } from './board';
 import type { RestoredRun } from './run';
 import { isStageFinalLevel, stageForEncounter } from './stage';
-import { createPowerBonuses } from './state';
+import { createPendingHitBoosts, createPowerBonuses } from './state';
 
 const VERSION = 1;
 type RestoredGame = RestoredRun;
@@ -21,6 +21,7 @@ function saveActor(actor: Hero | Enemy) {
     lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp,
     abilities: actor.abilities.map(({ id, current }) => ({ id, current })),
     boostedCards: [...actor.boostedCards.keys()],
+    pendingHitBoosts: { ...actor.pendingHitBoosts },
   };
 }
 
@@ -75,7 +76,21 @@ function readActor(saved: ReturnType<typeof saveActor>) {
     check(boost && !boostedCards.has(id));
     boostedCards.set(id, boost);
   }
-  return { lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp, abilities, boostedCards };
+  const pendingHitBoosts = readPendingHitBoosts(saved.pendingHitBoosts);
+  return { lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp, abilities, boostedCards, pendingHitBoosts };
+}
+
+function readPendingHitBoosts(
+  saved: Partial<Record<keyof PendingHitBoosts, unknown>> | null | undefined,
+): PendingHitBoosts {
+  if (saved === undefined) return createPendingHitBoosts();
+  check(saved !== null && typeof saved === 'object');
+  const readCharge = (value: unknown): number | null => {
+    if (value === null) return null;
+    check(typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 1);
+    return value;
+  };
+  return { attack: readCharge(saved.attack ?? null), defense: readCharge(saved.defense ?? null) };
 }
 
 // Construct a complete candidate before changing live state. Never merge raw

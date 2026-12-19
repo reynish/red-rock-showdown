@@ -422,11 +422,18 @@ test('fixed v1 combat and draft fixtures resume without rerolls, double boosts o
       assert.ok(trace.includes(`reward:${phase}`));
     }
 
-    // Round-trip the resumed state through encode -> decode -> encode with identical v1 data.
+    // Round-trip the resumed state through encode -> decode -> encode with identical v1 data,
+    // migrating pre-next-hit saves to explicit empty pending charges.
     const encoded = encodeCheckpoint(state);
     const decodedAgain = decodeCheckpoint(encoded);
     assert.ok(decodedAgain);
-    assert.deepEqual(JSON.parse(encodeCheckpoint({ ...state, ...decodedAgain })), JSON.parse(raw));
+    const saved = JSON.parse(raw);
+    const migrated = {
+      ...saved,
+      hero: { ...saved.hero, pendingHitBoosts: { attack: null, defense: null } },
+      enemies: saved.enemies.map((enemy: object) => ({ ...enemy, pendingHitBoosts: { attack: null, defense: null } })),
+    };
+    assert.deepEqual(JSON.parse(encodeCheckpoint({ ...state, ...decodedAgain })), migrated);
   }
 });
 

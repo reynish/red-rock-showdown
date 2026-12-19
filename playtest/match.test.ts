@@ -22,7 +22,7 @@ import {
   type MatchWrite,
 } from '../src/engine/match';
 import { stageForEncounter, transitionStage } from '../src/engine/stage';
-import { applyDuelBoost, clearDuelBoosts, createPowerBonuses, getTargetEnemy, state } from '../src/engine/state';
+import { applyDuelBoost, armPendingHitBoost, clearDuelBoosts, createPowerBonuses, getTargetEnemy, state } from '../src/engine/state';
 import { loadHighScores } from '../src/engine/scores';
 import { writeSave } from '../src/engine/storage';
 import { GAME_LEVEL_CAP, type GamePhase } from '../src/types';
@@ -346,15 +346,18 @@ test('fifth-level win resets stage support before draft while permanent upgrades
   state.hero.atk = 30;
   state.hero.hp = 80;
   state.hero.powerBonuses.gold = 0.22;
-  applyDuelBoost(createAbility('snap_shot_boost_atk'));
-  assert.equal(state.hero.atk, 34);
+  applyDuelBoost(createAbility('snap_shot_boost_abilityMult'));
+  armPendingHitBoost(createAbility('snap_shot_boost_atk'));
+  assert.equal(state.hero.abilityMult, 1.2);
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
   state.enemies.forEach((enemy, index) => { enemy.hp = index === 0 ? 1 : 0; });
   state.hero.abilities[0].current = state.hero.abilities[0].max;
 
   await fireReadyAbilities();
   assert.equal(state.phase, 'power_draft');
   assert.equal(state.hero.powerBonuses.gold, 0, 'stage support cleared on fifth win');
-  assert.equal(state.hero.atk, 30, 'duel ATK boost removed');
+  assert.equal(state.hero.abilityMult, 1, 'duel power boost removed');
+  assert.equal(state.hero.pendingHitBoosts.attack, null, 'unused next-hit charge cleared before draft');
   assert.equal(state.hero.hp, 80);
   assert.equal(state.pendingPowers.length, 3);
   assert.equal(state.bestEncounter, 5);

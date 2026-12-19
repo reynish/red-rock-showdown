@@ -21,7 +21,7 @@ test('95 distinct cards cover every ordered pair and tier', () => {
   assert.equal(colors.size, 5);
   for (const color of colors) {
     const cards = all.filter(card => card.color === color);
-    const stats = new Set(['atk', 'defense', 'abilityMult', 'maxHp']);
+    const stats = new Set(['nextAttack', 'nextDefense', 'abilityMult', 'maxHp']);
     for (const card of cards) {
       assert.equal([card.hasDirectEffect, card.support, card.boost].filter(Boolean).length, card.tier, card.id);
       assert.notEqual(card.support?.target, color);
@@ -189,22 +189,24 @@ test('Tier II and III Tonic → Gold hit the whole wave and stack Gold damage ac
   // Keep every target alive for all four volleys regardless of campaign tuning.
   for (const enemy of state.enemies) enemy.hp = enemy.maxHp = 500;
   const health = () => state.enemies.map(enemy => enemy.hp);
-  for (const [card, damage, totalBonus] of [
-    [buckshot, 27, 0.15],
-    [volley, 52, 0.37],
-    [buckshot, 33, 0.52],
-    [volley, 52, 0.74],
+  for (const [card, damages, totalBonus, armed] of [
+    [buckshot, [27, 27, 27], 0.15, null],
+    [volley, [42, 42, 42], 0.37, 0.5],
+    [buckshot, [41, 27, 27], 0.52, null],
+    [volley, [42, 42, 42], 0.74, null],
   ] as const) {
     const before = health();
     card.current = card.max;
     await fireReadyAbilities();
-    assert.deepEqual(health(), before.map(hp => hp - damage));
+    assert.deepEqual(health(), before.map((hp, index) => hp - damages[index]));
     assert.equal(state.hero.powerBonuses.gold, totalBonus);
+    assert.equal(state.hero.pendingHitBoosts.attack, armed);
   }
   const before = health();
   shot.current = shot.max;
   await fireReadyAbilities();
-  assert.deepEqual(health(), [before[0] - Math.round(22 * 1.65 * 1.74), ...before.slice(1)]);
+  assert.deepEqual(health(), [before[0] - Math.round(18 * 1.65 * 1.74), ...before.slice(1)]);
+  assert.equal(state.hero.pendingHitBoosts.attack, null);
 });
 
 test('catalog matches documented Tier III boost matrix, Tier II extra-card assignments, support amounts, and boost values', () => {
@@ -212,11 +214,11 @@ test('catalog matches documented Tier III boost matrix, Tier II extra-card assig
 
   // Exact documented Tier III (source, target) -> boost.stat matrix.
   const expectedTier3Boosts: Record<AbilityColor, Partial<Record<AbilityColor, PowerBoost['stat']>>> = {
-    gold: { star: 'atk', cactus: 'defense', tonic: 'abilityMult', dynamite: 'maxHp' },
-    star: { gold: 'atk', cactus: 'defense', tonic: 'abilityMult', dynamite: 'maxHp' },
-    cactus: { gold: 'atk', star: 'defense', tonic: 'abilityMult', dynamite: 'maxHp' },
-    tonic: { gold: 'atk', star: 'defense', cactus: 'abilityMult', dynamite: 'maxHp' },
-    dynamite: { gold: 'atk', star: 'defense', cactus: 'abilityMult', tonic: 'maxHp' },
+    gold: { star: 'nextAttack', cactus: 'nextDefense', tonic: 'abilityMult', dynamite: 'maxHp' },
+    star: { gold: 'nextAttack', cactus: 'nextDefense', tonic: 'abilityMult', dynamite: 'maxHp' },
+    cactus: { gold: 'nextAttack', star: 'nextDefense', tonic: 'abilityMult', dynamite: 'maxHp' },
+    tonic: { gold: 'nextAttack', star: 'nextDefense', cactus: 'abilityMult', dynamite: 'maxHp' },
+    dynamite: { gold: 'nextAttack', star: 'nextDefense', cactus: 'abilityMult', tonic: 'maxHp' },
   };
 
   const tier3Cards = all.filter((card) => card.tier === 3);
@@ -235,11 +237,11 @@ test('catalog matches documented Tier III boost matrix, Tier II extra-card assig
     AbilityColor,
     { directBoost: PowerBoost['stat']; supportTarget: AbilityColor; supportBoost: PowerBoost['stat'] }
   > = {
-    gold: { directBoost: 'atk', supportTarget: 'star', supportBoost: 'defense' },
-    star: { directBoost: 'defense', supportTarget: 'cactus', supportBoost: 'abilityMult' },
+    gold: { directBoost: 'nextAttack', supportTarget: 'star', supportBoost: 'nextDefense' },
+    star: { directBoost: 'nextDefense', supportTarget: 'cactus', supportBoost: 'abilityMult' },
     cactus: { directBoost: 'abilityMult', supportTarget: 'tonic', supportBoost: 'maxHp' },
-    tonic: { directBoost: 'maxHp', supportTarget: 'dynamite', supportBoost: 'atk' },
-    dynamite: { directBoost: 'atk', supportTarget: 'gold', supportBoost: 'defense' },
+    tonic: { directBoost: 'maxHp', supportTarget: 'dynamite', supportBoost: 'nextAttack' },
+    dynamite: { directBoost: 'nextAttack', supportTarget: 'gold', supportBoost: 'nextDefense' },
   };
 
   for (const [color, expected] of Object.entries(expectedTier2Extras) as [
@@ -261,8 +263,8 @@ test('catalog matches documented Tier III boost matrix, Tier II extra-card assig
   assert.deepEqual(POWER_SUPPORT_BONUSES, expectedSupportByTier);
 
   const expectedBoostAmounts: Record<PowerBoost['stat'], number> = {
-    atk: 4,
-    defense: 0.10,
+    nextAttack: 0.5,
+    nextDefense: 0.5,
     abilityMult: 0.20,
     maxHp: 30,
   };

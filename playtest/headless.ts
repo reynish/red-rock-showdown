@@ -10,6 +10,7 @@ import {
   TILE_TYPES,
   type AbilityColor,
   type AbilityTier,
+  type DuelActor,
   type GamePhase,
   type HeroAbility,
   type PowerBoost,
@@ -125,25 +126,43 @@ function silenceHeadlessAudio(): void {
   SoundFX.defeat = noop;
 }
 
-function snapshotPower(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoost>) {
-  const { id, name, tier, color, current, max, hasDirectEffect, support } = card;
-  return { id, name, tier, color, current, max, hasDirectEffect, support: support && { ...support },
-    boost: card.boost && { ...card.boost }, boostActive: boosted.has(id) };
+function isHitBoostArmed(card: HeroAbility, actor: DuelActor): boolean {
+  if (card.boost?.stat === 'nextAttack') return actor.pendingHitBoosts.attack !== null;
+  if (card.boost?.stat === 'nextDefense') return actor.pendingHitBoosts.defense !== null;
+  return false;
 }
 
-// The same legal swap can be aimed at outlaws with different defenses.
-function hitsLethally(raw: number, target: { hp: number; shield: number; defense: number }): boolean {
-  return raw > 0 && calculateHitDamage(raw, target.defense) >= target.hp + target.shield;
+function snapshotPower(card: HeroAbility, actor: DuelActor) {
+  const { id, name, tier, color, current, max, hasDirectEffect, support } = card;
+  return { id, name, tier, color, current, max, hasDirectEffect, support: support && { ...support },
+    boost: card.boost && { ...card.boost }, boostActive: actor.boostedCards.has(id), boostArmed: isHitBoostArmed(card, actor) };
+}
+
+// The same legal swap can be aimed at outlaws with different defenses and pending guards.
+function hitsLethally(raw: number, target: Pick<DuelActor, 'defense' | 'pendingHitBoosts'> & { hp: number; shield: number }): boolean {
+  return raw > 0 && calculateHitDamage(raw, target.defense, null, target.pendingHitBoosts.defense) >= target.hp + target.shield;
 }
 
 function usefulCharge(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoost>): boolean {
   return card.hasDirectEffect || !!card.support || (!!card.boost && !boosted.has(card.id));
 }
 
-function formatBoost(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoost>): string {
+function formatBoost(card: HeroAbility, actor: DuelActor): string {
   const boost = card.boost;
   if (!boost) return '';
-  return ` ${boost.stat}+${boost.amount}(${boosted.has(card.id) ? 'active' : 'first cast'})`;
+  if (boost.stat === 'nextAttack' || boost.stat === 'nextDefense') {
+    const sign = boost.stat === 'nextAttack' ? '+' : '-';
+    const status = isHitBoostArmed(card, actor) ? 'armed' : actor.boostedCards.has(card.id) ? 'used' : 'first cast';
+    return ` nextHit${sign}${Math.round(boost.amount * 100)}%(${status})`;
+  }
+  return ` ${boost.stat}+${boost.amount}(${actor.boostedCards.has(card.id) ? 'active' : 'first cast'})`;
+}
+
+function formatPendingHitBoosts(actor: DuelActor): string {
+  const parts: string[] = [];
+  if (actor.pendingHitBoosts.attack !== null) parts.push(`NextHit:+${Math.round(actor.pendingHitBoosts.attack * 100)}%`);
+  if (actor.pendingHitBoosts.defense !== null) parts.push(`NextTaken:-${Math.round(actor.pendingHitBoosts.defense * 100)}%`);
+  return parts.length ? ` ${parts.join(' ')}` : '';
 }
 
 function formatPowerBonuses(bonuses: Record<AbilityColor, number>): string {
@@ -262,7 +281,8 @@ export class HeadlessPlaytestSession {
         defense: e.defense,
         provisionalHp: e.provisionalHp,
         abilityMult: e.abilityMult,
-        abilities: e.abilities.map(card => snapshotPower(card, e.boostedCards)),
+        pendingHitBoosts: { ...e.pendingHitBoosts },
+        abilities: e.abilities.map(card => snapshotPower(card, e)),
       };
     });
 
@@ -282,8 +302,9 @@ export class HeadlessPlaytestSession {
         provisionalHp: state.hero.provisionalHp,
         bountyHealPct: state.hero.bountyHealPct,
         abilityMult: state.hero.abilityMult,
+        pendingHitBoosts: { ...state.hero.pendingHitBoosts },
         powerBonuses: { ...state.hero.powerBonuses },
-        powers: state.hero.abilities.map((card, slot) => ({ slot, ...snapshotPower(card, state.hero.boostedCards) })),
+        powers: state.hero.abilities.map((card, slot) => ({ slot, ...snapshotPower(card, state.hero) })),
       },
       enemyPowerBonuses: { ...state.enemyPowerBonuses },
       targetEnemyIndex,
@@ -370,7 +391,8 @@ export class HeadlessPlaytestSession {
       }
 
       const skulls = countsByType.skull ?? 0;
-      const estimatedSkullDamage = calculateSkullDamage(state.hero.atk, skulls);
+      const skullBoost = state.hero.pendingHitBoosts.attack === null ? 1 : 1 + state.hero.pendingHitBoosts.attack;
+      const estimatedSkullDamage = calculateSkullDamage(state.hero.atk, skulls) * skullBoost;
 
       const matchParts: string[] = [];
       for (const t of TILE_TYPES) {
@@ -513,7 +535,7 @@ export class HeadlessPlaytestSession {
     const apStr = state.phase === 'combat' && state.ap > 1 ? ` AP:${state.ap}` : '';
 
     lines.push(
-      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Heal:${h.bountyHealPct}% Mult:${multStr} DR:${Math.round(h.defense * 100)}% TempHP:${h.provisionalHp}`,
+      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Heal:${h.bountyHealPct}% Mult:${multStr} DR:${Math.round(h.defense * 100)}% TempHP:${h.provisionalHp}${formatPendingHitBoosts(h)}`,
     );
 
     const bonuses = formatPowerBonuses(h.powerBonuses);
@@ -540,10 +562,10 @@ export class HeadlessPlaytestSession {
           const support = card.support
             ? `->${TILE_CHAR[card.support.target]}+${Math.round(card.support.amount * 100)}%`
             : '';
-          return `${slug(card.name)} T${card.tier}${TILE_CHAR[card.color]}:${card.current}/${card.max}${support}${formatBoost(card, e.boostedCards)}`;
+          return `${slug(card.name)} T${card.tier}${TILE_CHAR[card.color]}:${card.current}/${card.max}${support}${formatBoost(card, e)}`;
         });
         const pwr = powers.length ? ` (${powers.join(',')})` : '';
-        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp${e.shield ? ` ${e.shield}shd` : ''} ${e.atk}atk DR:${Math.round(e.defense * 100)}% TempHP:${e.provisionalHp} Mult:${e.abilityMult}x${pwr}`;
+        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp${e.shield ? ` ${e.shield}shd` : ''} ${e.atk}atk DR:${Math.round(e.defense * 100)}% TempHP:${e.provisionalHp} Mult:${e.abilityMult}x${formatPendingHitBoosts(e)}${pwr}`;
       });
       lines.push(`Outlaws: ${enemyStrs.join(' | ')}`);
       const enemyBonuses = formatPowerBonuses(state.enemyPowerBonuses);

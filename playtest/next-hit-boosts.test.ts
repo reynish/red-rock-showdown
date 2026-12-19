@@ -1,0 +1,516 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAbility } from '../src/data/abilities';
+import { BOUNTY_REWARDS } from '../src/data/bounties';
+import { calculateHitDamage, dealDamageToEnemy, dealDamageToHero } from '../src/engine/actions';
+import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
+import {
+  attemptSwap,
+  bootGame,
+  chooseBounty,
+  fireReadyAbilities,
+  playAgain,
+  resetGame,
+  startEncounter,
+  startNewGame,
+} from '../src/engine/combat';
+import { applyDuelBoost, armPendingHitBoost, state } from '../src/engine/state';
+import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../src/ui/hud';
+import { COLS, ROWS, TILE_TYPES, type TileType } from '../src/types';
+
+const RUN_KEY = 'deadeye_current_run';
+let storage: Map<string, string>;
+
+test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = seed * 16807 % 2147483647) / 2147483647);
+  storage = new Map();
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => { storage.set(key, value); },
+        removeItem: (key: string) => { storage.delete(key); },
+      },
+    },
+  });
+  state.instantMode = true;
+  state.speedMult = 1;
+  state.maxLevelCap = null;
+  startNewGame();
+});
+
+test.afterEach(() => {
+  test.mock.restoreAll();
+  Reflect.deleteProperty(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'document');
+});
+
+function calmBoard(): TileType[][] {
+  return Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r + c) % TILE_TYPES.length]));
+}
+
+function skullFreeBoard(): TileType[][] {
+  const colors: TileType[] = ['dynamite', 'gold', 'star', 'tonic', 'cactus'];
+  return Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => colors[(r + c) % colors.length]));
+}
+
+function withSafeRefill(t: test.TestContext): void {
+  const refillOrder: TileType[] = ['tonic', 'gold', 'dynamite', 'cactus'];
+  let step = 0;
+  t.mock.method(Math, 'random', () => {
+    const tile = refillOrder[step++ % refillOrder.length];
+    return (TILE_TYPES.indexOf(tile) + 0.1) / TILE_TYPES.length;
+  });
+}
+
+test('central hit calculation rounds once across outgoing +50%, defense and incoming -50%', () => {
+  assert.equal(calculateHitDamage(43.5, 0, 0.5, 0.5), 33);
+  assert.equal(calculateHitDamage(43.5, 0.1, 0.5, 0.5), 29);
+  assert.equal(calculateHitDamage(43.5, 0.1, 0.5, null), 59);
+  assert.equal(calculateHitDamage(43.5, 0.1, null, 0.5), 20);
+  assert.equal(calculateHitDamage(29.7, 0, 0.5, null), 45);
+  assert.equal(calculateHitDamage(1, 0, null, 0.5), 1);
+});
+
+test('central damage processing consumes combined offense and defense charges once before shield absorption', () => {
+  const enemy = state.enemies[0];
+  enemy.hp = enemy.maxHp = 200;
+  enemy.shield = 20;
+  state.hero.hp = state.hero.maxHp = 180;
+  state.hero.shield = 20;
+  state.hero.pendingHitBoosts.attack = 0.5;
+  state.hero.pendingHitBoosts.defense = 0.5;
+  enemy.pendingHitBoosts.attack = 0.5;
+  enemy.pendingHitBoosts.defense = 0.5;
+
+  dealDamageToEnemy(enemy, 40, state.hero);
+  assert.deepEqual([enemy.shield, enemy.hp], [0, 190]);
+  assert.equal(state.hero.pendingHitBoosts.attack, null);
+  assert.equal(enemy.pendingHitBoosts.defense, null);
+  assert.equal(enemy.pendingHitBoosts.attack, 0.5);
+
+  dealDamageToHero(40, enemy);
+  assert.deepEqual([state.hero.shield, state.hero.hp], [0, 170]);
+  assert.equal(state.hero.pendingHitBoosts.defense, null);
+  assert.equal(enemy.pendingHitBoosts.attack, null);
+
+  dealDamageToEnemy(enemy, 40, state.hero);
+  dealDamageToHero(40, enemy);
+  assert.equal(enemy.hp, 150);
+  assert.equal(state.hero.hp, 130);
+});
+
+test('dead, null or zero-damage targets never consume an outgoing charge, and non-damaging casts keep it armed', async () => {
+  const enemy = state.enemies[0];
+  state.hero.pendingHitBoosts.attack = 0.5;
+  dealDamageToEnemy(null, 40, state.hero);
+  dealDamageToEnemy(enemy, 0, state.hero);
+  enemy.hp = 0;
+  dealDamageToEnemy(enemy, 40, state.hero);
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
+
+  enemy.hp = 500;
+  state.hero.maxHp = 180;
+  state.hero.hp = 100;
+  const cloak = createAbility('dust_cloak');
+  state.hero.abilities = [cloak];
+  cloak.current = cloak.max;
+  await fireReadyAbilities();
+  assert.equal(state.hero.hp, 100 + Math.round(180 * 0.12));
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
+});
+
+test('real attemptSwap: hero 4-skull extra turn boosts only the first skull hit and leaves ATK unchanged', async t => {
+  withSafeRefill(t);
+  state.hero.atk = 20;
+  state.enemies[0].hp = state.enemies[0].maxHp = 5000;
+  state.hero.abilities = [createAbility('snap_shot_boost_atk')];
+  state.hero.abilities[0].current = 6;
+  await fireReadyAbilities();
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
+  assert.equal(state.hero.atk, 20);
+
+  state.board = calmBoard();
+  state.board[0][0] = 'skull';
+  state.board[0][1] = 'skull';
+  state.board[0][3] = 'skull';
+  state.board[1][2] = 'skull';
+
+  await attemptSwap(0, 2, 1, 2);
+  const firstHit = Math.round(20 * 1.45 * 1.5);
+  assert.equal(5000 - state.enemies[0].hp, firstHit);
+  assert.equal(state.turn, 'player');
+  assert.equal(state.ap, 2);
+  assert.equal(state.hero.pendingHitBoosts.attack, null);
+
+  state.board = calmBoard();
+  state.board[0].splice(0, 4, 'skull', 'skull', 'star', 'skull');
+  await attemptSwap(0, 2, 0, 3);
+  assert.equal(5000 - state.enemies[0].hp, firstHit + 20);
+});
+
+test('real attemptSwap: outlaw volley consumes the first living armed attacker and hero guard reduces before shield', async t => {
+  withSafeRefill(t);
+  startEncounter(6);
+  const [outlaw, drifter] = state.enemies;
+  outlaw.atk = 20;
+  drifter.atk = 10;
+  outlaw.abilities = [createAbility('snap_shot_boost_atk')];
+  outlaw.abilities[0].current = 6;
+  state.turn = 'enemy';
+  await fireReadyAbilities();
+  assert.deepEqual(outlaw.pendingHitBoosts, { attack: 0.5, defense: null });
+  assert.equal(outlaw.atk, 20);
+
+  state.hero.hp = state.hero.maxHp = 180;
+  state.hero.shield = 10;
+  state.hero.abilities = [createAbility('snap_shot_boost_defense')];
+  state.hero.abilities[0].current = 6;
+  state.turn = 'player';
+  await fireReadyAbilities();
+  assert.equal(state.hero.pendingHitBoosts.defense, 0.5);
+
+  state.board = skullFreeBoard();
+  state.board[0].splice(0, 4, 'gold', 'gold', 'dynamite', 'gold');
+  state.board[3].splice(0, 4, 'skull', 'skull', 'gold', 'skull');
+  await attemptSwap(0, 2, 0, 3);
+
+  const avgAtk = (outlaw.atk + drifter.atk) / 2;
+  const guardedVolley = Math.round(avgAtk * 1.5 * 0.5);
+  assert.equal(guardedVolley, 11);
+  assert.equal(state.hero.shield, 0);
+  assert.equal(state.hero.hp, 180 - (guardedVolley - 10));
+  assert.equal(state.turn, 'player');
+  assert.equal(outlaw.pendingHitBoosts.attack, null);
+  assert.equal(state.hero.pendingHitBoosts.defense, null);
+
+  state.board = skullFreeBoard();
+  state.board[0].splice(0, 4, 'gold', 'gold', 'dynamite', 'gold');
+  state.board[3].splice(0, 4, 'skull', 'skull', 'gold', 'skull');
+  await attemptSwap(0, 2, 0, 3);
+  assert.equal(state.hero.hp, 180 - (guardedVolley - 10) - avgAtk);
+});
+
+test('direct + next-hit boost cards on both sides never buff their granting cast and never re-arm on later casts', async () => {
+  for (const side of ['player', 'enemy'] as const) {
+    for (const [cardId, mult, stat] of [
+      ['deadeye_boost_atk', 2.6, 'attack'],
+      ['quickdraw_boost_defense', 1.45, 'defense'],
+    ] as const) {
+      startNewGame();
+      state.instantMode = true;
+      startEncounter(20);
+      state.enemies = [state.enemies[0]];
+      state.turn = side;
+      const actor = side === 'player' ? state.hero : state.enemies[0];
+      const target = side === 'player' ? state.enemies[0] : state.hero;
+      actor.atk = 20;
+      actor.abilityMult = 1;
+      target.hp = target.maxHp = 5000;
+      const card = createAbility(cardId);
+      actor.abilities = [card];
+      const baseHit = Math.round(20 * mult);
+      let expectedTotal = 0;
+
+      for (let cast = 0; cast < 3; cast++) {
+        if (cast === 1 && stat === 'defense') {
+          if (side === 'player') dealDamageToHero(20, state.enemies[0]);
+          else dealDamageToEnemy(state.enemies[0], 20, state.hero);
+          assert.equal(actor.pendingHitBoosts.defense, null);
+        }
+        expectedTotal += cast === 1 && stat === 'attack' ? Math.round(20 * mult * 1.5) : baseHit;
+        card.current = card.max;
+        await fireReadyAbilities();
+        assert.equal(5000 - target.hp, expectedTotal, `${side} ${cardId} total after cast ${cast + 1}`);
+        assert.equal(actor.pendingHitBoosts[stat], cast === 0 ? 0.5 : null, `${side} ${cardId} cast ${cast + 1}`);
+      }
+    }
+  }
+});
+
+test('High Noon primary and spillover consume an armed charge on the first hit only, then arm their own first-cast charge', async () => {
+  startNewGame();
+  state.instantMode = true;
+  startEncounter(20);
+  state.turn = 'player';
+  const [e0, e1, e2] = state.enemies;
+  state.hero.atk = 20;
+  state.hero.abilityMult = 1;
+  e0.hp = e0.maxHp = 10;
+  e1.hp = e1.maxHp = 500;
+  e2.hp = e2.maxHp = 500;
+  state.targetEnemyId = e0.id;
+  state.hero.pendingHitBoosts.attack = 0.5;
+
+  const highNoon = createAbility('high_noon_star');
+  state.hero.abilities = [highNoon];
+  highNoon.current = highNoon.max;
+  await fireReadyAbilities();
+
+  assert.equal(e0.hp, 0);
+  assert.equal(500 - e1.hp, Math.round(20 * 1.5));
+  assert.equal(e2.hp, 500);
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5, 'High Noon arms its own first-cast charge after both hits finish');
+});
+
+test('three-target Tonic volleys consume outgoing and incoming charges on only the first eligible hit on both sides', async () => {
+  for (const side of ['player', 'enemy'] as const) {
+    startNewGame();
+    state.instantMode = true;
+    startEncounter(20);
+    state.turn = side;
+    const volley = createAbility('sawed_off');
+
+    if (side === 'player') {
+      const actor = state.hero;
+      actor.atk = 20;
+      actor.abilityMult = 1;
+      actor.abilities = [volley];
+      const [e0] = state.enemies;
+      for (const e of state.enemies) e.hp = e.maxHp = 500;
+      actor.pendingHitBoosts.attack = 0.5;
+      e0.pendingHitBoosts.defense = 0.5;
+      volley.current = volley.max;
+      await fireReadyAbilities();
+
+      const raw = 20 * 0.95;
+      assert.deepEqual(state.enemies.map(e => 500 - e.hp), [
+        Math.round(raw * 1.5 * 0.5),
+        Math.round(raw),
+        Math.round(raw),
+      ]);
+      assert.equal(actor.pendingHitBoosts.attack, null);
+      assert.equal(e0.pendingHitBoosts.defense, null);
+    } else {
+      const actor = state.enemies[0];
+      actor.atk = 20;
+      actor.abilityMult = 1;
+      actor.abilities = [volley];
+      state.hero.hp = state.hero.maxHp = 500;
+      state.hero.shield = 10;
+      actor.pendingHitBoosts.attack = 0.5;
+      state.hero.pendingHitBoosts.defense = 0.5;
+      volley.current = volley.max;
+      await fireReadyAbilities();
+
+      assert.equal(state.hero.shield, 0);
+      assert.equal(500 - state.hero.hp, Math.round(20 * 0.95 * 1.5 * 0.5) - 10);
+      assert.equal(actor.pendingHitBoosts.attack, null);
+      assert.equal(state.hero.pendingHitBoosts.defense, null);
+    }
+  }
+});
+
+test('at most one pending charge per type is kept per caster and a later first-cast boost re-arms after consuming', async () => {
+  state.hero.atk = 20;
+  state.hero.abilityMult = 1;
+  const enemy = state.enemies[0];
+  enemy.hp = enemy.maxHp = 5000;
+  state.targetEnemyId = enemy.id;
+
+  applyDuelBoost(createAbility('snap_shot_boost_atk'));
+  armPendingHitBoost(createAbility('snap_shot_boost_atk'));
+  applyDuelBoost(createAbility('firecracker_boost_atk'));
+  armPendingHitBoost(createAbility('firecracker_boost_atk'));
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
+
+  startNewGame();
+  state.instantMode = true;
+  state.hero.atk = 20;
+  state.hero.abilityMult = 1;
+  const target = state.enemies[0];
+  target.hp = target.maxHp = 5000;
+  state.targetEnemyId = target.id;
+  const first = createAbility('snap_shot_boost_atk');
+  const second = createAbility('deadeye_boost_atk');
+  state.hero.abilities = [first, second];
+  first.current = first.max;
+  await fireReadyAbilities();
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
+
+  second.current = second.max;
+  await fireReadyAbilities();
+  assert.equal(5000 - target.hp, Math.round(20 * 2.6 * 1.5));
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5, 'second card consumes the first charge then arms its own first-cast charge');
+});
+
+test('v1 checkpoints persist pending hit charges through real bootGame resume and reject corrupt charges', async () => {
+  startEncounter(6);
+  state.hero.abilities = [createAbility('snap_shot_boost_atk'), createAbility('spur_jab_boost_defense')];
+  state.hero.abilities[0].current = 6;
+  state.hero.abilities[1].current = 7;
+  await fireReadyAbilities();
+  state.turn = 'enemy';
+  state.enemies[0].abilities = [createAbility('snap_shot_boost_atk')];
+  state.enemies[0].abilities[0].current = 6;
+  await fireReadyAbilities();
+  state.turn = 'player';
+  state.isBusy = false;
+
+  const raw = encodeCheckpoint(state);
+  startNewGame();
+  storage.set(RUN_KEY, raw);
+  assert.equal(bootGame(), true);
+  assert.deepEqual(state.hero.pendingHitBoosts, { attack: 0.5, defense: 0.5 });
+  assert.deepEqual(state.enemies[0].pendingHitBoosts, { attack: 0.5, defense: null });
+
+  const enemy = state.enemies[0];
+  const heroHp = state.hero.hp;
+  const enemyHp = enemy.hp;
+  dealDamageToEnemy(enemy, 20, state.hero);
+  dealDamageToHero(20, enemy);
+  assert.equal(enemyHp - enemy.hp, Math.round(20 * 1.5));
+  assert.equal(heroHp - state.hero.hp, Math.round(20 * 1.5 * 0.5));
+  assert.deepEqual(state.hero.pendingHitBoosts, { attack: null, defense: null });
+  assert.deepEqual(enemy.pendingHitBoosts, { attack: null, defense: null });
+
+  const legacy = JSON.parse(raw);
+  delete legacy.hero.pendingHitBoosts;
+  delete legacy.enemies[0].pendingHitBoosts;
+  const legacyRestored = decodeCheckpoint(JSON.stringify(legacy));
+  assert.ok(legacyRestored);
+  assert.deepEqual(legacyRestored.hero.pendingHitBoosts, { attack: null, defense: null });
+  assert.deepEqual(legacyRestored.enemies[0].pendingHitBoosts, { attack: null, defense: null });
+
+  for (const bad of [
+    { attack: 1.5, defense: null },
+    { attack: -0.5, defense: null },
+    { attack: '0.5', defense: null },
+    { attack: null, defense: 1 },
+  ]) {
+    const corrupt = JSON.parse(raw);
+    corrupt.hero.pendingHitBoosts = bad;
+    assert.equal(decodeCheckpoint(JSON.stringify(corrupt)), null);
+  }
+  const corruptActor = JSON.parse(raw);
+  corruptActor.enemies[0].pendingHitBoosts = 42;
+  assert.equal(decodeCheckpoint(JSON.stringify(corruptActor)), null);
+});
+
+test('unused pending charges clear at every phase boundary: draft save, defeat, encounter entry, reset and replay', async () => {
+  startEncounter(4);
+  state.hero.abilities = [createAbility('snap_shot_boost_atk'), createAbility('spur_jab')];
+  state.hero.abilities[0].current = 6;
+  state.enemies[0].hp = 1;
+  state.enemies[1].hp = 0;
+  state.targetEnemyId = state.enemies[0].id;
+  await fireReadyAbilities();
+  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
+
+  state.hero.abilities[1].current = 7;
+  await fireReadyAbilities();
+  assert.equal(state.phase, 'bounty_draft');
+  assert.deepEqual(state.hero.pendingHitBoosts, { attack: null, defense: null });
+  assert.ok(state.enemies.every(e => e.hp <= 0 && e.pendingHitBoosts.attack === null && e.pendingHitBoosts.defense === null));
+  const draftSave = decodeCheckpoint(storage.get(RUN_KEY)!);
+  assert.ok(draftSave);
+  assert.deepEqual(draftSave.hero.pendingHitBoosts, { attack: null, defense: null });
+
+  state.pendingBounties = BOUNTY_REWARDS.slice(0, 3);
+  chooseBounty(0);
+  assert.equal(state.encounter, 5);
+  assert.deepEqual(state.hero.pendingHitBoosts, { attack: null, defense: null });
+
+  armPendingHitBoost(createAbility('snap_shot_boost_defense'));
+  startEncounter(6);
+  assert.deepEqual(state.hero.pendingHitBoosts, { attack: null, defense: null });
+
+  state.turn = 'enemy';
+  state.hero.hp = 5;
+  armPendingHitBoost(createAbility('snap_shot_boost_defense'));
+  state.enemies[0].hp = 500;
+  state.enemies[0].abilities = [createAbility('deadeye_boost_atk')];
+  state.enemies[0].abilities[0].current = 11;
+  await fireReadyAbilities();
+  assert.equal(state.phase, 'defeat');
+  assert.equal(state.hero.pendingHitBoosts.defense, null);
+  assert.equal(state.enemies[0].pendingHitBoosts.attack, null);
+
+  playAgain();
+  assert.deepEqual(state.hero.pendingHitBoosts, { attack: null, defense: null });
+  armPendingHitBoost(createAbility('snap_shot_boost_atk'));
+  resetGame();
+  assert.deepEqual(state.hero.pendingHitBoosts, { attack: null, defense: null });
+});
+
+interface StubElement {
+  textContent: string;
+  innerHTML: string;
+  hidden: boolean;
+  style: Record<string, string>;
+  classList: { add: () => void; remove: () => void };
+  setAttribute: (name: string, value: string) => void;
+  contains: () => boolean;
+  querySelectorAll: () => StubElement[];
+  attrs: Record<string, string>;
+}
+
+test('card copy and hero/enemy HUD show armed and used next-hit effects', async () => {
+  const atkCard = createAbility('snap_shot_boost_atk');
+  const defCard = createAbility('snap_shot_boost_defense');
+  assert.match(atkCard.desc, /\+50% damage on the caster’s next outgoing hit \(skulls or powers\) after this cast, once per duel/);
+  assert.match(defCard.enemyDesc, /-50% damage on the caster’s next incoming hit \(skulls or powers\) after this cast, once per duel/);
+
+  const elements = new Map<string, StubElement>();
+  const stub = (): StubElement => ({
+    textContent: '', innerHTML: '', hidden: false, style: {}, attrs: {},
+    classList: { add() {}, remove() {} },
+    setAttribute(name, value) { this.attrs[name] = value; },
+    contains: () => false,
+    querySelectorAll: () => [],
+  });
+  for (const id of [
+    'hero-hp-fill', 'hero-hp-text', 'hero-atk-val', 'hero-bonuses', 'hero-run-bonuses',
+    'hero-power-bonuses', 'hero-duel-bonuses', 'hero-shield-badge', 'hero-shield-val',
+    'ability-tray', 'enemy-stage', 'enemy-power-bonuses', 'enemy-duel-bonuses',
+    'enemy-shield-badge', 'enemy-ability-row', 'enemy-name', 'enemy-atk-val',
+    'enemy-hp-fill', 'enemy-hp-text',
+  ]) elements.set(id, stub());
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      getElementById: (id: string) => elements.get(id) ?? null,
+      querySelectorAll: () => [],
+    },
+  });
+
+  state.hero.abilities = [atkCard, defCard];
+  state.enemies = [state.enemies[0]];
+  state.enemies[0].abilities = [createAbility('snap_shot_boost_atk')];
+  state.targetEnemyId = state.enemies[0].id;
+  for (const card of state.hero.abilities) card.current = card.max;
+  state.enemies[0].abilities[0].current = 6;
+  state.turn = 'enemy';
+  await fireReadyAbilities();
+  state.turn = 'player';
+  await fireReadyAbilities();
+
+  renderHeroHUD();
+  renderAbilityTray();
+  renderEnemies();
+
+  const duelText = elements.get('hero-duel-bonuses')!.textContent.replaceAll('\u00a0', ' ');
+  assert.equal(duelText, 'Duel · Next hit +50% · Next hit taken -50%');
+  assert.equal(elements.get('hero-duel-bonuses')!.hidden, false);
+  assert.match(elements.get('ability-tray')!.innerHTML, /Next hit \+50% armed\./);
+  assert.match(elements.get('ability-tray')!.innerHTML, /Next hit -50% armed\./);
+
+  const enemyDuelText = elements.get('enemy-duel-bonuses')!.textContent.replaceAll('\u00a0', ' ');
+  assert.equal(enemyDuelText, 'Duel · Next hit +50%');
+  assert.equal(elements.get('enemy-duel-bonuses')!.hidden, false);
+  assert.match(elements.get('enemy-stage')!.innerHTML, /Next hit \+50%/);
+  assert.match(elements.get('enemy-ability-row')!.innerHTML, /Next hit \+50% armed\./);
+
+  dealDamageToEnemy(state.enemies[0], 20, state.hero);
+  dealDamageToHero(20, state.enemies[0]);
+  renderAbilityTray();
+  renderEnemies();
+  assert.equal(elements.get('hero-duel-bonuses')!.hidden, true);
+  assert.equal(elements.get('enemy-duel-bonuses')!.hidden, true);
+  assert.match(elements.get('ability-tray')!.innerHTML, /Boost used\./);
+  assert.match(elements.get('enemy-ability-row')!.innerHTML, /Boost used\./);
+});
