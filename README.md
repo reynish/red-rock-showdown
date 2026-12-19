@@ -17,9 +17,11 @@ Saloon Tonic leaves the pool at 100%. Hollow Points scales direct power damage, 
 
 ## Power drafts
 
-Clear levels **5, 10 and 15** to add a second, third and fourth power alongside Snap Shot. Every fifth level from **20 through 95**, replace any one slot (including Snap Shot) or keep all four. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead.
+Equip **one power per color**. Every fifth level from **5 through 95**, all colors can appear. A matching color always replaces its current power, even when you have empty slots. For example, taking another Gold replaces Snap Shot and leaves the next slot open. Each replacement names the outgoing power and asks for confirmation. Cancel to return to the same offers.
 
-Each of the three offers independently rolls a tier first, then picks uniformly from that tier excluding equipped and already offered IDs. Different cards can share a color. These [odds](src/data/abilities.ts) stay fixed throughout the run.
+A new color fills the next open slot. With four powers, choose which slot a new color replaces or keep your loadout. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead.
+
+Each of the three offers independently rolls a tier first, then picks uniformly from eligible cards in that tier excluding equipped and already offered IDs. Offers can share a color. These [odds](src/data/abilities.ts) stay fixed throughout the run.
 
 | Tier | Per offer | Cards per color | Total | Support per cast, if present |
 |---|---:|---|---:|---:|
@@ -167,6 +169,12 @@ npm run playtest:check # Type-check the headless playtest harness
 npm test  # Check shared card parity, boosts, support order and progression
 npm run preview       # Preview production build locally
 ```
+
+### Orca worktrees
+
+The `orca.yaml` setup installs dependencies with `npm ci`, then copies `.env` and `.env.*` files from the primary checkout into matching relative paths in each new worktree. It skips `.git` and `node_modules`, preserves files already present in the worktree, and finishes before agent startup.
+
+Set **Settings → Repository → Command source & orca.yaml** to **orca.yaml only** or **Run both** so Orca uses this setup hook.
 
 ## Headless Agent Playtesting
 

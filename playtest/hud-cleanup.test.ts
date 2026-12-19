@@ -1,3 +1,4 @@
+import { showPowerDraftModal } from '../src/ui/modals';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility } from '../src/data/abilities';
@@ -211,5 +212,34 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
     assert.equal(el['enemy-hp-text'].textContent, `${baseEnemyHp} / ${baseEnemyMaxHp}`);
     assert.equal(el['enemy-hp-fill'].style.width, `${(baseEnemyHp / baseEnemyMaxHp) * 100}%`);
     assert.equal(el['enemy-ability-row'].innerHTML.includes('Boost active.'), false);
+  });
+});
+
+test('Gold replacement waits for confirmation and cancellation keeps the draft open', async () => {
+  await withMockHudDom(async (el) => {
+    state.hero.abilities = [createAbility('snap_shot')];
+    const content = el['modal-content'];
+    const pick = new EventTarget();
+    const dialog = Object.assign(new EventTarget(), {
+      innerHTML: '', returnValue: '', setAttribute() {}, showModal() {}, remove() {},
+    });
+    Object.assign(document, { createElement: () => dialog });
+    Object.assign(content, { append() {}, querySelectorAll: () => [pick] });
+    const picks: unknown[][] = [];
+    const offer = createAbility('snap_shot_star');
+    showPowerDraftModal([offer], (...args) => picks.push(args));
+    assert.match(content.innerHTML, /REPLACE SNAP SHOT/);
+    pick.dispatchEvent(new Event('click'));
+    assert.ok(dialog.innerHTML.includes(offer.name));
+    assert.match(dialog.innerHTML, /SNAP SHOT/);
+    assert.equal(picks.length, 0);
+    dialog.returnValue = 'cancel';
+    dialog.dispatchEvent(new Event('close'));
+    assert.equal(picks.length, 0);
+    assert.equal(el['modal-overlay'].classList.classes.has('hidden'), false);
+    pick.dispatchEvent(new Event('click'));
+    dialog.returnValue = 'replace';
+    dialog.dispatchEvent(new Event('close'));
+    assert.deepEqual(picks, [[0, 0]]);
   });
 });

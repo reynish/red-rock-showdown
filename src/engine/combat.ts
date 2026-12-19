@@ -1,5 +1,5 @@
 import { SoundFX } from '../audio/sound-fx';
-import { applyPowerSupport, createStarterAbilities, rollPowerDraftChoices } from '../data/abilities';
+import { applyPowerSupport, createStarterAbilities, legalPowerSlots, rollPowerDraftChoices } from '../data/abilities';
 import { rollBountyChoices } from '../data/bounties';
 import { getEncounterWave, makeEnemy } from '../data/enemies';
 import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type Enemy, type HeroAbility, type TileType } from '../types';
@@ -293,26 +293,11 @@ export function choosePower(
   const picked = state.pendingPowers[choiceIndex];
   if (!picked) return;
 
-  if (state.hero.abilities.length < MAX_HERO_POWERS) {
-    state.hero.abilities.push(picked);
-  } else {
-    let slotIdx: number;
-    if (
-      replaceSlotIndex !== undefined &&
-      replaceSlotIndex >= 0 &&
-      replaceSlotIndex < MAX_HERO_POWERS
-    ) {
-      slotIdx = replaceSlotIndex;
-    } else {
-      slotIdx = 0;
-      for (let i = 1; i < state.hero.abilities.length; i++) {
-        if (state.hero.abilities[i].tier < state.hero.abilities[slotIdx].tier) {
-          slotIdx = i;
-        }
-      }
-    }
-    state.hero.abilities[slotIdx] = picked;
-  }
+  const cards = state.hero.abilities;
+  const slots = legalPowerSlots(cards, picked.color);
+  const slot = replaceSlotIndex ?? slots.reduce((best, i) => cards[i].tier < cards[best].tier ? i : best);
+  if (!slots.includes(slot)) return;
+  cards[slot] = picked;
 
   state.hero.hp = Math.min(
     state.hero.maxHp,

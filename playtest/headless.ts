@@ -1,6 +1,6 @@
 import { gemBonus, personaDraft, weights, type Persona } from './personas';
 import { SoundFX } from '../src/audio/sound-fx';
-import { getAllAbilities } from '../src/data/abilities';
+import { getAllAbilities, legalPowerSlots } from '../src/data/abilities';
 import {
   COLS,
   GAME_LEVEL_CAP,
@@ -561,7 +561,9 @@ export class HeadlessPlaytestSession {
     } else if (state.phase === 'power_draft') {
       const optsStrs = this.getDraftOptions().map((opt) => {
         const shortDesc = COMPACT_POWER_DESC[opt.id] ?? opt.desc.replace(/×/g, 'x');
-        return `${opt.index}:${slug(opt.title)}(T${opt.tier} ${opt.color} ${opt.maxGems}g: ${shortDesc})`;
+        const slots = legalPowerSlots(h.abilities, state.pendingPowers[opt.index].color);
+        const restriction = slots.length === 1 && slots[0] < h.abilities.length ? ` r:${slots[0]} only` : '';
+        return `${opt.index}:${slug(opt.title)}${restriction}(T${opt.tier} ${opt.color} ${opt.maxGems}g: ${shortDesc})`;
       });
       if (h.abilities.length >= MAX_HERO_POWERS) {
         lines.push(
@@ -570,7 +572,7 @@ export class HeadlessPlaytestSession {
       } else {
         const nextSlot = h.abilities.length + 1;
         lines.push(
-          `PowerDraft(slot ${nextSlot}/${MAX_HERO_POWERS}, +20%HP): ${optsStrs.join(' | ')}`,
+          `PowerDraft(add to slot ${nextSlot}/${MAX_HERO_POWERS} or replace matching color, +20%HP): ${optsStrs.join(' | ')}`,
         );
       }
     } else if (state.phase === 'bounty_draft') {
@@ -1054,47 +1056,20 @@ export class HeadlessPlaytestSession {
         );
       }
 
-      const wasFull = state.hero.abilities.length >= MAX_HERO_POWERS;
-      if (
-        wasFull &&
-        replaceSlotIndex !== undefined &&
-        (!Number.isInteger(replaceSlotIndex) ||
-          replaceSlotIndex < 0 ||
-          replaceSlotIndex >= MAX_HERO_POWERS)
-      ) {
-        return this.makeResult(
-          false,
-          `pick ${choiceIndex} ${replaceSlotIndex}`,
-          [],
-          `Replace slot ${replaceSlotIndex} out of range (0..${MAX_HERO_POWERS - 1}).`,
-        );
+      const cards = state.hero.abilities;
+      const slots = legalPowerSlots(cards, picked.color);
+      if (replaceSlotIndex !== undefined && !slots.includes(replaceSlotIndex)) {
+        return this.makeResult(false, `pick ${choiceIndex}`, [],
+          slots[0] === cards.length ? 'New colors fill the next open slot.' :
+            `Invalid replacement for ${picked.color}. Choose slot ${slots.join(' or ')}.`);
       }
-
-      let replacedInfo = '';
-      if (wasFull) {
-        let slotIdx = 0;
-        if (
-          replaceSlotIndex !== undefined &&
-          replaceSlotIndex >= 0 &&
-          replaceSlotIndex < MAX_HERO_POWERS
-        ) {
-          slotIdx = replaceSlotIndex;
-        } else {
-          for (let i = 1; i < state.hero.abilities.length; i++) {
-            if (state.hero.abilities[i].tier < state.hero.abilities[slotIdx].tier) {
-              slotIdx = i;
-            }
-          }
-        }
-        const prev = state.hero.abilities[slotIdx];
-        if (prev) {
-          replacedInfo = ` replacing [${slotIdx}] ${prev.name} (T${prev.tier})`;
-        }
-      }
-
+      const previous = [...cards];
       const hpBefore = state.hero.hp;
       choosePower(choiceIndex, replaceSlotIndex);
 
+      const slot = cards.indexOf(picked);
+      const prev = previous[slot];
+      const replacedInfo = prev ? ` replacing [${slot}] ${prev.name} (T${prev.tier})` : '';
       this.telemetry.powersDrafted.push(picked.id);
       this.telemetry.equippedPowers = snapshotEquippedPowers();
       this.telemetry.levelReached = Math.max(this.telemetry.levelReached, state.encounter);
@@ -1319,12 +1294,16 @@ export class HeadlessPlaytestSession {
     if (options.length === 0) return { choiceIndex: -1 };
 
     const full = state.hero.abilities.length >= MAX_HERO_POWERS;
+    const randomSlot = (card: typeof options[number]) => {
+      const slots = legalPowerSlots(state.hero.abilities, card.color);
+      return slots[0] === state.hero.abilities.length ? undefined : slots[Math.floor(Math.random() * slots.length)];
+    };
     if (policy === 'random' && tierPreference === 'any') {
       const choiceIndex = Math.floor(Math.random() * (options.length + Number(full))) - Number(full);
       return {
         choiceIndex,
-        replaceSlotIndex: full && choiceIndex >= 0
-          ? Math.floor(Math.random() * MAX_HERO_POWERS)
+        replaceSlotIndex: choiceIndex >= 0
+          ? randomSlot(options[choiceIndex])
           : undefined,
       };
     }
@@ -1338,8 +1317,8 @@ export class HeadlessPlaytestSession {
       const choiceIndex = candidates[Math.floor(Math.random() * candidates.length)];
       return {
         choiceIndex,
-        replaceSlotIndex: full && choiceIndex >= 0
-          ? Math.floor(Math.random() * MAX_HERO_POWERS)
+        replaceSlotIndex: choiceIndex >= 0
+          ? randomSlot(options[choiceIndex])
           : undefined,
       };
     }

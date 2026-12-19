@@ -1,3 +1,4 @@
+import { legalPowerSlots } from '../src/data/abilities';
 import { MAX_HERO_POWERS, type AbilityColor, type HeroAbility } from '../src/types';
 import type { HeuristicWeights } from './types';
 
@@ -85,14 +86,14 @@ export function personaDraft(
   let highest = full ? value(persona, cards, preferences) : -Infinity;
   offers.forEach((card, choiceIndex) => {
     if (preferences.accept && !preferences.accept(card)) return;
-    const slots = full ? cards.map((_, i) => i) : [cards.length];
+    const slots = legalPowerSlots(cards, card.color);
     for (const slot of slots) {
       const next = [...cards];
       next[slot] = card;
       const score = value(persona, next, preferences);
       if (score > highest) {
         highest = score;
-        best = { choiceIndex, replaceSlotIndex: full ? slot : undefined };
+        best = { choiceIndex, replaceSlotIndex: slot < cards.length ? slot : undefined };
       }
     }
   });

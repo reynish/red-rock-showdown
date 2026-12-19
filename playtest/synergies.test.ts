@@ -116,7 +116,7 @@ test('level 100 ends in victory on clear and defeat on death', async () => {
   }
 });
 
-test('stage clears add three slots before keeping becomes available at level 20', async () => {
+test('adding three new colors makes keeping available at level 20', async () => {
   setup();
   assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot']);
   for (const level of [5, 10, 15, 20]) {
@@ -132,7 +132,8 @@ test('stage clears add three slots before keeping becomes available at level 20'
     choosePower(-1);
     if (level < 20) {
       assert.equal(state.phase, 'power_draft');
-      const offered = state.pendingPowers[0].id;
+      const offered = ['spur_jab', 'dust_cloak', 'sawed_off'][level / 5 - 1];
+      state.pendingPowers[0] = createAbility(offered);
       choosePower(0);
       assert.deepEqual(state.hero.abilities.map(card => card.id), [...equipped, offered]);
       assert.equal(state.hero.hp, 46);
@@ -241,5 +242,52 @@ test('catalog matches documented Tier III boost matrix, Tier II extra-card assig
     if (card.boost) {
       assert.equal(card.boost.amount, expectedBoostAmounts[card.boost.stat], `${card.id} boost amount`);
     }
+  }
+});
+
+test('equipped Gold stays eligible with one, two or three powers', () => {
+  const cards = ['snap_shot', 'spur_jab', 'dust_cloak'].map(createAbility);
+  const random = Math.random;
+  try {
+    let draw = 0;
+    Math.random = () => draw++ % 2 === 0 ? 0.99 : 0;
+    for (let count = 1; count <= 3; count++) {
+      const owned = cards.slice(0, count);
+      const offers = rollPowerDraftChoices(owned);
+      assert.equal(new Set(offers.map(card => card.id)).size, 3);
+      for (const offer of offers) {
+        assert.equal(offer.tier, 3);
+        assert.equal(offer.color, 'gold');
+      }
+    }
+  } finally {
+    Math.random = random;
+  }
+});
+
+test('a second Gold cannot fill an open slot or replace a non-Gold power', () => {
+  for (const full of [false, true]) {
+    setup(full ? 20 : 5);
+    const ids = full ? ['spur_jab', 'snap_shot', 'dust_cloak', 'sawed_off'] : ['snap_shot'];
+    state.hero.abilities = ids.map(createAbility);
+    state.hero.hp = 50;
+    state.phase = 'power_draft';
+    const gold = createAbility('snap_shot_star');
+    state.pendingPowers = [gold];
+    const { encounter, hero: { lv } } = state;
+    choosePower(0, full ? 0 : 1);
+    assert.deepEqual(state.hero.abilities.map(card => card.id), ids);
+    assert.equal(state.hero.hp, 50);
+    assert.equal(state.hero.lv, lv);
+    assert.equal(state.encounter, encounter);
+    assert.equal(state.phase, 'power_draft');
+    assert.equal(state.pendingPowers[0], gold);
+    const slot = full ? 1 : 0;
+    choosePower(0, slot);
+    assert.equal(state.hero.abilities[slot], gold);
+    assert.equal(state.hero.abilities.length, ids.length);
+    assert.equal(state.hero.hp, 86);
+    assert.equal(state.encounter, encounter + 1);
+    assert.equal(state.hero.lv, lv + 1);
   }
 });

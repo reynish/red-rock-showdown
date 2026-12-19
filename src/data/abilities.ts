@@ -2,6 +2,7 @@ import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
 import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea } from '../engine/actions';
 import { applyDuelBoost, getTargetEnemy, state } from '../engine/state';
+import { MAX_HERO_POWERS } from '../types';
 import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
 import { showCallout, spawnFloatText, triggerEnemyCast, triggerHeroCast } from '../ui/fx';
 import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
@@ -417,12 +418,17 @@ function sampleTargetTier(): AbilityTier {
   return 3;
 }
 
+export function legalPowerSlots(cards: HeroAbility[], color: AbilityColor): number[] {
+  const matching = cards.findIndex(card => card.color === color);
+  if (matching >= 0) return [matching];
+  return cards.length < MAX_HERO_POWERS ? [cards.length] : cards.map((_, index) => index);
+}
+
 export function rollPowerDraftChoices(ownedAbilities: HeroAbility[]): HeroAbility[] {
   const excludedIds = new Set(ownedAbilities.map(({ id }) => id));
   const choices: HeroAbility[] = [];
   for (let i = 0; i < 3; i++) {
     const tier = sampleTargetTier();
-    // At most four equipped cards and two preceding offers are excluded from a tier.
     const pool = ABILITY_BLUEPRINTS.filter(({ id, base }) => base.tier === tier && !excludedIds.has(id));
     const picked = pool[Math.floor(Math.random() * pool.length)];
     excludedIds.add(picked.id);
