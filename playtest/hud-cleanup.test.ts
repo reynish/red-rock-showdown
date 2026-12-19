@@ -287,6 +287,72 @@ test('Gold replacement waits for confirmation and cancellation keeps the draft o
   });
 });
 
+test('replacement confirmation compares outgoing and incoming cards with draft details', async () => {
+  await withMockHudDom(async (el) => {
+    state.hero.abilities = [createAbility('snap_shot_boost_atk'), createAbility('sawed_off')];
+    const content = el['modal-content'];
+    const pick = new EventTarget();
+    const dialog = Object.assign(new EventTarget(), {
+      innerHTML: '', className: '', returnValue: '', attributes: {} as Record<string, string>,
+      setAttribute(name: string, value: string) { this.attributes[name] = value; },
+      showModal() {}, remove() {},
+    });
+    Object.assign(document, { createElement: () => dialog });
+    Object.assign(content, { append() {}, querySelectorAll: () => [pick] });
+    const picks: unknown[][] = [];
+    const current = state.hero.abilities[0];
+    const offer = createAbility('deadeye_tonic');
+    showPowerDraftModal([offer], (...args) => picks.push(args));
+    assert.match(content.innerHTML, /Direct effect \+ support for <span class="capitalize">tonic<\/span>/);
+    pick.dispatchEvent(new Event('click'));
+
+    assert.equal(dialog.attributes['aria-labelledby'], 'confirm-power-title');
+    assert.equal(dialog.attributes['aria-describedby'], 'confirm-power-summary');
+    assert.match(dialog.className, /power-confirm-dialog/);
+    assert.match(dialog.innerHTML, /REMOVE · SLOT 1/);
+    assert.match(dialog.innerHTML, /ADD · SLOT 1/);
+    for (const card of [current, offer]) {
+      assert.ok(dialog.innerHTML.includes(card.name), `missing card name ${card.name}`);
+      assert.ok(dialog.innerHTML.includes(card.desc), `missing card description ${card.name}`);
+      assert.ok(dialog.innerHTML.includes(`⚡ ${card.max} ${card.color.toUpperCase()} GEMS`), `missing cost for ${card.name}`);
+      assert.ok(dialog.innerHTML.includes(card.icon), `missing icon for ${card.name}`);
+    }
+    assert.match(dialog.innerHTML, /Tier I/);
+    assert.match(dialog.innerHTML, /Tier II/);
+    assert.match(dialog.innerHTML, /Duel boost only · first cast/);
+    assert.match(dialog.innerHTML, /Direct effect \+ support for <span class="capitalize">tonic<\/span>/);
+    assert.match(dialog.innerHTML, /Only one gold power is allowed\./);
+    assert.match(dialog.innerHTML, /<button type="submit" autofocus[^>]*value="cancel">Cancel<\/button>/);
+    assert.match(dialog.innerHTML, /<form method="dialog"/);
+
+    dialog.returnValue = 'replace';
+    dialog.dispatchEvent(new Event('close'));
+    assert.deepEqual(picks, [[0, 0]]);
+  });
+});
+
+test('new-color power fills an empty slot without opening replacement confirmation', async () => {
+  await withMockHudDom(async (el) => {
+    state.hero.abilities = [createAbility('snap_shot')];
+    const content = el['modal-content'];
+    const pick = new EventTarget();
+    let dialogsCreated = 0;
+    Object.assign(document, {
+      createElement: () => {
+        dialogsCreated++;
+        return { innerHTML: '', setAttribute() {}, showModal() {}, remove() {} };
+      },
+    });
+    Object.assign(content, { append() {}, querySelectorAll: () => [pick] });
+    const picks: unknown[][] = [];
+    showPowerDraftModal([createAbility('spur_jab')], (...args) => picks.push(args));
+    assert.match(content.innerHTML, /ADD TO SLOT 2/);
+    pick.dispatchEvent(new Event('click'));
+    assert.equal(dialogsCreated, 0);
+    assert.deepEqual(picks, [[0]]);
+  });
+});
+
 test('settings only resets a settled run after explicit confirmation', async () => {
   await withMockHudDom(async el => {
     state.phase = 'combat';

@@ -25,7 +25,7 @@ Saloon Tonic leaves the pool at 100%. Hollow Points scales direct power damage, 
 
 ## Power drafts
 
-Equip **one power per color**. Every fifth level from **5 through 95**, all colors can appear. A matching color always replaces its current power, even when you have empty slots. For example, taking another Gold replaces Snap Shot and leaves the next slot open. Each replacement names the outgoing power and asks for confirmation. Cancel to return to the same offers.
+Equip **one power per color**. Every fifth level from **5 through 95**, all colors can appear. A matching color always replaces its current power, even when you have empty slots. For example, taking another Gold replaces Snap Shot and leaves the next slot open. Each replacement opens a confirmation comparing the outgoing **Remove** card and incoming **Add** card side by side, showing each card's name, tier, gem cost, description and support or duel-boost properties. Cancel returns to the same offers; new colors filling an empty slot equip immediately.
 
 A new color fills the next open slot. With four powers, choose which slot a new color replaces or keep your loadout. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead.
 

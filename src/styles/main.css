@@ -54,6 +54,13 @@ body {
   overscroll-behavior: contain;
 }
 
+.power-confirm-dialog:modal {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+}
+
 .font-western {
   font-family: 'Rye', 'Oswald', serif;
 }
@@ -636,6 +643,7 @@ body {
   background: radial-gradient(ellipse, #481f0eb0, transparent 70%);
 }
 .power-art { width: 36px; height: 36px; object-fit: contain; }
+.power-confirm-dialog .power-art { width: 28px; height: 28px; }
 #ability-tray .ability-card {
   background-image: radial-gradient(ellipse at 50% 60%, #fff5ba99, transparent 59%),
     linear-gradient(var(--tw-gradient-stops));
