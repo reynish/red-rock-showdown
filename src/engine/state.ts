@@ -86,6 +86,17 @@ export function saveBestEncounter(lv: number): void {
   writeSave(BEST_LEVEL_STORAGE_KEY, String(state.bestEncounter));
 }
 
+let resolutionEpoch = 0;
+
+export function currentResolutionEpoch(): number {
+  return resolutionEpoch;
+}
+
+export function invalidateResolution(): number {
+  resolutionEpoch++;
+  return resolutionEpoch;
+}
+
 export function wait(ms: number): Promise<void> {
   if (state.instantMode) {
     return Promise.resolve();

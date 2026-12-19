@@ -1,21 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { SoundFX } from '../src/audio/sound-fx';
 import { createAbility } from '../src/data/abilities';
 import { BOUNTY_REWARDS } from '../src/data/bounties';
 import {
   attemptSwap,
+  bootGame,
   chooseBounty,
   choosePower,
   fireReadyAbilities,
   playAgain,
   resetGame,
-  restoreGame,
+  selectTargetEnemy,
   startEncounter,
   startNewGame,
 } from '../src/engine/combat';
 import { decodeCheckpoint } from '../src/engine/checkpoint';
 import { loadHighScores } from '../src/engine/scores';
 import { applyDuelBoost, createPowerBonuses, state } from '../src/engine/state';
+import { renderEnemies } from '../src/ui/hud';
+import { showPowerDraftModal } from '../src/ui/modals';
 import { initSettings } from '../src/ui/settings';
 import { COLS, ROWS, TILE_TYPES, type TileType } from '../src/types';
 
@@ -58,9 +62,32 @@ function calmBoard(): TileType[][] {
     Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r + c) % TILE_TYPES.length]));
 }
 
+function findFirstLegalSwap(): [number, number, number, number] | null {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      for (const [dr, dc] of [[0, 1], [1, 0]] as const) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= ROWS || nc >= COLS) continue;
+        const board = state.board.map(row => [...row]);
+        [board[r][c], board[nr][nc]] = [board[nr][nc], board[r][c]];
+        const matched = new Set<string>();
+        for (let rr = 0; rr < ROWS; rr++) {
+          for (let cc = 0; cc < COLS; cc++) {
+            const t = board[rr][cc];
+            if (cc + 2 < COLS && board[rr][cc + 1] === t && board[rr][cc + 2] === t) matched.add(`${rr},${cc}`);
+            if (rr + 2 < ROWS && board[rr + 1][cc] === t && board[rr + 2][cc] === t) matched.add(`${rr},${cc}`);
+          }
+        }
+        if (matched.size > 0) return [r, c, nr, nc];
+      }
+    }
+  }
+  return null;
+}
+
 test('boot, swap validation, awaited enemy turn and mid-resolution checkpoint boundary through real entry points', async () => {
-  assert.equal(restoreGame(), false);
-  startNewGame();
+  assert.equal(bootGame(), false);
   assert.equal(runWrites, 1);
   const opening = decodeCheckpoint(storage.get(RUN_KEY)!);
   assert.ok(opening);
@@ -111,7 +138,13 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.equal(state.encounter, 5);
   assert.equal(state.hero.maxHp, 210);
   assert.equal(state.hero.hp, 1 + Math.round(210 * 0.15));
+  const afterBountyBoard = structuredClone(state.board);
+  const afterBountySwap = findFirstLegalSwap();
+  assert.ok(afterBountySwap);
+  await attemptSwap(...afterBountySwap);
+  assert.notDeepEqual(state.board, afterBountyBoard, 'turn authority resets to player_ready after bounty pick');
 
+  state.turn = 'player';
   state.hero.powerBonuses.gold = 0.22;
   applyDuelBoost(createAbility('dust_cloak_boost_maxHp'));
   state.hero.abilities = ['snap_shot', 'dust_cloak'].map(createAbility);
@@ -131,8 +164,14 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.equal(state.encounter, 6);
   assert.equal(state.stage, 2);
   assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot_star', 'dust_cloak']);
+  const afterPowerBoard = structuredClone(state.board);
+  const afterPowerSwap = findFirstLegalSwap();
+  assert.ok(afterPowerSwap);
+  await attemptSwap(...afterPowerSwap);
+  assert.notDeepEqual(state.board, afterPowerBoard, 'turn authority resets to player_ready after power pick');
 
   state.maxLevelCap = 6;
+  state.turn = 'player';
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   state.phase = 'combat';
   state.hero.abilities[0].current = state.hero.abilities[0].max;
@@ -226,4 +265,326 @@ test('uncapped defeat records one score and settings confirmation resets without
   assert.equal(state.hero.lv, 1);
   assert.equal(state.bestEncounter, 8);
   assert.deepEqual(loadHighScores().map(score => score.level), [8]);
+});
+
+
+interface EnemyButtonStub {
+  id: string;
+  dataset: { enemyId: string };
+  focused: number;
+  addEventListener: (type: string, fn: () => void) => void;
+  focus: (opts?: { preventScroll?: boolean }) => void;
+  click: () => void;
+}
+
+function installEnemyStageDom(enemyIds: string[]) {
+  const buttons = new Map<string, EnemyButtonStub>();
+  const listeners = new Map<string, () => void>();
+  for (const id of enemyIds) {
+    const stub: EnemyButtonStub = {
+      id: `enemy-wrap-${id}`,
+      dataset: { enemyId: id },
+      focused: 0,
+      addEventListener: (type, fn) => { if (type === 'click') listeners.set(id, fn); },
+      focus: () => { stub.focused++; },
+      click: () => listeners.get(id)?.(),
+    };
+    buttons.set(id, stub);
+  }
+  const stage = {
+    innerHTML: '',
+    querySelectorAll: (sel: string) => (sel === '[data-enemy-id]' ? [...buttons.values()] : []),
+  };
+  let activeElement: EnemyButtonStub | null = null;
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      getElementById: (id: string) => {
+        if (id === 'enemy-stage') return stage;
+        if (id.startsWith('enemy-wrap-')) return buttons.get(id.slice('enemy-wrap-'.length)) ?? null;
+        return { innerHTML: '', textContent: '', hidden: false, style: {}, setAttribute() {}, contains: () => false };
+      },
+      get activeElement() { return activeElement; },
+    },
+  });
+  return {
+    buttons,
+    focusOn: (id: string) => { activeElement = buttons.get(id) ?? null; },
+  };
+}
+
+test('HUD enemy clicks use transitionMatch in combat including busy turns and ignore non-combat phases', () => {
+  startEncounter(3);
+  const [first, second] = state.enemies;
+  const dom = installEnemyStageDom(state.enemies.map(enemy => enemy.id));
+  const selectSounds = test.mock.method(SoundFX, 'select', () => {});
+
+  renderEnemies();
+  dom.focusOn(second.id);
+  dom.buttons.get(second.id)!.click();
+  assert.equal(state.targetEnemyId, second.id);
+  assert.equal(selectSounds.mock.callCount(), 1);
+  assert.equal(dom.buttons.get(second.id)!.focused, 1, 'keyboard focus preserved after HUD re-render');
+
+  state.isBusy = true;
+  dom.buttons.get(first.id)!.click();
+  assert.equal(state.targetEnemyId, first.id, 'in-combat targeting stays available while busy');
+  assert.equal(selectSounds.mock.callCount(), 2);
+
+  second.hp = 0;
+  renderEnemies();
+  dom.buttons.get(second.id)!.click();
+  assert.equal(state.targetEnemyId, first.id);
+  assert.equal(selectSounds.mock.callCount(), 2, 'dead enemies cannot be focused');
+
+  for (const phase of ['bounty_draft', 'power_draft', 'victory', 'defeat'] as const) {
+    state.phase = phase;
+    state.targetEnemyId = first.id;
+    dom.buttons.get(first.id)!.click();
+    assert.equal(state.targetEnemyId, first.id, `HUD click ignored in ${phase}`);
+    assert.equal(selectTargetEnemy(first.id), false, `selectTargetEnemy ignored in ${phase}`);
+  }
+  assert.equal(selectSounds.mock.callCount(), 2);
+});
+
+test('live attemptSwap ignores out-of-bounds, non-integer and non-adjacent coordinates without wedging isBusy', async () => {
+  startNewGame();
+  state.board = calmBoard();
+  state.board[0].splice(0, 5, 'gold', 'star', 'gold', 'gold', 'gold');
+  const boardBefore = structuredClone(state.board);
+  const saveBefore = storage.get(RUN_KEY);
+  const writesBefore = runWrites;
+
+  const invalidSwaps: [number, number, number, number][] = [
+    [-1, 0, 0, 1],
+    [0, 0, ROWS, 0],
+    [0, 0, 0, COLS],
+    [0.5, 0, 1, 0],
+    [0, 0, NaN, 1],
+    [0, 0, 0, 2],
+    [0, 2, 0, 4],
+    [1, 1, 2, 2],
+  ];
+  for (const [r1, c1, r2, c2] of invalidSwaps) {
+    await attemptSwap(r1, c1, r2, c2);
+    assert.equal(state.isBusy, false, `${r1},${c1}-${r2},${c2} must not lock`);
+    assert.deepEqual(state.board, boardBefore);
+    assert.equal(state.ap, 1);
+    assert.equal(state.turn, 'player');
+  }
+  assert.equal(runWrites, writesBefore);
+  assert.equal(storage.get(RUN_KEY), saveBefore);
+});
+
+test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps the draft open', () => {
+  startEncounter(5);
+  state.phase = 'power_draft';
+  state.isBusy = true;
+  state.enemies.forEach(enemy => { enemy.hp = 0; });
+  state.hero.abilities = ['snap_shot', 'dust_cloak'].map(createAbility);
+  state.pendingPowers = [createAbility('snap_shot_star'), createAbility('sawed_off'), createAbility('spur_jab')];
+
+  const dialog = Object.assign(new EventTarget(), {
+    returnValue: '', setAttribute() {}, showModal() {}, remove() {},
+  });
+  let pickListener: (() => void) | undefined;
+  const pickButton = {
+    dataset: { replaceSlot: '0' },
+    classList: { add() {}, remove() {}, toggle() {} },
+    setAttribute() {},
+    addEventListener: (_: string, fn: () => void) => { pickListener = fn; },
+  };
+  const content = {
+    innerHTML: '',
+    parentElement: { scrollTop: 0, setAttribute() {} },
+    querySelector: (sel: string) => {
+      if (sel === '.power-draft-pick') return pickButton;
+      return { addEventListener() {}, focus() {}, disabled: false, textContent: '' };
+    },
+    querySelectorAll: (sel: string) => (sel === '.power-draft-pick' ? [pickButton] : []),
+    append: () => {},
+  };
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      getElementById: (id: string) => {
+        if (id === 'modal-content') return content;
+        if (id === 'modal-overlay') return { classList: { add() {}, remove() {} }, onclick: null, onkeydown: null };
+        return null;
+      },
+      querySelectorAll: () => [],
+      createElement: () => dialog,
+      activeElement: null,
+    },
+  });
+
+  let picked = -1;
+  showPowerDraftModal(state.pendingPowers, (index) => { picked = index; });
+  assert.ok(pickListener);
+  pickListener!();
+  dialog.returnValue = 'cancel';
+  dialog.dispatchEvent(new Event('close'));
+  assert.equal(picked, -1);
+  assert.equal(state.phase, 'power_draft');
+  assert.deepEqual(state.pendingPowers.map(card => card.id), ['snap_shot_star', 'sawed_off', 'spur_jab']);
+});
+
+function installControlledTimers(t: test.TestContext) {
+  const timers: { id: number; ms: number; fn: () => void }[] = [];
+  let nextId = 1;
+  const realSetTimeout = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', ((fn: () => void, ms = 0) => {
+    const id = nextId++;
+    timers.push({ id, ms, fn });
+    return id;
+  }) as typeof setTimeout);
+  t.mock.method(globalThis, 'clearTimeout', ((id: number) => {
+    const index = timers.findIndex(timer => timer.id === id);
+    if (index >= 0) timers.splice(index, 1);
+  }) as typeof clearTimeout);
+
+  const flushMicrotasks = () => new Promise<void>(resolve => realSetTimeout(resolve, 0));
+  const tick = async () => {
+    const next = timers.shift();
+    assert.ok(next, 'expected a pending wait timer');
+    next.fn();
+    await flushMicrotasks();
+  };
+  const drain = async (budget = 200) => {
+    let count = 0;
+    while (timers.length > 0) {
+      assert.ok(count++ < budget, 'timer drain budget exceeded');
+      await tick();
+    }
+  };
+  const drainUntil = async (predicate: () => boolean, budget = 50) => {
+    let count = 0;
+    while (!predicate()) {
+      assert.ok(count++ < budget, 'condition budget exceeded');
+      await tick();
+    }
+  };
+  return { timers, tick, drain, drainUntil };
+}
+
+function snapshotRunState() {
+  return {
+    encounter: state.encounter,
+    stage: state.stage,
+    phase: state.phase,
+    turn: state.turn,
+    ap: state.ap,
+    isBusy: state.isBusy,
+    heroHp: state.hero.hp,
+    enemyHps: state.enemies.map(enemy => enemy.hp),
+    board: structuredClone(state.board),
+    save: storage.get(RUN_KEY),
+  };
+}
+
+test('controlled non-instant turn awaits timers, rejects overlapping swaps and completes on drain', async t => {
+  const clock = installControlledTimers(t);
+  startNewGame();
+  state.instantMode = false;
+  state.enemies[0].hp = state.enemies[0].maxHp = 5000;
+  state.board = calmBoard();
+  state.board[0].splice(0, 4, 'skull', 'skull', 'star', 'skull');
+  const writesBefore = runWrites;
+
+  const swap = attemptSwap(0, 2, 0, 3);
+  assert.equal(state.isBusy, true);
+  assert.equal(clock.timers.length, 1);
+  assert.equal(clock.timers[0].ms, 160);
+
+  await attemptSwap(0, 2, 0, 3);
+  assert.equal(clock.timers.length, 1, 'overlapping swap while swap_animating is ignored');
+
+  await clock.tick();
+  assert.equal(clock.timers.at(-1)?.ms, 300, 'match animation wait follows swap validation');
+  await clock.tick();
+  assert.ok(state.enemies[0].hp < 5000);
+  assert.equal(clock.timers.at(-1)?.ms, 240, 'refill wait follows skull damage and clear');
+
+  await clock.drainUntil(() => state.turn === 'enemy');
+  assert.equal(clock.timers.at(-1)?.ms, 380, 'enemy thinking wait starts after handoff');
+
+  await clock.drain();
+  await swap;
+  assert.equal(state.turn, 'player');
+  assert.equal(state.isBusy, false);
+  assert.equal(state.ap, 1);
+  assert.equal(clock.timers.length, 0);
+  assert.equal(runWrites, writesBefore + 1);
+});
+
+test('stale async chain cannot mutate a fresh run after startNewGame mid-clear or mid-blast', async t => {
+  const clock = installControlledTimers(t);
+  startNewGame();
+  state.instantMode = false;
+  state.enemies[0].hp = state.enemies[0].maxHp = 5000;
+  state.board = calmBoard();
+  state.board[0].splice(0, 4, 'skull', 'skull', 'star', 'skull');
+
+  const swap = attemptSwap(0, 2, 0, 3);
+  await clock.tick();
+  await clock.tick();
+  assert.equal(clock.timers.length, 1, 'suspended at refill wait');
+
+  startNewGame();
+  state.instantMode = false;
+  const fresh = snapshotRunState();
+  await clock.drain();
+  await swap;
+  assert.deepEqual(snapshotRunState(), fresh, 'stale cascade must not touch the new run');
+
+  startNewGame();
+  state.instantMode = false;
+  state.enemies[0].hp = state.enemies[0].maxHp = 5000;
+  state.hero.abilities = [createAbility('firecracker')];
+  state.hero.abilities[0].current = 7;
+  state.board = calmBoard();
+  state.board[0].splice(0, 4, 'gold', 'gold', 'star', 'gold');
+  const blastSwap = attemptSwap(0, 2, 0, 3);
+  await clock.tick();
+  await clock.tick();
+  await clock.tick();
+  assert.equal(clock.timers.at(-1)?.ms, 240, 'Firecracker 2x2 blast wait pending');
+
+  startNewGame();
+  state.instantMode = false;
+  const afterBlastReset = snapshotRunState();
+  await clock.drain();
+  await blastSwap;
+  assert.deepEqual(snapshotRunState(), afterBlastReset, 'stale power blast must not clear tiles on the new board');
+});
+
+test('stale async chain cannot mutate a new encounter after invalid reversal or enemy wait', async t => {
+  const clock = installControlledTimers(t);
+  startNewGame();
+  state.instantMode = false;
+  state.board = calmBoard();
+  const invalidSwap = attemptSwap(0, 0, 0, 1);
+  await clock.tick();
+  assert.equal(state.isBusy, true, 'reversal still locked before its second wait');
+
+  startEncounter(2);
+  const level2 = snapshotRunState();
+  await clock.drain();
+  await invalidSwap;
+  assert.deepEqual(snapshotRunState(), level2);
+
+  startNewGame();
+  state.instantMode = false;
+  state.enemies[0].hp = state.enemies[0].maxHp = 5000;
+  state.board = calmBoard();
+  state.board[0].splice(0, 4, 'skull', 'skull', 'star', 'skull');
+  const playerSwap = attemptSwap(0, 2, 0, 3);
+  await clock.drainUntil(() => state.turn === 'enemy' && clock.timers.some(timer => timer.ms === 380));
+  assert.equal(clock.timers.at(-1)?.ms, 380);
+
+  startEncounter(4);
+  const level4 = snapshotRunState();
+  await clock.drain();
+  await playerSwap;
+  assert.deepEqual(snapshotRunState(), level4);
 });

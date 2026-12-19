@@ -1,7 +1,7 @@
 import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
 import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea } from '../engine/actions';
-import { applyDuelBoost, getTargetEnemy, state } from '../engine/state';
+import { applyDuelBoost, currentResolutionEpoch, getTargetEnemy, state } from '../engine/state';
 import { MAX_HERO_POWERS } from '../types';
 import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
 import { showCallout, spawnFloatText, triggerEnemyCast, triggerHeroCast } from '../ui/fx';
@@ -280,7 +280,12 @@ const POWER_EFFECT_LABEL: Record<AbilityColor, string> = {
   dynamite: 'Dynamite power damage',
 };
 
-async function executeDirectEffect(base: DirectEffect, card: HeroAbility, caster?: Enemy): Promise<void> {
+async function executeDirectEffect(
+  base: DirectEffect,
+  card: HeroAbility,
+  caster?: Enemy,
+  epoch = currentResolutionEpoch(),
+): Promise<void> {
   const actor = caster ?? state.hero;
   const multiplier = actor.abilityMult * (1 + powerBonuses(caster)[base.color]);
 
@@ -327,7 +332,7 @@ async function executeDirectEffect(base: DirectEffect, card: HeroAbility, caster
     SoundFX.extraTurn();
     showCallout('+1 EXTRA TURN!', 'text-amber-300');
   }
-  if (base.blastSize) await destroyRandomArea(base.blastSize);
+  if (base.blastSize) await destroyRandomArea(base.blastSize, epoch);
 }
 
 export function applyPowerSupport(ability: Pick<HeroAbility, 'support'>, caster?: Enemy): void {
@@ -382,6 +387,7 @@ export function createAbility(id: string): HeroAbility {
     support,
     boost,
     execute: async ({ supportAlreadyApplied = false, caster } = {}) => {
+      const epoch = currentResolutionEpoch();
       if (boost) applyDuelBoost(card, caster);
       if (support) {
         if (!supportAlreadyApplied) applyPowerSupport({ support }, caster);
@@ -397,7 +403,8 @@ export function createAbility(id: string): HeroAbility {
       const label = hasDirectEffect ? `${base.name}!` : `${name}!`;
       if (caster) await triggerEnemyCast(caster, label);
       else await triggerHeroCast(cardId, label);
-      if (hasDirectEffect) await executeDirectEffect(base, card, caster);
+      if (epoch !== currentResolutionEpoch()) return;
+      if (hasDirectEffect) await executeDirectEffect(base, card, caster, epoch);
     },
   };
   return card;

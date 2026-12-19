@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createStarterAbilities } from '../src/data/abilities';
-import { fireReadyAbilities, restoreGame, startEncounter, startNewGame } from '../src/engine/combat';
+import { bootGame, fireReadyAbilities, playAgain, resetGame, startEncounter, startNewGame } from '../src/engine/combat';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
 import { loadHighScores, recordHighScore } from '../src/engine/scores';
 import { createHero, saveBestEncounter, state } from '../src/engine/state';
@@ -142,12 +142,6 @@ function machineBoot(): RunTransition {
   return step;
 }
 
-function machineFresh(event: { type: 'NEW_RUN' | 'PLAY_AGAIN' | 'CONFIRM_RESET' }): RunTransition {
-  const step = transitionRun(state, event);
-  if (step.kind === 'fresh') applyFreshEffects(step.effects);
-  return step;
-}
-
 function snapshotRun() {
   return {
     encounter: state.encounter,
@@ -225,14 +219,15 @@ test('BOOT resumes valid checkpoints and starts fresh on missing save or NEW/REP
     speedMult: 2,
   };
 
-  for (const event of [
-    { type: 'BOOT', restored: null },
-    { type: 'NEW_RUN' },
-    { type: 'PLAY_AGAIN' },
-    { type: 'CONFIRM_RESET' },
+  for (const [game, event] of [
+    [state, { type: 'BOOT', restored: null }],
+    [state, { type: 'NEW_RUN' }],
+    [{ ...state, phase: 'victory' as GamePhase }, { type: 'PLAY_AGAIN' }],
+    [{ ...state, phase: 'defeat' as GamePhase }, { type: 'PLAY_AGAIN' }],
+    [state, { type: 'CONFIRM_RESET' }],
   ] as const) {
-    const step = transitionRun(state, event);
-    assert.equal(step.kind, 'fresh');
+    const step = transitionRun(game, event);
+    assert.equal(step.kind, 'fresh', `${event.type} from ${game.phase}`);
     if (step.kind !== 'fresh') continue;
     assert.equal(step.encounter, 1);
     assert.equal(step.stage, 1);
@@ -281,6 +276,17 @@ test('reset, replay and pageshow guards ignore invalid events without touching t
   const busy = transitionRun({ ...state, phase: 'combat', isBusy: true }, { type: 'REQUEST_RESET' });
   assert.equal(busy.kind, 'ignored');
   if (busy.kind === 'ignored') assert.equal(busy.reason, 'busy');
+
+  for (const phase of ['bounty_draft', 'power_draft', 'victory', 'defeat'] as const) {
+    assert.equal(transitionRun({ ...state, phase, isBusy: false }, { type: 'CONFIRM_RESET' }).kind, 'ignored', `CONFIRM_RESET in ${phase}`);
+    assert.equal(transitionRun({ ...state, phase, isBusy: true }, { type: 'CONFIRM_RESET' }).kind, 'ignored');
+  }
+  assert.equal(transitionRun({ ...state, phase: 'combat', isBusy: true }, { type: 'CONFIRM_RESET' }).kind, 'ignored');
+  for (const phase of ['combat', 'bounty_draft', 'power_draft'] as const) {
+    const replay = transitionRun({ ...state, phase }, { type: 'PLAY_AGAIN' });
+    assert.equal(replay.kind, 'ignored', `PLAY_AGAIN in ${phase}`);
+    if (replay.kind === 'ignored') assert.equal(replay.reason, 'wrong_phase');
+  }
 
   const idle = transitionRun({ ...state, phase: 'combat', isBusy: false }, { type: 'REQUEST_RESET' });
   assert.equal(idle.kind, 'confirm_reset');
@@ -424,12 +430,12 @@ test('fixed v1 combat and draft fixtures resume without rerolls, double boosts o
   }
 });
 
-test('machine boot matches real restoreGame and startNewGame across saves, corrupt data and blocked storage', () => {
+test('machine boot matches real bootGame across saves, corrupt data and blocked storage', () => {
   for (const raw of [V1_COMBAT, V1_BOUNTY, V1_POWER]) {
     startNewGame();
     storage.set(RUN_KEY, raw);
     state.bestEncounter = 2;
-    const realOk = restoreGame();
+    const realOk = bootGame();
     assert.equal(realOk, true);
     const realSnap = snapshotRun();
 
@@ -441,14 +447,13 @@ test('machine boot matches real restoreGame and startNewGame across saves, corru
     assert.deepEqual(snapshotRun(), realSnap);
   }
 
-  // Missing save falls back to a fresh run identical to startNewGame.
+  // Missing save runs BOOT(null) and starts a fresh run in both real and machine paths.
   resetHarness();
   state.bestEncounter = 9;
   state.maxLevelCap = 15;
   state.speedMult = 2;
   writeSave(RUN_KEY, null);
-  assert.equal(restoreGame(), false);
-  startNewGame();
+  assert.equal(bootGame(), false);
   const realFresh = snapshotRun();
 
   resetHarness();
@@ -459,34 +464,43 @@ test('machine boot matches real restoreGame and startNewGame across saves, corru
   assert.equal(machineBoot().kind, 'fresh');
   assert.deepEqual(snapshotRun(), realFresh);
 
-  // Corrupt save is rejected without mutating live state, then NEW starts fresh.
+  // Corrupt save is rejected by decodeCheckpoint and BOOT(null) starts fresh.
+  resetHarness();
   storage.set(RUN_KEY, '{');
-  assert.equal(restoreGame(), false);
-  const step = transitionRun(state, { type: 'BOOT', restored: decodeCheckpoint('{') });
-  assert.equal(step.kind, 'fresh');
+  assert.equal(bootGame(), false);
+  assert.equal(state.encounter, 1);
+  assert.equal(state.phase, 'combat');
+  assert.equal(transitionRun(state, { type: 'BOOT', restored: decodeCheckpoint('{') }).kind, 'fresh');
 
-  // Blocked storage remains playable.
+  // Blocked storage remains playable in both paths.
   Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
-  assert.equal(machineBoot().kind, 'fresh');
+  assert.equal(bootGame(), false);
   assert.equal(state.encounter, 1);
   assert.equal(state.phase, 'combat');
   assert.equal(state.board.length, 7);
 });
 
-test('settings reset and play-again replay abandon without scoring and start an entirely fresh run', () => {
+test('live resetGame and playAgain enforce phase and busy guards and abandon without scoring', () => {
   startEncounter(12);
   state.bestEncounter = 12;
   state.hero.atk = 30;
   state.maxLevelCap = 15;
   state.speedMult = 2;
 
-  assert.equal(transitionRun(state, { type: 'REQUEST_RESET' }).kind === 'ignored', false);
-  assert.equal(transitionRun(state, { type: 'CANCEL_RESET' }).kind, 'ignored');
-  assert.equal(state.encounter, 12);
+  playAgain();
+  assert.equal(state.encounter, 12, 'PLAY_AGAIN cannot wipe an active combat run');
+  state.isBusy = true;
+  resetGame();
+  assert.equal(state.encounter, 12, 'CONFIRM_RESET cannot interrupt a busy turn');
+  state.isBusy = false;
+  state.phase = 'bounty_draft';
+  resetGame();
+  playAgain();
+  assert.equal(state.encounter, 12, 'drafts reject both CONFIRM_RESET and PLAY_AGAIN');
+  state.phase = 'combat';
   assert.equal(loadHighScores().length, 0);
 
-  const resetStep = machineFresh({ type: 'CONFIRM_RESET' });
-  assert.equal(resetStep.kind, 'fresh');
+  resetGame();
   assert.equal(state.encounter, 1);
   assert.equal(state.stage, 1);
   assert.equal(state.hero.lv, 1);
@@ -509,9 +523,7 @@ test('settings reset and play-again replay abandon without scoring and start an 
     state.bestEncounter = 100;
     recordHighScore(state.encounter);
     const scoresBefore = readSave(SCORES_KEY);
-    const replay = machineFresh({ type: 'PLAY_AGAIN' });
-    assert.equal(replay.kind, 'fresh');
-    if (replay.kind === 'fresh') assert.equal(replay.reason, 'play_again');
+    playAgain();
     assert.equal(state.encounter, 1);
     assert.equal(state.phase, 'combat');
     assert.deepEqual(state.hero.abilities.map(c => c.id), ['snap_shot']);
@@ -565,7 +577,7 @@ test('real settings confirmation dialog drives REQUEST_RESET and CONFIRM_RESET o
     let resets = 0;
     initSettings(() => {
       resets++;
-      machineFresh({ type: 'CONFIRM_RESET' });
+      resetGame();
     });
     listeners.get('settings')!();
     listeners.get('restart')!();

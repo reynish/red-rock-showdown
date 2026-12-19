@@ -51,10 +51,10 @@ A “Previous game restored” notice shows the level when you return. Confirmin
 
 Gameplay is nested in four levels, from the whole campaign down to a single swap. The `GameState` singleton in [state.ts](src/engine/state.ts) is the only durable model. Each level has a pure transition module that reads current facts and returns ordered state writes and effects; [combat.ts](src/engine/combat.ts) applies those operations and awaits animations, audio, storage and timers for both browser and headless play.
 
-- **Run** ([run.ts](src/engine/run.ts)) — `active` (combat or draft) or ended (`victory` / `defeat`). Boot restores a validated v1 checkpoint at player-ready combat or the pending draft, otherwise starts a fresh run at level 1. Reset (idle combat plus confirmation), restart and Play Again abandon or replace the run without scoring; only uncapped defeats and uncapped level 100 clears record a high score and one analytics event. Lower caps end in an immediate cap clear without a draft or score.
-- **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Winning levels 1–4 of a stage opens a bounty draft; winning level 5 clears hero color support before HUD refresh and opens a power draft. Crossing into the next stage on draft pick also clears hero support. Bounty picks apply first, then heal from updated max HP and rate; power picks validate matching-color replacement, open-slot append, or lowest-tier default, and keep requires four cards (+35% HP, +3 ATK).
-- **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Entry resets duel boosts, hero shield and charge, enemy support, offers, selection, extra-turn flag, side and AP while carrying hero HP, level and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); noncombat phases stop resolution without re-emitting outcomes. Focusing a living enemy is free and never saves.
-- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). Only an idle player in combat can swap; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, charges cards, refills and checks the match. Casting fires ready waves and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power creates new matches (retaining `pendingExtraTurn`). Settling consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or switches sides and sets AP to 1. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints.
+- **Run** ([run.ts](src/engine/run.ts)) — `active` (combat or draft) or ended (`victory` / `defeat`). `bootGame()` always dispatches `BOOT`: a validated v1 checkpoint resumes at player-ready combat or the pending draft, while a missing or invalid save (`BOOT(null)`) starts a fresh run at level 1. Reset requires idle combat plus confirmation (`CONFIRM_RESET`), and Play Again requires an ended run; both abandon or replace the run without scoring, as does `NEW_RUN`. Only uncapped defeats and uncapped level 100 clears record a high score and one analytics event. Lower caps end in an immediate cap clear without a draft or score.
+- **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Winning levels 1–4 of a stage opens a bounty draft; winning level 5 clears hero color support before HUD refresh and opens a power draft. Crossing into the next stage on draft pick also clears hero support. Bounty picks apply first, then heal from updated max HP and rate; power picks validate matching-color replacement, open-slot append, or lowest-tier default, keep requires four cards (+35% HP, +3 ATK), and cancelling replacement keeps the same offers (`CANCEL_REPLACEMENT`).
+- **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Entry resets duel boosts, hero shield and charge, enemy support, offers, selection, extra-turn flag, side and AP while carrying hero HP, level and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); noncombat phases stop resolution without re-emitting outcomes. Both browser HUD clicks and headless calls use `TARGET`, which requires combat and a living enemy, works while busy, preserves focus and select sound, and never saves.
+- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). `combat.ts` holds the live `TurnState` and a runtime resolution epoch. Only an idle player in combat can swap, and `SWAP`/`MOVE` require integer in-bounds orthogonally adjacent cells; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, charges cards, refills and checks the match. Casting fires ready waves and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power creates new matches (retaining `pendingExtraTurn`). Settling consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or switches sides and sets AP to 1. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints. Boot, encounter entry (including draft picks), reset and replay reset turn authority to `player_ready` and invalidate the epoch so any suspended async chain stops after its current wait without mutating the new run.
 
 Checkpoints (version 1 on disk) are written on match entry, settled player control (including extras), and pending drafts. Reloading mid-resolution resumes the last settled checkpoint.
 
@@ -64,7 +64,7 @@ Checkpoints (version 1 on disk) are written on match entry, settled player contr
 stateDiagram-v2
     [*] --> Boot : page load
     Boot --> Active : BOOT with valid v1 save / assign candidate, update BEST if higher, reopen draft if any
-    Boot --> Active : BOOT without valid save then NEW_RUN / fresh level 1
+    Boot --> Active : BOOT null or invalid save / fresh level 1
     state Active {
         [*] --> Combat
         Combat --> BountyDraft : stage routes non-final win below cap
@@ -74,12 +74,12 @@ stateDiagram-v2
     }
     Active --> ResetConfirm : REQUEST_RESET [phase is combat and not busy]
     ResetConfirm --> Active : CANCEL_RESET / keep current run
-    ResetConfirm --> Active : CONFIRM_RESET / fresh level 1, no score
+    ResetConfirm --> Active : CONFIRM_RESET [phase is combat and not busy] / fresh level 1, no score
     Active --> Active : NEW_RUN / fresh level 1, no score
-    Active --> Victory : MATCH_ENDED won [encounter at least effective cap]
-    Active --> Defeat : MATCH_ENDED lost [hero HP is 0 or less]
-    Victory --> Active : PLAY_AGAIN / fresh level 1
-    Defeat --> Active : PLAY_AGAIN / fresh level 1
+    Active --> Victory : MATCH_ENDED won [phase is combat and encounter at least effective cap]
+    Active --> Defeat : MATCH_ENDED lost [phase is combat and hero HP is 0 or less]
+    Victory --> Active : PLAY_AGAIN [phase is victory] / fresh level 1
+    Defeat --> Active : PLAY_AGAIN [phase is defeat] / fresh level 1
     note right of Active
         PAGE_SHOW [persisted and not ended] announces restore.
         Fresh runs keep BEST, maxLevelCap, instantMode and speedMult.
@@ -106,8 +106,8 @@ stateDiagram-v2
     Playing --> Ended : CHECK won [encounter at least effective cap] / lock, reset stage support if fifth level, clear boosts, save BEST, no offers
     Playing --> Ended : CHECK lost / clear boosts, render HUD, lock, no stage-support reset
     AwaitBounty --> Playing : PICK_BOUNTY [valid index and encounter below 100] / apply bounty, heal from updated stats, lv + 1, enter next level
-    AwaitPower --> Playing : PICK_POWER take [valid offer and legal slot] / equip, heal 20%, lv + 1, enter next level
-    AwaitPower --> Playing : PICK_POWER keep [choice -1 and 4 powers equipped] / heal 35%, +3 ATK, lv + 1, enter next level
+    AwaitPower --> Playing : PICK_POWER take [encounter below 100, valid offer and legal slot] / equip, heal 20%, lv + 1, enter next level
+    AwaitPower --> Playing : PICK_POWER keep [encounter below 100, choice -1 and 4 powers equipped] / heal 35%, +3 ATK, lv + 1, enter next level
     AwaitBounty --> AwaitBounty : invalid pick / ignored, same offers
     AwaitPower --> AwaitPower : invalid pick or CANCEL_REPLACEMENT / ignored, same offers
     note right of Playing
@@ -141,7 +141,7 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> PlayerReady
-    PlayerReady --> SwapAnimating : SWAP [combat, player side, not busy] / lock, clear selection, swap and animate
+    PlayerReady --> SwapAnimating : SWAP [combat, player side, not busy, integer in-bounds adjacent cells] / lock, clear selection, swap and animate
     SwapAnimating --> PlayerReady : VALIDATED invalid / invalid FX, reverse swap, unlock; no turn, AI or save
     SwapAnimating --> Clearing : VALIDATED valid / combo 0, earnedExtraTurn false
     Clearing --> Clearing : CLEAR [matches found] / combo + 1, latch 4+ or intersection extra, skulls, charge, refill, check match
@@ -153,7 +153,7 @@ stateDiagram-v2
     Handoff --> PlayerReady : MOVES_CHECKED moves and player side / unlock, save checkpoint
     Handoff --> EnemyThinking : MOVES_CHECKED moves and enemy side / stay locked
     EnemyThinking --> EnemyThinking : MOVES_CHECKED no moves / regenerate board and retry while locked
-    EnemyThinking --> Clearing : MOVE [best move swapped] / enemy side, combo 0, earnedExtraTurn false
+    EnemyThinking --> Clearing : MOVE [integer in-bounds adjacent best move swapped] / enemy side, combo 0, earnedExtraTurn false
     SwapAnimating --> Stopped : STOP [match ended]
     Clearing --> Stopped : STOP [match ended]
     Casting --> Stopped : STOP [match ended]
@@ -162,6 +162,8 @@ stateDiagram-v2
     note right of PlayerReady
         Repeated input while locked and events outside their owning step are ignored.
         STOP bypasses further handoff, reshuffle and player saves.
+        Boot, encounter entry (including draft picks), reset and replay reset turn
+        authority and invalidate the resolution epoch, aborting suspended chains.
     end note
 ```
 

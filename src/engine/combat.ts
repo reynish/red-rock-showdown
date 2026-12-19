@@ -56,13 +56,22 @@ import {
   clearDuelBoosts,
   createHero,
   createPowerBonuses,
+  currentResolutionEpoch,
   getTargetEnemy,
+  invalidateResolution,
   saveBestEncounter,
   state,
   wait,
 } from './state';
 
 const RUN_KEY = 'deadeye_current_run';
+
+let activeTurn: TurnState = createTurnState('player');
+
+function resetTurnAuthority(): void {
+  activeTurn = createTurnState('player');
+  invalidateResolution();
+}
 
 function saveRun(): void {
   if (typeof window !== 'undefined') writeSave(RUN_KEY, encodeCheckpoint(state));
@@ -248,14 +257,18 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
   }
 }
 
-export function restoreGame(): boolean {
+export function bootGame(): boolean {
   const raw = readSave(RUN_KEY);
   const restored = raw ? decodeCheckpoint(raw) : null;
-  if (!restored) return false;
   const step = transitionRun(state, { type: 'BOOT', restored });
-  if (step.kind !== 'resumed') return false;
+  if (step.kind !== 'resumed' && step.kind !== 'fresh') return false;
+  resetTurnAuthority();
   applyRunEffects(step.effects);
-  return true;
+  return step.kind === 'resumed';
+}
+
+export function restoreGame(): boolean {
+  return bootGame();
 }
 
 function checkEncounterEnd(): boolean {
@@ -289,10 +302,10 @@ export function chargeMatchedCards(counts: Partial<Record<TileType, number>>): v
   }
 }
 
-export async function fireReadyAbilities(): Promise<void> {
+export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Promise<void> {
   // Each card fires once per pass. Desperado can ready earlier slots or allies.
   let pending = activeCards();
-  while (pending.length) {
+  while (pending.length && epoch === currentResolutionEpoch()) {
     const ready = pending.filter(({ card }) => card.current >= card.max);
     if (!ready.length) break;
     pending = pending.filter(({ card }) => card.current < card.max);
@@ -310,14 +323,19 @@ export async function fireReadyAbilities(): Promise<void> {
     }
     for (const { card, caster } of ready) {
       await card.execute({ caster, supportAlreadyApplied: true });
+      if (epoch !== currentResolutionEpoch()) return;
       await wait(220);
-      if (checkEncounterEnd()) return;
+      if (epoch !== currentResolutionEpoch() || checkEncounterEnd()) return;
     }
   }
 }
 
-async function applyTurnOperations(operations: readonly TurnOperation[]): Promise<void> {
+async function applyTurnOperations(
+  operations: readonly TurnOperation[],
+  epoch: number,
+): Promise<boolean> {
   for (const op of operations) {
+    if (epoch !== currentResolutionEpoch()) return false;
     if (op.kind === 'write') {
       switch (op.type) {
         case 'busy':
@@ -371,6 +389,7 @@ async function applyTurnOperations(operations: readonly TurnOperation[]): Promis
       case 'reshuffle':
         showCallout('RESHUFFLING!', 'text-sky-300');
         await wait(550);
+        if (epoch !== currentResolutionEpoch()) return false;
         initBoard();
         renderBoard();
         break;
@@ -384,36 +403,42 @@ async function applyTurnOperations(operations: readonly TurnOperation[]): Promis
         saveRun();
         break;
     }
+    if (epoch !== currentResolutionEpoch()) return false;
   }
+  return true;
 }
 
-async function runTurnChain(initial: TurnState): Promise<void> {
-  let turnState = initial;
-  while (turnState.step !== 'player_ready' && turnState.step !== 'stopped') {
-    if (turnState.step === 'clearing') {
+async function runTurnChain(epoch: number): Promise<void> {
+  while (
+    epoch === currentResolutionEpoch() &&
+    activeTurn.step !== 'player_ready' &&
+    activeTurn.step !== 'stopped'
+  ) {
+    if (activeTurn.step === 'clearing') {
       const res = findMatches(state.board);
       if (res.matchedList.length === 0) {
-        turnState = transitionTurn(turnState, { type: 'EMPTY' }).next;
+        activeTurn = transitionTurn(activeTurn, { type: 'EMPTY' }).next;
         continue;
       }
 
-      turnState = transitionTurn(turnState, { type: 'CLEAR', hasExtraTurn: res.hasExtraTurn }).next;
-      const matchMs = playMatch(res, turnState.combo);
+      activeTurn = transitionTurn(activeTurn, { type: 'CLEAR', hasExtraTurn: res.hasExtraTurn }).next;
+      const matchMs = playMatch(res, activeTurn.combo);
       const counts: Partial<Record<TileType, number>> = {};
       res.matchedList.forEach(({ type }) => {
         counts[type] = (counts[type] ?? 0) + 1;
       });
 
       await wait(matchMs);
+      if (epoch !== currentResolutionEpoch()) return;
 
       if (counts.skull) {
         SoundFX.gunshot();
         if (state.turn === 'player') {
-          dealDamageToEnemy(getTargetEnemy(), calculateSkullDamage(state.hero.atk, counts.skull, turnState.combo));
+          dealDamageToEnemy(getTargetEnemy(), calculateSkullDamage(state.hero.atk, counts.skull, activeTurn.combo));
         } else {
           const living = state.enemies.filter(enemy => enemy.hp > 0);
           const avgAtk = living.reduce((sum, enemy) => sum + enemy.atk, 0) / Math.max(1, living.length);
-          dealDamageToHero(calculateSkullDamage(avgAtk, counts.skull, turnState.combo));
+          dealDamageToHero(calculateSkullDamage(avgAtk, counts.skull, activeTurn.combo));
         }
       }
 
@@ -427,44 +452,47 @@ async function runTurnChain(initial: TurnState): Promise<void> {
       const spawned = applyGravityAndRefill();
       renderBoard(spawned);
       await wait(240);
+      if (epoch !== currentResolutionEpoch()) return;
 
       if (checkEncounterEnd()) {
-        turnState = transitionTurn(turnState, { type: 'STOP' }).next;
+        activeTurn = transitionTurn(activeTurn, { type: 'STOP' }).next;
       }
-    } else if (turnState.step === 'casting') {
-      await fireReadyAbilities();
+    } else if (activeTurn.step === 'casting') {
+      await fireReadyAbilities(epoch);
+      if (epoch !== currentResolutionEpoch()) return;
       if (checkEncounterEnd()) {
-        turnState = transitionTurn(turnState, { type: 'STOP' }).next;
+        activeTurn = transitionTurn(activeTurn, { type: 'STOP' }).next;
       } else if (findMatches(state.board).matchedList.length > 0) {
-        turnState = transitionTurn(turnState, { type: 'NEW_MATCHES' }).next;
+        activeTurn = transitionTurn(activeTurn, { type: 'NEW_MATCHES' }).next;
       } else {
-        const settled = transitionTurn(turnState, {
+        const settled = transitionTurn(activeTurn, {
           type: 'SETTLED',
           side: state.turn,
           ap: state.ap,
           pendingExtraTurn: state.pendingExtraTurn,
         });
-        turnState = settled.next;
-        await applyTurnOperations(settled.operations);
+        activeTurn = settled.next;
+        if (!await applyTurnOperations(settled.operations, epoch)) return;
       }
-    } else if (turnState.step === 'handoff') {
-      const decision = transitionTurn(turnState, {
+    } else if (activeTurn.step === 'handoff') {
+      const decision = transitionTurn(activeTurn, {
         type: 'MOVES_CHECKED',
         hasMoves: findAllValidMoves().length > 0,
       });
-      turnState = decision.next;
-      await applyTurnOperations(decision.operations);
-    } else if (turnState.step === 'enemy_thinking') {
+      activeTurn = decision.next;
+      if (!await applyTurnOperations(decision.operations, epoch)) return;
+    } else if (activeTurn.step === 'enemy_thinking') {
       await wait(380);
+      if (epoch !== currentResolutionEpoch()) return;
       const moves = findAllValidMoves();
       if (moves.length === 0) {
-        const retry = transitionTurn(turnState, { type: 'MOVES_CHECKED', hasMoves: false });
-        turnState = retry.next;
-        await applyTurnOperations(retry.operations);
+        const retry = transitionTurn(activeTurn, { type: 'MOVES_CHECKED', hasMoves: false });
+        activeTurn = retry.next;
+        if (!await applyTurnOperations(retry.operations, epoch)) return;
         continue;
       }
 
-      turnState = transitionTurn(turnState, { type: 'MOVES_CHECKED', hasMoves: true }).next;
+      activeTurn = transitionTurn(activeTurn, { type: 'MOVES_CHECKED', hasMoves: true }).next;
       const best = pickBestEnemyMove(moves);
 
       if (typeof document !== 'undefined') {
@@ -472,16 +500,17 @@ async function runTurnChain(initial: TurnState): Promise<void> {
         document.getElementById(`tile-${best.r2}-${best.c2}`)?.classList.add('tile-ai-hint');
       }
       await wait(520);
+      if (epoch !== currentResolutionEpoch()) return;
 
-      const moved = transitionTurn(turnState, {
+      const moved = transitionTurn(activeTurn, {
         type: 'MOVE',
         r1: best.r1,
         c1: best.c1,
         r2: best.r2,
         c2: best.c2,
       });
-      turnState = moved.next;
-      await applyTurnOperations(moved.operations);
+      activeTurn = moved.next;
+      if (!await applyTurnOperations(moved.operations, epoch)) return;
     }
   }
 }
@@ -492,7 +521,7 @@ export async function attemptSwap(
   r2: number,
   c2: number,
 ): Promise<void> {
-  const admitted = transitionTurn(createTurnState('player'), {
+  const admitted = transitionTurn(activeTurn, {
     type: 'SWAP',
     phase: state.phase,
     side: state.turn,
@@ -503,24 +532,28 @@ export async function attemptSwap(
     c2,
   });
   if (!admitted.accepted) return;
-  await applyTurnOperations(admitted.operations);
+  const epoch = currentResolutionEpoch();
+  activeTurn = admitted.next;
+  if (!await applyTurnOperations(admitted.operations, epoch)) return;
 
-  const validated = transitionTurn(admitted.next, {
+  const validated = transitionTurn(activeTurn, {
     type: 'VALIDATED',
     valid: findMatches(state.board).matchedList.length > 0,
   });
+  activeTurn = validated.next;
   if (validated.next.step !== 'clearing') {
-    await applyTurnOperations(validated.operations);
+    await applyTurnOperations(validated.operations, epoch);
     return;
   }
 
-  await runTurnChain(validated.next);
+  await runTurnChain(epoch);
 }
 
 export function selectTargetEnemy(id: string): boolean {
   const step = transitionMatch(state, { type: 'TARGET', enemyId: id });
   if (step.kind !== 'targeted') return false;
   for (const write of step.writes) applyMatchWrite(write);
+  SoundFX.select();
   return true;
 }
 
@@ -534,22 +567,34 @@ export function choosePower(
     replaceSlotIndex,
     legalPowerSlots,
   });
-  if (step.kind === 'advanced') applyStageWrites(step.writes);
+  if (step.kind === 'advanced') {
+    resetTurnAuthority();
+    applyStageWrites(step.writes);
+  }
 }
 
 export function chooseBounty(index: number): void {
   const step = transitionStage(state, { type: 'PICK_BOUNTY', index });
-  if (step.kind === 'advanced') applyStageWrites(step.writes);
+  if (step.kind === 'advanced') {
+    resetTurnAuthority();
+    applyStageWrites(step.writes);
+  }
 }
 
 export function startEncounter(num: number): void {
   const step = transitionStage(state, { type: 'ENTER', encounter: num });
-  if (step.kind === 'entered') applyStageWrites(step.writes);
+  if (step.kind === 'entered') {
+    resetTurnAuthority();
+    applyStageWrites(step.writes);
+  }
 }
 
 function applyFreshRun(event: { type: 'NEW_RUN' | 'PLAY_AGAIN' | 'CONFIRM_RESET' }): void {
   const step = transitionRun(state, event);
-  if (step.kind === 'fresh') applyRunEffects(step.effects);
+  if (step.kind === 'fresh') {
+    resetTurnAuthority();
+    applyRunEffects(step.effects);
+  }
 }
 
 export function startNewGame(): void {

@@ -85,9 +85,12 @@ function showSettings(onReset: () => void): void {
       if (step.reason === 'busy') status.textContent = 'Try again when your turn starts.';
       return;
     }
-    if (step.kind !== 'confirm_reset') return;
-    status.textContent = '';
-    confirmReset(content, onReset);
+    for (const effect of step.effects) {
+      if (effect.type === 'SHOW_RESET_CONFIRM') {
+        status.textContent = '';
+        confirmReset(content, onReset);
+      }
+    }
   });
 }
 

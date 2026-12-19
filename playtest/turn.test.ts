@@ -1,30 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SoundFX } from '../src/audio/sound-fx';
-import { createAbility, rollPowerDraftChoices } from '../src/data/abilities';
-import { rollBountyChoices } from '../src/data/bounties';
-import { calculateSkullDamage, dealDamageToEnemy, dealDamageToHero } from '../src/engine/actions';
-import { pickBestEnemyMove } from '../src/engine/ai';
-import { applyGravityAndRefill, findAllValidMoves, findMatches, initBoard, swapCells } from '../src/engine/board';
-import { encodeCheckpoint } from '../src/engine/checkpoint';
-import { attemptSwap, chargeMatchedCards, fireReadyAbilities, startNewGame } from '../src/engine/combat';
-import { recordHighScore } from '../src/engine/scores';
-import { readSave, writeSave } from '../src/engine/storage';
-import { clearDuelBoosts, getTargetEnemy, state, wait } from '../src/engine/state';
+import { createAbility } from '../src/data/abilities';
+import { findAllValidMoves, findMatches } from '../src/engine/board';
+import { attemptSwap, startNewGame } from '../src/engine/combat';
+import { state } from '../src/engine/state';
+import { readSave } from '../src/engine/storage';
 import {
   createTurnState,
   MAX_TURN_AP,
   transitionTurn,
   type TurnEvent,
-  type TurnOperation,
   type TurnState,
   type TurnStep,
 } from '../src/engine/turn';
-import { renderBoard, renderSwap } from '../src/ui/board-view';
-import { showCallout } from '../src/ui/fx';
-import { renderAbilityTray, renderEnemies, updateTurnBadges } from '../src/ui/hud';
-import { playMatch } from '../src/ui/match';
-import { GAME_LEVEL_CAP, ROWS, COLS, TILE_TYPES, type GamePhase, type TileType, type TurnSide } from '../src/types';
+import { ROWS, COLS, TILE_TYPES, type GamePhase, type TileType, type TurnSide } from '../src/types';
 import { HeadlessPlaytestSession } from './headless';
 
 const RUN_KEY = 'deadeye_current_run';
@@ -343,176 +332,32 @@ test('events outside their owning steps are explicitly ignored without mutation'
   }
 });
 
-function applyMatchCleanupForTest(outcome: 'won' | 'lost', stageCleared: boolean): void {
-  if (outcome === 'lost') {
-    state.phase = 'defeat';
-    writeSave(RUN_KEY, null);
-    if (state.maxLevelCap === null) recordHighScore(state.encounter);
-    return;
-  }
-  if (state.encounter >= Math.min(GAME_LEVEL_CAP, state.maxLevelCap ?? GAME_LEVEL_CAP)) {
-    state.phase = 'victory';
-    writeSave(RUN_KEY, null);
-    if (state.maxLevelCap === null) recordHighScore(state.encounter);
-  } else if (stageCleared) {
-    state.phase = 'power_draft';
-    state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
-    writeSave(RUN_KEY, encodeCheckpoint(state));
-  } else {
-    state.phase = 'bounty_draft';
-    state.pendingBounties = rollBountyChoices(3);
-    writeSave(RUN_KEY, encodeCheckpoint(state));
-  }
-}
+test('SWAP and MOVE reject out-of-bounds, non-integer, and non-adjacent coordinates without locking', () => {
+  const invalidCoords = [
+    [-1, 0, 0, 1],
+    [0, -1, 0, 1],
+    [0, 0, ROWS, 0],
+    [0, 0, 0, COLS],
+    [0.5, 0, 1, 0],
+    [0, 0, NaN, 1],
+    [0, 0, 0, 2],
+    [1, 1, 2, 2],
+    [0, 0, 0, 0],
+  ] as const;
 
-function applyTurnOperationForTest(op: TurnOperation): Promise<void> | void {
-  if (op.kind === 'write') {
-    switch (op.type) {
-      case 'busy': state.isBusy = op.value; return;
-      case 'clearSelection': state.selected = null; return;
-      case 'turn': state.turn = op.value; return;
-      case 'ap': state.ap = op.value; return;
-      case 'pendingExtraTurn': state.pendingExtraTurn = op.value; return;
-    }
-  }
-  switch (op.type) {
-    case 'swap':
-      SoundFX.swap();
-      swapCells(state.board, op.r1, op.c1, op.r2, op.c2);
-      renderSwap(op.r1, op.c1, op.r2, op.c2);
-      return wait(160);
-    case 'invalidSwap':
-      SoundFX.invalid();
-      return wait(160);
-    case 'reverseSwap':
-      swapCells(state.board, op.r1, op.c1, op.r2, op.c2);
-      renderSwap(op.r1, op.c1, op.r2, op.c2);
-      return wait(160);
-    case 'extraTurn':
-      SoundFX.extraTurn();
-      showCallout('+1 EXTRA TURN!', 'text-amber-300');
-      updateTurnBadges();
-      return wait(550);
-    case 'switchTurn':
-      updateTurnBadges();
-      return;
-    case 'reshuffle':
-      showCallout('RESHUFFLING!', 'text-sky-300');
-      return wait(550).then(() => {
-        initBoard();
-        renderBoard();
-      });
-    case 'retryEnemyBoard':
-      initBoard();
-      renderBoard();
-      return;
-    case 'save':
-      writeSave(RUN_KEY, encodeCheckpoint(state));
-      return;
-  }
-}
+  for (const [r1, c1, r2, c2] of invalidCoords) {
+    const swap = transitionTurn(createTurnState(), swapEvent({ r1, c1, r2, c2 }));
+    assert.equal(swap.accepted, false, `SWAP ${r1},${c1}-${r2},${c2}`);
+    assert.equal(swap.next.step, 'player_ready');
+    assert.deepEqual(swap.operations, []);
 
-async function driveMachineSwap(r1: number, c1: number, r2: number, c2: number): Promise<TurnOperation[]> {
-  const trace: TurnOperation[] = [];
-  const checkMatch = (): boolean => {
-    if (state.phase !== 'combat') return true;
-    if (state.hero.hp <= 0) {
-      state.isBusy = true;
-      applyMatchCleanupForTest('lost', false);
-      return true;
-    }
-    if (state.enemies.every(enemy => enemy.hp <= 0)) {
-      state.isBusy = true;
-      const stageCleared = state.encounter % 5 === 0;
-      if (stageCleared) state.hero.powerBonuses = { gold: 0, star: 0, cactus: 0, tonic: 0, dynamite: 0 };
-      clearDuelBoosts();
-      if (state.encounter > state.bestEncounter) state.bestEncounter = state.encounter;
-      applyMatchCleanupForTest('won', stageCleared);
-      return true;
-    }
-    return false;
-  };
-
-  let turnState = createTurnState(state.turn);
-  const dispatch = async (event: TurnEvent): Promise<boolean> => {
-    const decision = transitionTurn(turnState, event);
-    if (!decision.accepted) return false;
-    turnState = decision.next;
-    trace.push(...decision.operations);
-    for (const op of decision.operations) await applyTurnOperationForTest(op);
-    return true;
-  };
-
-  if (!await dispatch({ type: 'SWAP', phase: state.phase, side: state.turn, busy: state.isBusy, r1, c1, r2, c2 })) {
-    return trace;
+    const thinking = inStep('enemy_thinking', 'enemy');
+    const move = transitionTurn(thinking, { type: 'MOVE', r1, c1, r2, c2 });
+    assert.equal(move.accepted, false, `MOVE ${r1},${c1}-${r2},${c2}`);
+    assert.equal(move.next, thinking);
+    assert.deepEqual(move.operations, []);
   }
-
-  while (turnState.step !== 'player_ready' && turnState.step !== 'stopped') {
-    if (turnState.step === 'swap_animating') {
-      await dispatch({ type: 'VALIDATED', valid: findMatches(state.board).matchedList.length > 0 });
-    } else if (turnState.step === 'clearing') {
-      const res = findMatches(state.board);
-      if (res.matchedList.length === 0) {
-        await dispatch({ type: 'EMPTY' });
-        continue;
-      }
-      await dispatch({ type: 'CLEAR', hasExtraTurn: res.hasExtraTurn });
-      const matchMs = playMatch(res, turnState.combo);
-      const counts: Partial<Record<TileType, number>> = {};
-      res.matchedList.forEach(({ type }) => {
-        counts[type] = (counts[type] ?? 0) + 1;
-      });
-      await wait(matchMs);
-      if (counts.skull) {
-        if (state.turn === 'player') {
-          dealDamageToEnemy(getTargetEnemy(), calculateSkullDamage(state.hero.atk, counts.skull, turnState.combo));
-        } else {
-          const living = state.enemies.filter(enemy => enemy.hp > 0);
-          const avgAtk = living.reduce((sum, enemy) => sum + enemy.atk, 0) / Math.max(1, living.length);
-          dealDamageToHero(calculateSkullDamage(avgAtk, counts.skull, turnState.combo));
-        }
-      }
-      chargeMatchedCards(counts);
-      renderAbilityTray();
-      renderEnemies();
-      res.matchedList.forEach(({ r, c }) => {
-        state.board[r][c] = null;
-      });
-      const spawned = applyGravityAndRefill();
-      renderBoard(spawned);
-      await wait(240);
-      if (checkMatch()) await dispatch({ type: 'STOP' });
-    } else if (turnState.step === 'casting') {
-      await fireReadyAbilities();
-      if (checkMatch()) {
-        await dispatch({ type: 'STOP' });
-      } else if (findMatches(state.board).matchedList.length > 0) {
-        await dispatch({ type: 'NEW_MATCHES' });
-      } else {
-        await dispatch({
-          type: 'SETTLED',
-          side: state.turn,
-          ap: state.ap,
-          pendingExtraTurn: state.pendingExtraTurn,
-        });
-      }
-    } else if (turnState.step === 'handoff') {
-      await dispatch({ type: 'MOVES_CHECKED', hasMoves: findAllValidMoves().length > 0 });
-    } else if (turnState.step === 'enemy_thinking') {
-      await wait(380);
-      const moves = findAllValidMoves();
-      if (moves.length === 0) {
-        await dispatch({ type: 'MOVES_CHECKED', hasMoves: false });
-        continue;
-      }
-      await dispatch({ type: 'MOVES_CHECKED', hasMoves: true });
-      const best = pickBestEnemyMove(moves);
-      await wait(520);
-      await dispatch({ type: 'MOVE', r1: best.r1, c1: best.c1, r2: best.r2, c2: best.c2 });
-    }
-  }
-  return trace;
-}
+});
 
 function snapshotGame() {
   return {
@@ -527,7 +372,7 @@ function snapshotGame() {
   };
 }
 
-test('machine-driven adapter matches live attemptSwap for invalid reversal, ordinary turn, and lethal skull', async () => {
+test('live attemptSwap covers invalid reversal, awaited enemy turn, single save, and lethal skull before casts', async () => {
   const scenario = () => {
     state.enemies[0].id = 'enemy-fixed';
     state.targetEnemyId = 'enemy-fixed';
@@ -546,27 +391,16 @@ test('machine-driven adapter matches live attemptSwap for invalid reversal, ordi
   assert.equal(liveInvalid.ap, 1);
   assert.equal(readSave(RUN_KEY), openingSave);
 
-  scenario();
-  const trace = await driveMachineSwap(0, 0, 0, 1);
-  assert.deepEqual(trace.map(op => op.type), ['busy', 'clearSelection', 'swap', 'invalidSwap', 'reverseSwap', 'busy']);
-  assert.deepEqual(snapshotGame(), liveInvalid);
-
   startNewGame();
   Math.random = safeRefillRandom();
   scenario();
+  const writes = test.mock.method(window.localStorage, 'setItem');
   await attemptSwap(0, 2, 0, 3);
   const liveTurn = snapshotGame();
-  const savedAfterLive = readSave(RUN_KEY);
   assert.ok(liveTurn.enemyHps[0] < state.enemies[0].maxHp);
-
-  startNewGame();
-  Math.random = safeRefillRandom();
-  scenario();
-  const machineTrace = await driveMachineSwap(0, 2, 0, 3);
-  assert.deepEqual(snapshotGame(), liveTurn);
-  assert.equal(readSave(RUN_KEY), savedAfterLive);
-  assert.ok(machineTrace.some(op => op.type === 'turn' && op.kind === 'write' && op.value === 'enemy'));
-  assert.equal(machineTrace.at(-1)?.type, 'save');
+  assert.equal(liveTurn.turn, 'player');
+  assert.equal(liveTurn.isBusy, false);
+  assert.equal(writes.mock.calls.filter(call => call.arguments[0] === RUN_KEY).length, 1);
 
   startNewGame();
   Math.random = safeRefillRandom();
@@ -725,17 +559,9 @@ test('power-created rematch re-enters Clearing with fresh local extra, matching 
   await attemptSwap(0, 2, 1, 2);
   assert.equal(writes[0], 'turn:enemy', 'earlier 4-match extra is lost when Firecracker creates a rematch');
   assert.equal(writes.filter(write => write === 'turn:enemy').length, 1);
-
-  Math.random = scriptedRandom();
-  setup();
-  writes.length = 0;
-  turnValue = 'player';
-  const trace = await driveMachineSwap(0, 2, 1, 2);
-  assert.equal(writes[0], 'turn:enemy');
-  assert.ok(trace.some(op => op.kind === 'write' && op.type === 'turn' && op.value === 'enemy'));
 });
 
-test('dead board after player handoff reshuffles without changing sides before enemy retry', async () => {
+test('live attemptSwap reshuffles a dead board after handoff without changing sides before the enemy move', async () => {
   state.board = Array.from({ length: ROWS }, (_, r) =>
     Array.from({ length: COLS }, (_, c) => TILE_TYPES[(2 * r + c) % TILE_TYPES.length]));
   state.board[2][1] = 'skull';
@@ -744,18 +570,30 @@ test('dead board after player handoff reshuffles without changing sides before e
 
   const refillDraws = [3, 4, 1];
   let refillIndex = 0;
+  let draws = 0;
+  let drawsAtEnemyHandoff = -1;
   const fallback = safeRefillRandom();
-  Math.random = () => refillIndex < refillDraws.length
-    ? refillDraws[refillIndex++] / TILE_TYPES.length
-    : fallback();
+  Math.random = () => {
+    draws++;
+    return refillIndex < refillDraws.length
+      ? refillDraws[refillIndex++] / TILE_TYPES.length
+      : fallback();
+  };
 
-  const trace = await driveMachineSwap(2, 0, 3, 0);
-  const reshuffleIndex = trace.findIndex(op => op.type === 'reshuffle');
-  assert.ok(reshuffleIndex > 0, 'handoff reshuffled the dead board');
-  const handoffIndex = trace.findIndex(op => op.kind === 'write' && op.type === 'turn');
-  assert.deepEqual(trace[handoffIndex], { kind: 'write', type: 'turn', value: 'enemy' });
-  assert.ok(handoffIndex < reshuffleIndex, 'side switched once before dead-board regeneration');
-  assert.equal(trace.slice(handoffIndex + 1, reshuffleIndex).some(op => op.type === 'swap'), false);
+  let turnValue = state.turn;
+  Object.defineProperty(state, 'turn', {
+    configurable: true,
+    enumerable: true,
+    get: () => turnValue,
+    set: (value: TurnSide) => {
+      if (value === 'enemy' && drawsAtEnemyHandoff < 0) drawsAtEnemyHandoff = draws;
+      turnValue = value;
+    },
+  });
+
+  await attemptSwap(2, 0, 3, 0);
+  assert.ok(drawsAtEnemyHandoff >= 0, 'side switched to enemy once at handoff');
+  assert.ok(draws - drawsAtEnemyHandoff > ROWS * COLS, 'initBoard regenerated the dead board before the enemy moved');
   assert.equal(state.isBusy, false);
   assert.equal(state.turn, 'player');
   assert.ok(findAllValidMoves().length > 0);

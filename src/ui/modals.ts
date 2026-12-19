@@ -1,5 +1,6 @@
 import { legalPowerSlots, POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
 import { loadHighScores } from '../engine/scores';
+import { transitionStage } from '../engine/stage';
 import { state } from '../engine/state';
 import {
   GAME_LEVEL_CAP,
@@ -320,7 +321,10 @@ export function showPowerDraftModal(
       `;
       dialog.addEventListener('close', () => {
         dialog.remove();
-        if (dialog.returnValue !== 'replace') return;
+        if (dialog.returnValue !== 'replace') {
+          transitionStage(state, { type: 'CANCEL_REPLACEMENT' });
+          return;
+        }
         hideModal();
         onPick(index, slot);
       }, { once: true });

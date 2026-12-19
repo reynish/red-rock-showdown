@@ -1,6 +1,13 @@
-import type { GamePhase, TurnSide } from '../types';
+import { COLS, ROWS, type GamePhase, type TurnSide } from '../types';
 
 export const MAX_TURN_AP = 4;
+
+export function isValidSwapCoords(r1: number, c1: number, r2: number, c2: number): boolean {
+  return Number.isInteger(r1) && Number.isInteger(c1) && Number.isInteger(r2) && Number.isInteger(c2)
+    && r1 >= 0 && r1 < ROWS && r2 >= 0 && r2 < ROWS
+    && c1 >= 0 && c1 < COLS && c2 >= 0 && c2 < COLS
+    && Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1;
+}
 
 export type TurnStep =
   | 'player_ready'
@@ -101,7 +108,13 @@ export function transitionTurn(current: TurnState, event: TurnEvent): TurnTransi
 
   switch (event.type) {
     case 'SWAP': {
-      if (current.step !== 'player_ready' || event.phase !== 'combat' || event.side !== 'player' || event.busy) {
+      if (
+        current.step !== 'player_ready' ||
+        event.phase !== 'combat' ||
+        event.side !== 'player' ||
+        event.busy ||
+        !isValidSwapCoords(event.r1, event.c1, event.r2, event.c2)
+      ) {
         return ignored(current);
       }
       const swap = { r1: event.r1, c1: event.c1, r2: event.r2, c2: event.c2 };
@@ -241,7 +254,9 @@ export function transitionTurn(current: TurnState, event: TurnEvent): TurnTransi
     }
 
     case 'MOVE': {
-      if (current.step !== 'enemy_thinking') return ignored(current);
+      if (current.step !== 'enemy_thinking' || !isValidSwapCoords(event.r1, event.c1, event.r2, event.c2)) {
+        return ignored(current);
+      }
       const swap = { r1: event.r1, c1: event.c1, r2: event.r2, c2: event.c2 };
       return {
         accepted: true,

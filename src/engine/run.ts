@@ -226,9 +226,12 @@ export function transitionRun(game: GameState, event: RunEvent): RunTransition {
       return freshRun(game, 'new_run');
 
     case 'PLAY_AGAIN':
+      if (game.phase !== 'victory' && game.phase !== 'defeat') return ignored(view, 'wrong_phase');
       return freshRun(game, 'play_again');
 
     case 'CONFIRM_RESET':
+      if (game.phase !== 'combat') return ignored(view, 'wrong_phase');
+      if (game.isBusy) return ignored(view, 'busy');
       return freshRun(game, 'reset');
 
     case 'REQUEST_RESET':
