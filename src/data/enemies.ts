@@ -122,6 +122,10 @@ function enemyDifficulty(level: number) {
   };
 }
 
+export function enemyIdentity(sprite: EnemySpriteType) {
+  return { sprite, name: ENEMY_DEFS[sprite].name, isBoss: sprite === 'boss' };
+}
+
 export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
   const id = `enemy-${level}-${Math.random().toString(36).slice(2, 6)}`;
   const d = ENEMY_DEFS[key];
@@ -133,9 +137,7 @@ export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
   const supportDynamite = key === 'brute' && !getEncounterWave(level).includes('hunter');
   return {
     id,
-    name: d.name,
-    sprite: key,
-    isBoss: key === 'boss',
+    ...enemyIdentity(key),
     lv: level,
     hp: scaledHp,
     maxHp: scaledHp,

@@ -1,4 +1,5 @@
 import { legalPowerSlots, POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
+import { loadHighScores } from '../engine/scores';
 import { state } from '../engine/state';
 import {
   GAME_LEVEL_CAP,
@@ -44,23 +45,48 @@ function supportBadge(ability: HeroAbility): string {
   </span>`;
 }
 
+let returnFocus: HTMLElement | null = null;
+
+function setGameInert(inert: boolean): void {
+  document.querySelectorAll<HTMLElement>('header.game-header, main.arena').forEach(el => { el.inert = inert; });
+}
+
 export function hideModal(): void {
   if (typeof document === 'undefined') return;
   const overlay = document.getElementById('modal-overlay');
   if (!overlay) return;
   overlay.classList.add('hidden');
   overlay.classList.remove('flex');
+  setGameInert(false);
+  returnFocus?.focus();
+  returnFocus = null;
 }
 
-function openModal(html: string): HTMLElement | null {
+export function openModal(html: string, dismissible = false): HTMLElement | null {
   if (typeof document === 'undefined') return null;
   const overlay = document.getElementById('modal-overlay');
   const content = document.getElementById('modal-content');
   if (!overlay || !content) return null;
+  if (document.activeElement && document.activeElement instanceof HTMLElement && !overlay.contains(document.activeElement)) {
+    returnFocus = document.activeElement;
+  }
+  setGameInert(true);
   content.innerHTML = html;
   if (content.parentElement) content.parentElement.scrollTop = 0;
   overlay.classList.remove('hidden');
   overlay.classList.add('flex');
+  const title = content.querySelector('h2');
+  if (title && content.parentElement) {
+    title.id ||= 'modal-title';
+    content.parentElement.setAttribute('aria-labelledby', title.id);
+  }
+  overlay.onclick = dismissible ? event => {
+    if (event.target === overlay) hideModal();
+  } : null;
+  overlay.onkeydown = dismissible ? event => {
+    if (event.key === 'Escape' && !content.querySelector('dialog[open]')) hideModal();
+  } : null;
+  content.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   return content;
 }
 
@@ -380,7 +406,40 @@ export function showFieldGuide(): void {
       <p><strong>Outlaw powers</strong> Enemies have no powers on Levels 1–5. Powered enemies carry one on Levels 6–10 and up to two from Level 11. Select an outlaw to inspect its powers. Enemy attacks target you, Cactus heals and shields its caster, and Desperado charges other living allies’ powers as well as the caster’s other powers. Outlaws share support bonuses for the current encounter.</p>
       <p><strong>Win the run</strong> Clear Level ${GAME_LEVEL_CAP} for game victory.</p>
     </div>
-  `);
+  `, true);
 
   document.getElementById('btn-close-guide')?.addEventListener('click', hideModal);
+}
+
+export function showHighScores(): void {
+  if (typeof document === 'undefined' || state.phase !== 'combat') return;
+  const scores = loadHighScores();
+  const format = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const content = openModal(`
+    <div class="flex items-center justify-between gap-2 mb-4">
+      <h2 id="scores-title" class="font-western text-xl sm:text-2xl text-amber-200 font-bold text-shadow-md">HIGH SCORES</h2>
+      <button id="btn-close-scores" class="wood-btn rounded-lg px-3 py-2 text-xs font-bold">CLOSE</button>
+    </div>
+    ${scores.length ? `
+      <div class="rounded-xl bg-amber-950/70 border border-amber-700 overflow-hidden">
+        <table class="w-full text-center tabular-nums" aria-label="Top ten completed runs">
+          <thead class="bg-black/30 text-xs uppercase tracking-wider text-amber-200">
+            <tr><th class="py-2">Rank</th><th>Level</th><th>Date</th></tr>
+          </thead>
+          <tbody class="divide-y divide-amber-200/15">
+            ${scores.map(({level, date}, index) => `
+              <tr class="first:bg-amber-400/15 first:text-yellow-200">
+                <td class="text-sm">${index + 1}</td>
+                <td class="py-1 sm:py-1.5 font-bold">${level}</td>
+                <td class="text-sm">${format.format(new Date(date))}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : `
+      <p class="rounded-xl bg-amber-950/60 px-4 py-6 text-center">
+        No scores yet. Finish a run to see your level here.
+      </p>`}
+    <p class="mt-3 text-center text-sm text-amber-100/85">Your ten best runs on this browser</p>
+  `, true);
+  content?.querySelector('#btn-close-scores')?.addEventListener('click', hideModal);
 }
