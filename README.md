@@ -178,9 +178,9 @@ Set **Settings → Repository → Command source & orca.yaml** to **orca.yaml on
 
 ## Headless Agent Playtesting
 
-Use the [Pi playtest guide](playtest/README.md) for every playtest. DeepSeek Flash (`deepseek/deepseek-flash`) is the default. An explicitly requested comparison can select another model. The selected model makes every decision through the project extension, including targets and drafts. Automated simulations and unit tests do not count as playtests.
+Use the [Pi playtest guide](playtest/README.md) for every playtest. DeepSeek Flash through OpenRouter (`openrouter` provider, `~deepseek/deepseek-flash-latest` model) is the default. An explicitly requested comparison can select another provider or model. The selected model makes every decision through the project extension, including targets and drafts. Automated simulations and unit tests do not count as playtests.
 
-Use a fresh Pi process with `DEADEYE_SINGLE_CAMPAIGN=1` per campaign to prevent accidental resets. Set the requested run count and level cap explicitly. Verify the actual provider, model and tool calls before expanding a run. Report errors, usage and costs alongside completed outcomes. Clearing a lower test cap is an early cap clear. Only clearing level 100 wins the campaign.
+Use a fresh Pi process with `DEADEYE_SINGLE_CAMPAIGN=1` per campaign to prevent accidental resets. Set the requested run count and level cap explicitly. Verify the actual provider, model and tool calls before expanding a run. Jev and Gemini Decision use the extension’s typed-choice classifier driver rather than chat tool calls. Report errors, usage, costs and elapsed time alongside completed outcomes, including cumulative checkpoints at decisions 10, 100 and 200 for cost and latency comparisons. Clearing a lower test cap is an early cap clear. Only clearing level 100 wins the campaign.
 
 ## CI and Pages releases
 

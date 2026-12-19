@@ -1,8 +1,11 @@
-import { StringEnum, Type } from "@earendil-works/pi-ai";
+import { readFileSync } from "node:fs";
+import { StringEnum, Type, type ClassifierContext } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { formatClassifierPlaytestReport, runClassifierPlaytest } from "../../playtest/classifier";
 import { DEFAULT_MAX_LEVEL } from "../../playtest/headless";
 import { createPlaytestToolController } from "../../playtest/pi-controller";
 import type { BatchSimReport, RunTelemetry } from "../../playtest/types";
+import { GAME_LEVEL_CAP } from "../../src/types";
 
 const controller = createPlaytestToolController();
 
@@ -49,7 +52,7 @@ const actTool = defineTool({
     index: Type.Optional(
       Type.Number({
         description:
-          "Move index for 'move'/'tmove', enemy index for 'target', or draft choice 0..2 (or -1 to keep all four equipped powers) for 'pick'",
+          "Move index (required for 'move'/'tmove'), enemy index for 'target', or draft choice 0..2 (required for 'pick', or -1 to keep all four equipped powers)",
       }),
     ),
     targetIndex: Type.Optional(
@@ -116,9 +119,65 @@ const batchSimTool = defineTool({
 });
 
 export default function playtestExtension(pi: ExtensionAPI): void {
+  pi.on("message_start", (event) => {
+    if (event.message.role === "assistant") controller.beginObservation();
+  });
+
   pi.registerTool(newRunTool);
   pi.registerTool(actTool);
   pi.registerTool(batchSimTool);
+
+  pi.registerCommand("playtest-classifier", {
+    description: "Play with an OpenRouter decision model: /playtest-classifier [model-id] [level-cap] [max-decisions]",
+    handler: async (args, ctx) => {
+      const parts = args.trim() ? args.trim().split(/\s+/) : [];
+      if (parts.length > 3) throw new Error("Usage: /playtest-classifier [model-id] [level-cap] [max-decisions]");
+      const modelId = parts[0] ?? "~typesafe/jev-latest";
+      const maxLevel = Number(parts[1] ?? GAME_LEVEL_CAP);
+      const maxDecisions = Number(parts[2] ?? 200);
+      if (!Number.isInteger(maxLevel) || maxLevel < 1 || maxLevel > GAME_LEVEL_CAP) {
+        throw new Error(`Level cap must be an integer from 1 to ${GAME_LEVEL_CAP}.`);
+      }
+      if (!Number.isInteger(maxDecisions) || maxDecisions < 1) {
+        throw new Error("Max decisions must be a positive integer.");
+      }
+      const model = ctx.modelRegistry.findOfType("classifier", "openrouter", modelId);
+      if (!model) throw new Error(`OpenRouter classifier not found: ${modelId}`);
+      const rules = readFileSync(new URL("../../playtest/prompts/playtester-system.md", import.meta.url), "utf8")
+        .split("## Tool Protocol")[0]
+        .trim();
+
+      pi.sendMessage({
+        customType: "deadeye-classifier-start",
+        content: `Starting ${modelId} at level cap ${maxLevel} for at most ${maxDecisions} decisions.`,
+        display: true,
+        details: { modelId, maxLevel, maxDecisions },
+      });
+      const report = await runClassifierPlaytest({
+        modelId,
+        maxLevel,
+        maxDecisions,
+        rules,
+        separateCombatQuestions: modelId.includes("gemini-decision"),
+        allowModelStop: modelId.includes("gemini-decision"),
+        classify: (request) => ctx.modelRegistry.classify(model, request as unknown as ClassifierContext),
+        onCheckpoint: (checkpoint) => {
+          pi.sendMessage({
+            customType: "deadeye-classifier-checkpoint",
+            content: `${modelId} decision ${checkpoint.decision}: $${checkpoint.cost.toFixed(9)} (${checkpoint.totalTokens} tokens, ${(checkpoint.elapsedMs / 1000).toFixed(3)}s)`,
+            display: true,
+            details: { modelId, ...checkpoint },
+          });
+        },
+      });
+      pi.sendMessage({
+        customType: "deadeye-classifier-playtest",
+        content: formatClassifierPlaytestReport(report),
+        display: true,
+        details: report,
+      });
+    },
+  });
 
   pi.registerCommand("playtest-sim", {
     description: "Run a quick 100-run heuristic Monte Carlo balance simulation of Red Rock Redemption (Lv 15 cap)",

@@ -6,7 +6,10 @@ import {
 import type {
   BaselinePolicyName,
   BatchSimReport,
+  DraftOptionSummary,
+  LegalMoveSummary,
   RunTelemetry,
+  StateSnapshot,
   TierPreference,
   TurnActionResult,
 } from './types';
@@ -43,6 +46,13 @@ export interface ToolTextResult<TDetails> {
 
 export interface PlaytestToolControllerOptions {
   isSingleCampaign?: () => boolean;
+  maxDecisions?: number | null;
+}
+
+export interface PlaytestControllerObservation {
+  snapshot: StateSnapshot;
+  legalMoves: LegalMoveSummary[];
+  draftOptions: DraftOptionSummary[];
 }
 
 export interface PlaytestToolController {
@@ -50,6 +60,8 @@ export interface PlaytestToolController {
   act: (params: ActParams) => Promise<ToolTextResult<RunTelemetry | null>>;
   batchSim: (params: BatchSimParams) => Promise<ToolTextResult<BatchSimReport>>;
   runPlaytestSim: (runs?: number) => Promise<BatchSimReport>;
+  observe: () => PlaytestControllerObservation;
+  beginObservation: () => void;
   clearSession: () => void;
 }
 
@@ -72,12 +84,36 @@ function formatTurnResult(res: TurnActionResult, observationOverride?: string): 
   return headerParts.length > 0 ? `${headerParts.join('\n')}\n${obs}` : obs;
 }
 
+function controllerError(active: HeadlessPlaytestSession, error: string): ToolTextResult<RunTelemetry> {
+  const snapshot = active.getSnapshot();
+  const res: TurnActionResult = {
+    ok: false,
+    error,
+    actionSummary: error,
+    events: [],
+    phase: snapshot.phase,
+    encounter: snapshot.level,
+    turnNumber: snapshot.turnNumber,
+    observation: active.formatObservation({ includeBoard: true }),
+  };
+  return {
+    content: [{ type: 'text', text: formatTurnResult(res) }],
+    details: active.getTelemetry(),
+  };
+}
+
 export function createPlaytestToolController(
   opts?: PlaytestToolControllerOptions,
 ): PlaytestToolController {
   const isSingleCampaign =
     opts?.isSingleCampaign ?? (() => process.env.DEADEYE_SINGLE_CAMPAIGN === '1');
+  const envMaxDecisions = Number.parseInt(process.env.DEADEYE_MAX_DECISIONS ?? '', 10);
+  const maxDecisions = opts?.maxDecisions !== undefined
+    ? opts.maxDecisions
+    : Number.isFinite(envMaxDecisions) && envMaxDecisions > 0 ? envMaxDecisions : null;
   let session: HeadlessPlaytestSession | null = null;
+  let actionsSinceObservation = 0;
+  let decisionCount = 0;
 
   function getOrCreateSession(sessionOpts?: {
     includeBoard?: boolean;
@@ -114,6 +150,8 @@ export function createPlaytestToolController(
       }
       const active = getOrCreateSession(sessionOpts);
       const res = active.reset(sessionOpts);
+      actionsSinceObservation = 1;
+      decisionCount = 0;
 
       return {
         content: [{ type: 'text', text: formatTurnResult(res) }],
@@ -135,6 +173,18 @@ export function createPlaytestToolController(
       }
 
       const active = getOrCreateSession({ includeBoard: params.includeBoard });
+      if ((params.action === 'move' || params.action === 'tmove' || params.action === 'pick') && params.index === undefined) {
+        return controllerError(active, `${params.action} requires an explicit index.`);
+      }
+      const isGameAction = params.action !== 'state';
+      if (isGameAction && actionsSinceObservation > 0) {
+        return controllerError(active, 'Multiple game actions in one observation are not allowed. Wait for the next assistant observation.');
+      }
+      if (isGameAction && maxDecisions !== null && decisionCount >= maxDecisions) {
+        return controllerError(active, `Decision limit (${maxDecisions}) reached. Stop and report the decision-limit result.`);
+      }
+      if (isGameAction) actionsSinceObservation += 1;
+
       let res: TurnActionResult;
 
       switch (params.action) {
@@ -193,6 +243,8 @@ export function createPlaytestToolController(
         }
       }
 
+      if (isGameAction && res.ok) decisionCount += 1;
+
       const obsOverride =
         params.includeBoard !== undefined
           ? active.formatObservation({ includeBoard: params.includeBoard })
@@ -202,6 +254,23 @@ export function createPlaytestToolController(
         content: [{ type: 'text', text: formatTurnResult(res, obsOverride) }],
         details: active.getTelemetry(),
       };
+    },
+
+    observe(): PlaytestControllerObservation {
+      if (!session && isSingleCampaign()) {
+        throw new Error('No active campaign. Call newRun with the requested maxLevel first.');
+      }
+      actionsSinceObservation = 0;
+      const active = getOrCreateSession({ includeBoard: true });
+      return {
+        snapshot: active.getSnapshot(),
+        legalMoves: active.getLegalMoves(),
+        draftOptions: active.getDraftOptions(),
+      };
+    },
+
+    beginObservation(): void {
+      actionsSinceObservation = 0;
     },
 
     async batchSim(params: BatchSimParams): Promise<ToolTextResult<BatchSimReport>> {
@@ -221,6 +290,8 @@ export function createPlaytestToolController(
         });
       } finally {
         session = null;
+        actionsSinceObservation = 0;
+        decisionCount = 0;
       }
 
       return {
@@ -240,11 +311,15 @@ export function createPlaytestToolController(
         });
       } finally {
         session = null;
+        actionsSinceObservation = 0;
+        decisionCount = 0;
       }
     },
 
     clearSession(): void {
       session = null;
+      actionsSinceObservation = 0;
+      decisionCount = 0;
     },
   };
 }
