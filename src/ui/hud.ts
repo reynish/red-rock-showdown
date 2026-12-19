@@ -2,7 +2,14 @@ import { SoundFX } from '../audio/sound-fx';
 import { transitionMatch } from '../engine/match';
 import { getTargetEnemy, HERO_BASE_STATS, state } from '../engine/state';
 import { enemySprite } from '../graphics/enemy-sprites';
-import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type HeroAbility } from '../types';
+import {
+  GAME_LEVEL_CAP,
+  MAX_HERO_POWERS,
+  POWER_UNLOCK_INTERVAL,
+  type AbilityTier,
+  type DuelActor,
+  type HeroAbility,
+} from '../types';
 
 const TIER_ROMAN: Record<AbilityTier, string> = {
   1: 'TIER I',
@@ -111,12 +118,35 @@ function describePowerType(ability: HeroAbility): string {
 function powerSupportLabel(ability: HeroAbility): string {
   const labels = [];
   if (ability.support) labels.push('→ ' + ability.support.target);
-  if (ability.boost) labels.push({ atk: 'ATK', maxHp: 'HP', defense: 'DEF', abilityMult: 'PWR' }[ability.boost.stat]);
+  if (ability.boost) labels.push({ nextAttack: 'ATK', maxHp: 'HP', nextDefense: 'DEF', abilityMult: 'PWR' }[ability.boost.stat]);
   return labels.length ? `<span class="ability-support" aria-hidden="true">${labels.join(' · ')}</span>` : '';
 }
 
 function formatBonus(bonus: number): string {
   return String(Math.round(bonus * 10000) / 100);
+}
+
+function describePendingHitBoosts(actor: DuelActor): string[] {
+  const labels: string[] = [];
+  if (actor.pendingHitBoosts.attack) labels.push(`Next hit +${formatBonus(actor.pendingHitBoosts.attack.amount)}%`);
+  if (actor.pendingHitBoosts.defense) labels.push(`Next hit taken -${formatBonus(actor.pendingHitBoosts.defense.amount)}%`);
+  return labels;
+}
+
+function boostStatusText(actor: DuelActor, ability: HeroAbility): string {
+  const boost = ability.boost;
+  if (!boost) return '';
+  if (boost.stat === 'nextAttack') {
+    const charge = actor.pendingHitBoosts.attack;
+    if (charge?.cardId === ability.id) return `Next hit +${formatBonus(charge.amount)}% armed.`;
+    return actor.boostedCards.has(ability.id) ? 'Boost used.' : '';
+  }
+  if (boost.stat === 'nextDefense') {
+    const charge = actor.pendingHitBoosts.defense;
+    if (charge?.cardId === ability.id) return `Next hit -${formatBonus(charge.amount)}% armed.`;
+    return actor.boostedCards.has(ability.id) ? 'Boost used.' : '';
+  }
+  return actor.boostedCards.has(ability.id) ? 'Boost active.' : '';
 }
 
 function renderBonusRow(id: string, duration: string, bonuses: string[]): void {
@@ -130,11 +160,13 @@ function renderBonusRow(id: string, duration: string, bonuses: string[]): void {
 
 function renderHeroBonuses(): void {
   const h = state.hero;
-  const duel = { atk: 0, maxHp: 0, defense: 0, abilityMult: 0 };
-  for (const { stat, amount } of h.boostedCards.values()) duel[stat] += amount;
+  const duel = { maxHp: 0, abilityMult: 0 };
+  for (const { stat, amount } of h.boostedCards.values()) {
+    if (stat === 'maxHp' || stat === 'abilityMult') duel[stat] += amount;
+  }
 
-  // Current stats include both permanent upgrades and this duel's boosts.
-  const atk = h.atk - HERO_BASE_STATS.atk - duel.atk;
+  // Current stats include both permanent upgrades and this duel's durable boosts.
+  const atk = h.atk - HERO_BASE_STATS.atk;
   const hp = h.maxHp - HERO_BASE_STATS.maxHp - duel.maxHp;
   const heal = h.bountyHealPct - HERO_BASE_STATS.bountyHealPct;
   const power = +(h.abilityMult - HERO_BASE_STATS.abilityMult - duel.abilityMult).toFixed(2);
@@ -151,10 +183,9 @@ function renderHeroBonuses(): void {
   renderBonusRow('hero-power-bonuses', 'Stage', support);
 
   const duelBonuses = [];
-  if (duel.atk) duelBonuses.push(`ATK +${duel.atk}`);
   if (duel.maxHp) duelBonuses.push(`Max HP +${duel.maxHp}`);
-  if (duel.defense) duelBonuses.push(`DEF +${formatBonus(duel.defense)}%`);
   if (duel.abilityMult) duelBonuses.push(`Power +${duel.abilityMult.toFixed(2)}×`);
+  duelBonuses.push(...describePendingHitBoosts(h));
   renderBonusRow('hero-duel-bonuses', 'Duel', duelBonuses);
 }
 
@@ -237,7 +268,7 @@ export function renderAbilityTray(): void {
           <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/90 mb-1">
             ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
           </span>
-          <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc} ${state.hero.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
+          <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc} ${boostStatusText(state.hero, ab)}</span>
           ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Stage bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
         </span>
       </button>
@@ -274,10 +305,11 @@ export function renderEnemies(): void {
       const dead = e.hp <= 0;
       const isTarget = target && e.id === target.id;
       const pct = Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100));
+      const pending = dead ? '' : describePendingHitBoosts(e).join(', ');
       return `
         <button type="button" id="enemy-wrap-${e.id}"
              data-enemy-id="${e.id}"
-             aria-label="${e.name}, ${e.hp} of ${e.maxHp} HP${e.shield ? `, ${e.shield} shield` : ''}" aria-pressed="${Boolean(isTarget)}" ${dead ? 'disabled' : ''}
+             aria-label="${e.name}, ${e.hp} of ${e.maxHp} HP${e.shield ? `, ${e.shield} shield` : ''}${pending ? `, ${pending}` : ''}" aria-pressed="${Boolean(isTarget)}" ${dead ? 'disabled' : ''}
              class="enemy-target relative flex flex-col items-center justify-end transition-opacity ${dead ? 'opacity-25 grayscale' : isTarget ? 'z-20' : 'opacity-85 hover:opacity-100 z-10'}">
           ${enemySprite(e.sprite)}
           <span class="block w-[82%] h-2.5 bg-[#1a110b] rounded-full border border-[#1a110b] overflow-hidden -mt-2 z-10">
@@ -326,7 +358,7 @@ export function renderEnemies(): void {
                 <span class="card-tooltip" aria-hidden="true">
                   <span class="block font-western text-xs text-rose-300 mb-0.5">${ab.name}</span>
                   <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/85 mb-0.5">⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS</span>
-                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.enemyDesc} ${target.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
+                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.enemyDesc} ${boostStatusText(target, ab)}</span>
                   ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Team bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
                 </span>
               </button>
@@ -345,8 +377,10 @@ export function renderEnemies(): void {
       if (eAtk) eAtk.textContent = String(target.atk);
       if (eFill) eFill.style.width = `${tPct}%`;
       if (eText) eText.textContent = `${target.hp} / ${target.maxHp}`;
+      renderBonusRow('enemy-duel-bonuses', 'Duel', describePendingHitBoosts(target));
     } else {
       abRow.innerHTML = '';
+      renderBonusRow('enemy-duel-bonuses', 'Duel', []);
     }
   }
 

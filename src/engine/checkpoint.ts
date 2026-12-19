@@ -3,12 +3,12 @@ import { BOUNTY_REWARDS } from '../data/bounties';
 import { enemyIdentity, getEncounterWave } from '../data/enemies';
 import {
   COLS, GAME_LEVEL_CAP, MAX_HERO_POWERS, ROWS, TILE_TYPES,
-  type Enemy, type GameState, type Hero, type PowerBoost,
+  type Enemy, type GameState, type Hero, type HeroAbility, type PendingHitBoosts, type PendingHitCharge, type PowerBoost,
 } from '../types';
 import { findAllValidMoves, findMatches } from './board';
 import type { RestoredRun } from './run';
 import { isStageFinalLevel, stageForEncounter } from './stage';
-import { createPowerBonuses } from './state';
+import { createPendingHitBoosts, createPowerBonuses } from './state';
 
 const VERSION = 1;
 type RestoredGame = RestoredRun;
@@ -21,6 +21,7 @@ function saveActor(actor: Hero | Enemy) {
     lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp,
     abilities: actor.abilities.map(({ id, current }) => ({ id, current })),
     boostedCards: [...actor.boostedCards.keys()],
+    pendingHitBoosts: { ...actor.pendingHitBoosts },
   };
 }
 
@@ -56,8 +57,12 @@ function readBonuses(saved: Hero['powerBonuses']) {
   return bonuses;
 }
 
-function readActor(saved: ReturnType<typeof saveActor>) {
-  const { lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp } = saved;
+const LEGACY_ATK_BOOST = 4;
+const LEGACY_DEFENSE_BOOST = 0.10;
+
+function readActor(saved: ReturnType<typeof saveActor>, combat: boolean) {
+  const { lv, hp, maxHp, shield, abilityMult, provisionalHp } = saved;
+  let { atk, defense } = saved;
   check(integer(lv, 1, GAME_LEVEL_CAP) && integer(maxHp, 1) && integer(hp, 0, maxHp));
   check(integer(atk, 1) && integer(shield) && integer(provisionalHp, 0, hp));
   check(Number.isFinite(abilityMult) && abilityMult >= 1 && Number.isFinite(defense) && defense >= 0);
@@ -75,7 +80,56 @@ function readActor(saved: ReturnType<typeof saveActor>) {
     check(boost && !boostedCards.has(id));
     boostedCards.set(id, boost);
   }
-  return { lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp, abilities, boostedCards };
+
+  let pendingHitBoosts: PendingHitBoosts;
+  if (saved.pendingHitBoosts === undefined) {
+    // Pre-#22 v1 saves baked +4 ATK or +10% DR into stats for each used hit-boost card.
+    // Unwind only those temporary offsets once, keeping permanent progression intact.
+    let legacyAttackCard: string | null = null;
+    let legacyDefenseCard: string | null = null;
+    for (const [id, boost] of boostedCards) {
+      if (boost.stat === 'nextAttack') {
+        atk -= LEGACY_ATK_BOOST;
+        legacyAttackCard ??= id;
+      } else if (boost.stat === 'nextDefense') {
+        defense = Math.max(0, Number((defense - LEGACY_DEFENSE_BOOST).toFixed(10)));
+        legacyDefenseCard ??= id;
+      }
+    }
+    check(integer(atk, 1) && Number.isFinite(defense) && defense >= 0);
+    pendingHitBoosts = combat
+      ? {
+          attack: legacyAttackCard ? { cardId: legacyAttackCard, amount: 0.5 } : null,
+          defense: legacyDefenseCard ? { cardId: legacyDefenseCard, amount: 0.5 } : null,
+        }
+      : createPendingHitBoosts();
+  } else {
+    pendingHitBoosts = readPendingHitBoosts(saved.pendingHitBoosts, abilities, boostedCards, combat);
+  }
+  return { lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp, abilities, boostedCards, pendingHitBoosts };
+}
+
+function readPendingHitBoosts(
+  saved: unknown,
+  abilities: readonly HeroAbility[],
+  boostedCards: ReadonlyMap<string, PowerBoost>,
+  combat: boolean,
+): PendingHitBoosts {
+  check(saved !== null && typeof saved === 'object' && !Array.isArray(saved));
+  const raw = saved as Partial<Record<keyof PendingHitBoosts, unknown>>;
+  const readCharge = (value: unknown, stat: 'nextAttack' | 'nextDefense'): PendingHitCharge | null => {
+    if (value === null) return null;
+    check(combat && typeof value === 'object' && !Array.isArray(value));
+    const { cardId, amount } = value as Partial<PendingHitCharge>;
+    check(typeof cardId === 'string' && boostedCards.has(cardId));
+    check(abilities.some(card => card.id === cardId && card.boost?.stat === stat));
+    check(typeof amount === 'number' && Number.isFinite(amount) && amount > 0 && amount < 1);
+    return { cardId, amount };
+  };
+  return {
+    attack: readCharge(raw.attack ?? null, 'nextAttack'),
+    defense: readCharge(raw.defense ?? null, 'nextDefense'),
+  };
 }
 
 // Construct a complete candidate before changing live state. Never merge raw
@@ -94,7 +148,7 @@ export function decodeCheckpoint(raw: string): RestoredGame | null {
     if (combat) check(!findMatches(board).matchedList.length && findAllValidMoves(board).length);
 
     const hero = {
-      ...readActor(saved.hero),
+      ...readActor(saved.hero, combat),
       bountyHealPct: saved.hero.bountyHealPct,
       powerBonuses: readBonuses(saved.hero.powerBonuses),
     };
@@ -104,7 +158,7 @@ export function decodeCheckpoint(raw: string): RestoredGame | null {
     check(Array.isArray(saved.enemies) && saved.enemies.length === wave.length);
     const enemies = saved.enemies.map((enemy, i) => {
       check(typeof enemy.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(enemy.id) && enemy.lv === encounter);
-      return { ...enemyIdentity(wave[i]), ...readActor(enemy), id: enemy.id };
+      return { ...enemyIdentity(wave[i]), ...readActor(enemy, combat), id: enemy.id };
     });
     check(new Set(enemies.map(enemy => enemy.id)).size === enemies.length);
     const targetEnemyId = combat ? saved.targetEnemyId : null;

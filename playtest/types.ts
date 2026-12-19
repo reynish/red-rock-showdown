@@ -1,4 +1,4 @@
-import type { AbilityColor, AbilityTier, GamePhase, HeroAbility } from '../src/types';
+import type { AbilityColor, AbilityTier, GamePhase, HeroAbility, PendingHitBoosts } from '../src/types';
 
 export type BaselinePolicyName = 'heuristic' | 'random';
 export type TierPreference = 'any' | 'tier1' | 'tier2' | 'tier3';
@@ -51,7 +51,10 @@ export interface DraftOptionSummary {
 }
 
 type PowerSnapshot = Pick<HeroAbility,
-  'id' | 'name' | 'tier' | 'color' | 'current' | 'max' | 'hasDirectEffect' | 'support' | 'boost'> & { boostActive: boolean };
+  'id' | 'name' | 'tier' | 'color' | 'current' | 'max' | 'hasDirectEffect' | 'support' | 'boost'> & {
+    boostActive: boolean;
+    boostArmed: boolean;
+  };
 
 export interface StateSnapshot {
   level: number;
@@ -69,6 +72,7 @@ export interface StateSnapshot {
     provisionalHp: number;
     bountyHealPct: number;
     abilityMult: number;
+    pendingHitBoosts: PendingHitBoosts;
     powerBonuses: Record<AbilityColor, number>;
     powers: (PowerSnapshot & { slot: number })[];
   };
@@ -84,6 +88,7 @@ export interface StateSnapshot {
     defense: number;
     provisionalHp: number;
     abilityMult: number;
+    pendingHitBoosts: PendingHitBoosts;
     isTarget: boolean;
     abilities: PowerSnapshot[];
   }[];

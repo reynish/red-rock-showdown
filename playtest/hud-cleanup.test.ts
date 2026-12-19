@@ -70,6 +70,7 @@ async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Pro
     'ability-tray',
     'enemy-stage',
     'enemy-power-bonuses',
+    'enemy-duel-bonuses',
     'enemy-shield-badge',
     'enemy-ability-row',
     'enemy-name',
@@ -225,12 +226,13 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
     state.turn = 'player';
     chargeMatchedCards({ gold: 6 });
     await fireReadyAbilities();
-    assert.equal(el['hero-atk-val'].textContent, '22');
+    assert.equal(el['hero-atk-val'].textContent, '18');
     assert.equal(el['hero-hp-text'].textContent, '210 / 210');
-    assert.equal(el['hero-bonuses'].textContent, 'Heal 15% · Power 1.20× · DEF 10%');
+    assert.equal(el['hero-bonuses'].textContent, 'Heal 15% · Power 1.20×');
     assert.ok(el['hero-run-bonuses'].hidden);
-    assert.equal(bonusText(el['hero-duel-bonuses']), 'Duel · ATK +4 · Max HP +30 · DEF +10% · Power +0.20×');
+    assert.equal(bonusText(el['hero-duel-bonuses']), 'Duel · Max HP +30 · Power +0.20× · Next hit +50% · Next hit taken -50%');
     assert.equal(el['ability-tray'].innerHTML.includes('Boost active.'), true);
+    assert.equal(el['ability-tray'].innerHTML.includes('armed.'), true);
 
     // Leave hero at lethal range, then let enemy activate boosts and kill hero in one pass.
     h.hp = 5;

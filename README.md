@@ -41,7 +41,7 @@ Each of the three offers independently rolls a tier first, then picks uniformly 
 
 Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. Match four or more tiles or intersect lines for another turn. Clear level 100 to win.
 
-The hero panel groups active bonuses by duration. **Run** shows bounty upgrades and ATK from keeping a full tray. **Stage** shows support by color for the current five levels. **Duel** shows first-cast boosts for the current fight.
+The hero panel groups active bonuses by duration. **Run** shows bounty upgrades and ATK from keeping a full tray. **Stage** shows support by color for the current five levels. **Duel** shows durable first-cast boosts and armed next-hit charges for the current fight; the focused outlaw’s panel shows its armed next-hit charges, and outlaw portraits list any pending charges in their labels.
 
 ### Settings and high scores
 
@@ -61,10 +61,10 @@ Gameplay is nested in four levels, from the whole campaign down to a single swap
 
 - **Run** ([run.ts](src/engine/run.ts)) — `active` (combat or draft) or ended (`victory` / `defeat`). `bootGame()` always dispatches `BOOT`: a validated v1 checkpoint resumes at player-ready combat or the pending draft, while a missing or invalid save (`BOOT(null)`) starts a fresh run at level 1. Reset requires idle combat plus confirmation (`CONFIRM_RESET`), and Play Again requires an ended run; both abandon or replace the run without scoring, as does `NEW_RUN`. Only uncapped defeats and uncapped level 100 clears record a high score and one analytics event. Lower caps end in an immediate cap clear without a draft or score.
 - **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Winning levels 1–4 of a stage opens a bounty draft; winning level 5 clears hero color support before HUD refresh and opens a power draft. Crossing into the next stage on draft pick also clears hero support. Bounty picks apply first, then heal from updated max HP and rate; power picks validate matching-color replacement, open-slot append, or lowest-tier default, keep requires four cards (+35% HP, +3 ATK), and cancelling replacement keeps the same offers (`CANCEL_REPLACEMENT`).
-- **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Entry resets duel boosts, hero shield and charge, enemy support, offers, selection, extra-turn flag, side and AP while carrying hero HP, level and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); noncombat phases stop resolution without re-emitting outcomes. Both browser HUD clicks and headless calls use `TARGET`, which requires combat and a living enemy, works while busy, preserves focus and select sound, and never saves.
-- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). `combat.ts` holds the live `TurnState` and a runtime resolution epoch. Only an idle player in combat can swap, and `SWAP`/`MOVE` require integer in-bounds orthogonally adjacent cells; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, charges cards, refills and checks the match. Casting fires ready waves and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power creates new matches (retaining `pendingExtraTurn`). Settling consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or switches sides and sets AP to 1. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints. Boot, encounter entry (including draft picks), reset and replay reset turn authority to `player_ready` and invalidate the epoch so any suspended async chain stops after its current wait without mutating the new run.
+- **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Entry (via Stage) clears durable duel boosts, pending next-hit charges, unspent temporary HP and legacy defense before resetting hero shield and charge, enemy support, offers, selection, extra-turn flag, side and AP while carrying hero HP, level and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); Stage clears boosts and unused hit charges on both win and loss. Noncombat phases stop resolution without re-emitting outcomes. Both browser HUD clicks and headless calls use `TARGET`, which requires combat and a living enemy, works while busy, preserves focus and select sound, and never saves.
+- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). `combat.ts` holds the live `TurnState` and a runtime resolution epoch. Only an idle player in combat can swap, and `SWAP`/`MOVE` require integer in-bounds orthogonally adjacent cells; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls (consuming the attacker’s pending +50% hit charge on the first hit), charges cards, refills and checks the match. Casting fires ready waves—applying support and durable stat boosts across the wave before direct effects, then arming single-use next-hit charges as each granting cast finishes—and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power creates new matches (retaining `pendingExtraTurn`). Settling consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or switches sides and sets AP to 1. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints. Boot, encounter entry (including draft picks), reset and replay reset turn authority to `player_ready` and invalidate the epoch so any suspended async chain stops after its current wait without mutating the new run.
 
-Checkpoints (version 1 on disk) are written on match entry, settled player control (including extras), and pending drafts. Reloading mid-resolution resumes the last settled checkpoint.
+Checkpoints (version 1 on disk) are written on match entry, settled player control (including extras), and pending drafts. Reloading mid-resolution resumes the last settled checkpoint, including armed next-hit charges and their source card IDs on both sides. Older pre-#22 v1 combat saves (which baked +4 ATK or 10% damage reduction into stats) unwind only those temporary offsets once on load, arm the equivalent single-use next-hit charge for the resumed duel, and leave permanent ATK and already-settled drafts untouched across save round trips and subsequent encounters.
 
 ### Run state diagram
 
@@ -107,12 +107,12 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Playing : ENTER [integer encounter 1 to 100] / set stage, save BEST if higher, reset support if stage changed, enter match and save
+    [*] --> Playing : ENTER [integer encounter 1 to 100] / clear boosts and hit charges, set stage, save BEST if higher, reset support if stage changed, enter match and save
     Playing --> Playing : CHECK continue
-    Playing --> AwaitBounty : CHECK won [below effective cap and not fifth level] / lock, clear boosts, victory sound, save BEST, roll 3 bounties, save
-    Playing --> AwaitPower : CHECK won [below effective cap and fifth level] / lock, reset stage support, clear boosts, victory sound, save BEST, roll 3 powers, save
-    Playing --> Ended : CHECK won [encounter at least effective cap] / lock, reset stage support if fifth level, clear boosts, save BEST, no offers
-    Playing --> Ended : CHECK lost / clear boosts, render HUD, lock, no stage-support reset
+    Playing --> AwaitBounty : CHECK won [below effective cap and not fifth level] / lock, clear boosts and hit charges, victory sound, save BEST, roll 3 bounties, save
+    Playing --> AwaitPower : CHECK won [below effective cap and fifth level] / lock, reset stage support, clear boosts and hit charges, victory sound, save BEST, roll 3 powers, save
+    Playing --> Ended : CHECK won [encounter at least effective cap] / lock, reset stage support if fifth level, clear boosts and hit charges, save BEST, no offers
+    Playing --> Ended : CHECK lost / clear boosts and hit charges, render HUD, lock, no stage-support reset
     AwaitBounty --> Playing : PICK_BOUNTY [valid index and encounter below 100] / apply bounty, heal from updated stats, lv + 1, enter next level
     AwaitPower --> Playing : PICK_POWER take [encounter below 100, valid offer and legal slot] / equip, heal 20%, lv + 1, enter next level
     AwaitPower --> Playing : PICK_POWER keep [encounter below 100, choice -1 and 4 powers equipped] / heal 35%, +3 ATK, lv + 1, enter next level
@@ -141,6 +141,8 @@ stateDiagram-v2
         CHECK outside combat stops resolution with no writes or repeated outcome.
         TARGET is allowed while busy and never changes turn or AP.
         Death retargets the first living enemy, or null when all are dead.
+        Stage entry and Stage CHECK clear durable boosts, pending hit charges,
+        unspent temporary HP and legacy defense via CLEAR_DUEL_BOOSTS.
     end note
 ```
 
@@ -152,8 +154,9 @@ stateDiagram-v2
     PlayerReady --> SwapAnimating : SWAP [combat, player side, not busy, integer in-bounds adjacent cells] / lock, clear selection, swap and animate
     SwapAnimating --> PlayerReady : VALIDATED invalid / invalid FX, reverse swap, unlock, no turn, AI or save
     SwapAnimating --> Clearing : VALIDATED valid / combo 0, earnedExtraTurn false
-    Clearing --> Clearing : CLEAR [matches found] / combo + 1, latch 4+ or intersection extra, skulls, charge, refill, check match
+    Clearing --> Clearing : CLEAR [matches found] / combo + 1, latch 4+ or intersection extra, skulls consume first-hit boost, charge, refill, check match
     Clearing --> Casting : EMPTY [no matches]
+    Casting --> Casting : ready wave cast / support and durable boosts pre-wave, arm next-hit charge after granting cast
     Casting --> Clearing : NEW_MATCHES [power created matches] / fresh combo and earnedExtraTurn, keep pendingExtraTurn
     Casting --> Handoff : SETTLED [earnedExtraTurn or pendingExtraTurn] / keep side, consume flag, write AP capped at 4 even at saturation
     Casting --> Handoff : SETTLED [no extra source] / switch side, AP 1
@@ -181,11 +184,15 @@ Each card has as many distinct properties as its tier. The cost depends only on 
 
 - **Direct** effects repeat every cast. Damage uses the caster’s ATK and healing uses maximum HP.
 - **Support** stacks on every cast. Only direct effects of the target color benefit. All ready support applies before direct effects in that wave, regardless of slot order. Hero support lasts through the stage boss and resets before the power draft, even if you keep your cards. For example, support earned at level 6 still applies at level 10 and expires before level 11. Outlaws share bonuses for the fight.
-- **Boosts** apply to the caster once per card per duel. All fresh duel boosts in a ready wave apply to their casters before any direct effect in that wave, regardless of slot order, while remaining isolated to each card’s caster. Choose from +4 ATK, 10 percentage points of damage reduction, +0.20× power multiplier or +30 current and maximum HP. Damage reduction applies before shield, then temporary HP absorbs damage before regular HP. Unspent temporary HP and all boosts expire before rewards.
+- **Boosts** trigger on the caster’s first cast of each card per duel, isolated to that caster. **Durable stat boosts** (+0.20× power multiplier or +30 current and maximum HP) apply across the ready wave before any direct effect in that wave, regardless of slot order. **Single-use next-hit boosts** arm **after the granting cast finishes**:
+  - **ATK** arms **+50% damage** on the caster’s next outgoing damaging hit.
+  - **DEF** arms **−50% damage** on the caster’s next incoming damaging hit, applied before shield absorption.
+
+  Both skull and ability damage qualify. A granting cast never buffs its own direct hit; a boost-only card in an earlier slot can arm a later card in the same wave, while a boost in a later slot leaves its charge for a subsequent hit. Only the **first eligible hit** consumes a charge—multi-hit attacks (such as a Tonic volley across three outlaws or High Noon’s primary hit and spillover) apply the modifier only to the first eligible hit, and later hits deal normal damage. Each caster holds at most one pending charge per hit type, tracked to the exact card that armed it: card tooltips, inspected power details and headless observations show that card as armed, other already-cast same-stat cards as used, and uncast cards as available. Hero and outlaw HUD trays refresh immediately when a charge is armed or consumed, and dead outlaws do not advertise pending charges. All damage multipliers (skull size/combo, power and color support, +50% outgoing, defense, −50% incoming) apply before a single deterministic `Math.max(1, Math.round(...))`, then shield absorbs before temporary HP and regular HP. Unspent temporary HP, unused hit charges and all boosts expire before rewards and at match end.
 
 ### Color pairs
 
-Every source can support all four other colors. Read each row across for the **Tier III boost** attached to each target. The same pairs exist as Tier I support only and Tier II direct plus support.
+Every source can support all four other colors. Read each row across for the **Tier III boost** attached to each target (`ATK` = +50% next outgoing hit, `Defense` = −50% next incoming hit, `Power` = +0.20× power multiplier, `HP` = +30 current and max HP). The same pairs exist as Tier I support only and Tier II direct plus support.
 
 | Source ↓ / Target → | Gold | Star | Cactus | Tonic | Dynamite |
 |---|---|---|---|---|---|
@@ -308,7 +315,7 @@ npm ci
 npm run dev           # Start local Vite dev server
 npm run build         # Type-check game and playtests, then bundle to dist/
 npm run playtest:check # Type-check the headless playtest harness
-npm test  # Check shared card parity, boosts, support order, progression, save recovery and scores
+npm test  # Check shared card parity, next-hit and durable boosts, support order, progression, save recovery and scores
 npm run preview       # Preview production build locally
 ```
 

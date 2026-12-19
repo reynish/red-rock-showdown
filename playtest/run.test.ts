@@ -413,7 +413,8 @@ test('fixed v1 combat and draft fixtures resume without rerolls, double boosts o
       assert.equal(state.hero.hp, 210);
       assert.equal(state.hero.provisionalHp, 30);
       assert.deepEqual([...state.hero.boostedCards.keys()], ['dust_cloak_boost_maxHp']);
-      assert.equal(state.enemies[0].atk, 12, 'enemy ATK boost already included once');
+      assert.equal(state.enemies[0].atk, 8, 'legacy enemy +4 ATK boost unwound once on resume');
+      assert.deepEqual(state.enemies[0].pendingHitBoosts.attack, { cardId: 'snap_shot_boost_atk', amount: 0.5 });
       assert.equal(state.targetEnemyId, saved.targetEnemyId);
       assert.ok(state.enemies.some(e => e.id === state.targetEnemyId && e.hp > 0));
     } else {
@@ -422,11 +423,30 @@ test('fixed v1 combat and draft fixtures resume without rerolls, double boosts o
       assert.ok(trace.includes(`reward:${phase}`));
     }
 
-    // Round-trip the resumed state through encode -> decode -> encode with identical v1 data.
+    // Round-trip the resumed state through encode -> decode -> encode with identical v1 data,
+    // migrating pre-#22 combat saves to permanent stats plus source-attributed pending charges.
     const encoded = encodeCheckpoint(state);
     const decodedAgain = decodeCheckpoint(encoded);
     assert.ok(decodedAgain);
-    assert.deepEqual(JSON.parse(encodeCheckpoint({ ...state, ...decodedAgain })), JSON.parse(raw));
+    const saved = JSON.parse(raw);
+    const migrated = {
+      ...saved,
+      hero: { ...saved.hero, pendingHitBoosts: { attack: null, defense: null } },
+      enemies: saved.enemies.map((enemy: { boostedCards: string[]; atk: number }) => {
+        const legacyAtkId = phase === 'combat'
+          ? enemy.boostedCards.find(id => id === 'snap_shot_boost_atk')
+          : undefined;
+        return {
+          ...enemy,
+          atk: legacyAtkId ? enemy.atk - 4 : enemy.atk,
+          pendingHitBoosts: {
+            attack: legacyAtkId ? { cardId: legacyAtkId, amount: 0.5 } : null,
+            defense: null,
+          },
+        };
+      }),
+    };
+    assert.deepEqual(JSON.parse(encodeCheckpoint({ ...state, ...decodedAgain })), migrated);
   }
 });
 

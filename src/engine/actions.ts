@@ -3,7 +3,7 @@ import { applyGravityAndRefill } from './board';
 import { currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
-import { renderEnemies, renderHeroHUD } from '../ui/hud';
+import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
 
 export function calculateSkullDamage(atk: number, skulls: number, combo = 1): number {
   if (skulls < 3) return 0;
@@ -12,36 +12,53 @@ export function calculateSkullDamage(atk: number, skulls: number, combo = 1): nu
   return atk * sizeMult * comboMult;
 }
 
-export function calculateHitDamage(amount: number, defense = 0): number {
-  return Math.max(1, Math.round(amount * (1 - defense)));
+export function calculateHitDamage(
+  amount: number,
+  defense = 0,
+  outgoingBoost: number | null = null,
+  incomingBoost: number | null = null,
+): number {
+  const outgoingMult = outgoingBoost === null ? 1 : 1 + outgoingBoost;
+  const incomingMult = incomingBoost === null ? 1 : 1 - incomingBoost;
+  return Math.max(1, Math.round(amount * outgoingMult * (1 - defense) * incomingMult));
 }
 
-function takeHit(actor: Hero | Enemy, amount: number) {
-  const hit = calculateHitDamage(amount, actor.defense);
-  const absorbed = Math.min(actor.shield, hit);
+function takeHit(target: Hero | Enemy, amount: number, source?: Hero | Enemy) {
+  const outgoing = source && source.hp > 0 ? source.pendingHitBoosts.attack : null;
+  const incoming = target.pendingHitBoosts.defense;
+  const hit = calculateHitDamage(amount, target.defense, outgoing?.amount ?? null, incoming?.amount ?? null);
+  if (source && outgoing) source.pendingHitBoosts.attack = null;
+  if (incoming) target.pendingHitBoosts.defense = null;
+  const absorbed = Math.min(target.shield, hit);
   const dmg = hit - absorbed;
-  actor.shield -= absorbed;
-  actor.provisionalHp = Math.max(0, actor.provisionalHp - dmg);
-  actor.hp = Math.max(0, actor.hp - dmg);
+  target.shield -= absorbed;
+  target.provisionalHp = Math.max(0, target.provisionalHp - dmg);
+  target.hp = Math.max(0, target.hp - dmg);
   return { dmg, absorbed };
 }
 
-export function dealDamageToEnemy(enemy: Enemy | null, amount: number): void {
-  if (!enemy || enemy.hp <= 0) return;
-  const { dmg, absorbed } = takeHit(enemy, amount);
+export function dealDamageToEnemy(enemy: Enemy | null, amount: number, source?: Hero | Enemy): void {
+  if (!enemy || enemy.hp <= 0 || amount <= 0) return;
+  const { dmg, absorbed } = takeHit(enemy, amount, source);
   triggerHeroShootAnim();
   if (enemy.hp === 0 && enemy.id === state.targetEnemyId) {
     getTargetEnemy();
   }
   renderEnemies();
+  if (source === state.hero) {
+    renderHeroHUD();
+    renderAbilityTray();
+  }
   showHit(`enemy-wrap-${enemy.id}`, dmg, absorbed);
 }
 
-export function dealDamageToHero(amount: number): void {
-  if (state.hero.hp <= 0) return;
-  const { dmg, absorbed } = takeHit(state.hero, amount);
+export function dealDamageToHero(amount: number, source?: Hero | Enemy): void {
+  if (state.hero.hp <= 0 || amount <= 0) return;
+  const { dmg, absorbed } = takeHit(state.hero, amount, source);
   showHit('hero-sprite-wrap', dmg, absorbed);
   renderHeroHUD();
+  renderAbilityTray();
+  if (source) renderEnemies();
 }
 
 export async function destroyRandomArea(size: 2 | 3, epoch = currentResolutionEpoch()): Promise<void> {

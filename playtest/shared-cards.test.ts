@@ -37,7 +37,7 @@ test('all 95 cards mirror damage, defense, support, charge and turn effects in a
       await fireReadyAbilities();
       assert.equal(power.current, 2);
       outcomes.push([target.hp, actor.hp, actor.maxHp, actor.provisionalHp, actor.atk,
-        actor.abilityMult, actor.defense, actor.shield, power.current, ally.current,
+        actor.abilityMult, actor.defense, actor.shield, actor.pendingHitBoosts, power.current, ally.current,
         state.pendingExtraTurn, turn === 'player' ? state.hero.powerBonuses : state.enemyPowerBonuses]);
     }
     assert.deepEqual(outcomes[0], outcomes[1], id);
@@ -136,15 +136,24 @@ for (const side of ['player', 'enemy'] as const) {
     for (let cast = 0; cast < 2; cast++) {
       chargeMatchedCards({ gold: 6 });
       await fireReadyAbilities();
-      assert.deepEqual([actor.atk, actor.abilityMult, actor.defense, actor.hp, actor.maxHp], [30, 1.7, 0.1, 110, 270]);
+      assert.deepEqual([actor.atk, actor.abilityMult, actor.defense, actor.hp, actor.maxHp], [26, 1.7, 0, 110, 270]);
+      assert.deepEqual(actor.pendingHitBoosts, {
+        attack: { cardId: 'snap_shot_boost_atk', amount: 0.5 },
+        defense: { cardId: 'snap_shot_boost_defense', amount: 0.5 },
+      });
     }
     if (side === 'player') dealDamageToHero(20);
     else dealDamageToEnemy(enemy, 20);
-    assert.deepEqual([actor.shield, actor.hp, actor.provisionalHp], [0, 97, 17]);
+    assert.deepEqual([actor.shield, actor.hp, actor.provisionalHp], [0, 105, 25]);
+    assert.deepEqual(actor.pendingHitBoosts, {
+      attack: { cardId: 'snap_shot_boost_atk', amount: 0.5 },
+      defense: null,
+    });
     startEncounter(21);
     assert.deepEqual([actor.atk, actor.abilityMult, actor.defense, actor.hp, actor.maxHp, actor.provisionalHp],
       [26, 1.5, 0, 80, 240, 0]);
     assert.equal(actor.boostedCards.size, 0);
+    assert.deepEqual(actor.pendingHitBoosts, { attack: null, defense: null });
   });
 }
 

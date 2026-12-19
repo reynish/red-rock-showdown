@@ -309,11 +309,14 @@ export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Prom
     const ready = pending.filter(({ card }) => card.current >= card.max);
     if (!ready.length) break;
     pending = pending.filter(({ card }) => card.current < card.max);
-    // Credit the entire side's simultaneous support and fresh duel boosts before any direct effect.
+    // Credit simultaneous support and durable stat boosts before any direct effect.
+    // Single-use hit boosts arm when their own granting cast finishes.
     for (const { card, caster } of ready) {
       card.current = Math.min(card.max - 1, card.current - card.max);
       applyPowerSupport(card, caster);
-      applyDuelBoost(card, caster);
+      if (card.boost?.stat === 'abilityMult' || card.boost?.stat === 'maxHp') {
+        applyDuelBoost(card, caster);
+      }
     }
     if (state.turn === 'player') {
       renderHeroHUD();
@@ -434,11 +437,16 @@ async function runTurnChain(epoch: number): Promise<void> {
       if (counts.skull) {
         SoundFX.gunshot();
         if (state.turn === 'player') {
-          dealDamageToEnemy(getTargetEnemy(), calculateSkullDamage(state.hero.atk, counts.skull, activeTurn.combo));
+          dealDamageToEnemy(
+            getTargetEnemy(),
+            calculateSkullDamage(state.hero.atk, counts.skull, activeTurn.combo),
+            state.hero,
+          );
         } else {
           const living = state.enemies.filter(enemy => enemy.hp > 0);
           const avgAtk = living.reduce((sum, enemy) => sum + enemy.atk, 0) / Math.max(1, living.length);
-          dealDamageToHero(calculateSkullDamage(avgAtk, counts.skull, activeTurn.combo));
+          const shooter = living.find(enemy => enemy.pendingHitBoosts.attack !== null);
+          dealDamageToHero(calculateSkullDamage(avgAtk, counts.skull, activeTurn.combo), shooter);
         }
       }
 
