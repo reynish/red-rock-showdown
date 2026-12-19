@@ -568,6 +568,8 @@ body {
 #hero-hp-fill { display: block; }
 @media (max-width: 520px), (max-height: 520px) {
   .hero-stats { font-size: 12px; }
+  .hero-stats-line { gap: 2px; padding-inline: 2px; }
+  .hero-effect { padding-inline: 2px; text-transform: none; }
   #hero-name { display: none; }
 }
 
@@ -616,6 +618,8 @@ body {
   .ability-name { font-family: 'Oswald', sans-serif; font-weight: bold; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+  .hero-stats-cue span { display: none; }
+  .hero-effect { padding-inline: 1px; }
   .arena { --cards: 58px; padding-bottom: 4px; }
   .board-area { gap: 3px; }
   #ability-tray { gap: 4px; }
@@ -703,3 +707,25 @@ body {
   color: #fff1c6;
   text-shadow: 0 1px 2px #210f0b;
 }
+
+#modal-card:has(#hero-stats-title) { max-width: 25rem; padding: 16px; }
+.hero-stat-list {
+  max-height: calc(90dvh - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px 4px;
+  font: 16px/1.5 'Oswald', sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: #241209bf;
+  border-radius: 6px;
+}
+.hero-stat-list h3 {
+  padding: 6px 0 2px;
+  color: #ffda83;
+  border-bottom: 1px solid #b78049;
+  text-transform: uppercase;
+}
+.hero-stat-list dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
+.hero-stat-list dt::first-letter { text-transform: uppercase; }
+.hero-stat-list dd { text-align: right; color: #bcf8e9; }
+#modal-card:has(#hero-stats-title) :focus-visible { outline: 2px solid #ffdf89; outline-offset: 2px; }

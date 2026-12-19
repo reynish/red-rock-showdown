@@ -1,3 +1,4 @@
+import { summarizeHero } from './hero-display';
 import { legalPowerSlots, POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
 import { loadHighScores } from '../engine/scores';
 import { transitionStage } from '../engine/stage';
@@ -90,6 +91,56 @@ export function openModal(html: string, dismissible = false): HTMLElement | null
   } : null;
   content.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   return content;
+}
+
+export function showHeroStats(): void {
+  if (typeof document === 'undefined' || state.phase !== 'combat' || state.isBusy ||
+      state.turn !== 'player' || state.dragStart) return;
+
+  const { hp, maxHp, atk, shield, defense, abilityMult, run, stageSupport, match } = summarizeHero(state.hero);
+  const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
+  const support = Object.entries(stageSupport).filter(([, bonus]) => bonus > 0);
+  const section = (title: string, rows: [string, string | number][]) => `
+    <h3>${title}</h3>
+    <dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join('')}</dl>`;
+  const content = openModal(`
+    <div class="flex items-center justify-between gap-2 mb-2">
+      <h2 id="hero-stats-title" class="font-western text-lg text-amber-100">The Stranger</h2>
+      <button class="wood-btn rounded-lg min-h-11 px-3 font-bold">Close</button>
+    </div>
+    <div class="hero-stat-list" tabindex="0" role="region" aria-label="Hero stats">
+      ${section('Current stats', [
+        ['HP', `${hp} / ${maxHp}`], ['ATK', atk], ['Power', `×${abilityMult.toFixed(2)}`],
+        ['Shield', shield], ['Damage reduction', percent(defense)],
+      ])}
+      ${section('This run', [
+        ['Max HP', run.maxHp], ['ATK', run.atk], ['Power', `×${run.abilityMult.toFixed(2)}`],
+        ['After bounty pick', `Heal ${run.bountyHealPct}% of max HP`],
+      ])}
+      ${section('Color support this stage', support.length
+        ? support.map(([color, bonus]) => [color, `+${percent(bonus)}`])
+        : [['Active colors', 'None']])}
+      ${section('Boosts this match', [
+        ['ATK', `+${match.atk}`], ['Max HP', `+${match.maxHp}`],
+        ['Provisional HP left', match.provisionalHp], ['Power', `+${match.abilityMult.toFixed(2)}×`],
+        ['Damage reduction', `+${percent(match.defense)}`],
+      ])}
+    </div>
+  `, true);
+  if (!content) return;
+  returnFocus = document.getElementById('btn-hero-stats');
+  const close = content.querySelector('button');
+  const list = content.querySelector<HTMLElement>('.hero-stat-list');
+  close?.addEventListener('click', hideModal);
+  // Keep the two tab stops inside this dialog, including reverse navigation.
+  if (!close || !list) return;
+  const cycleFocus = (event: KeyboardEvent) => {
+    if (event.key !== 'Tab') return;
+    event.preventDefault();
+    (document.activeElement === close ? list : close).focus();
+  };
+  close.addEventListener('keydown', cycleFocus);
+  list.addEventListener('keydown', cycleFocus);
 }
 
 export function showBountyModal(

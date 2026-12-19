@@ -2,7 +2,7 @@ import { SoundFX } from '../audio/sound-fx';
 import { transitionMatch } from '../engine/match';
 import { getTargetEnemy, state } from '../engine/state';
 import { enemySprite } from '../graphics/enemy-sprites';
-import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type HeroAbility } from '../types';
+import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type Hero, type Enemy, type HeroAbility } from '../types';
 import { summarizeHero } from './hero-display';
 
 const TIER_ROMAN: Record<AbilityTier, string> = {
@@ -116,6 +116,24 @@ function powerSupportLabel(ability: HeroAbility): string {
   return labels.length ? `<span class="ability-support" aria-hidden="true">${labels.join(' · ')}</span>` : '';
 }
 
+function powerScaling(card: HeroAbility, actor: Hero | Enemy, bonus: number): string {
+  const base = card.scaling;
+  if (!base) return '';
+  const factors = [
+    actor.abilityMult !== 1 && `Power ×${actor.abilityMult.toFixed(2)}`,
+    bonus && `${card.color.toUpperCase()} ×${(1 + bonus).toFixed(2)}`,
+  ].filter(Boolean);
+  const line = (effect: string) =>
+    `<span class="block mt-1 text-xs text-cyan-200">${[effect, ...factors].join(' · ')}</span>`;
+  if (base.healFraction) {
+    return line(`Heal · Max HP ${actor.maxHp} × ${base.healFraction}`) + line(`Shield ${base.shield}`);
+  }
+  const damage = line(`ATK ${actor.atk} × ${base.damage}`);
+  return base.spillDamage && actor === state.hero
+    ? damage + line(`If lethal · ATK ${actor.atk} × ${base.spillDamage}`)
+    : damage;
+}
+
 function formatBonus(bonus: number): string {
   return String(Math.round(bonus * 10000) / 100);
 }
@@ -204,7 +222,7 @@ export function renderAbilityTray(): void {
             ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
           </span>
           <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc} ${state.hero.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
-          ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Stage bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
+          ${powerScaling(ab, state.hero, bonus)}
         </span>
       </button>
     `;
@@ -293,7 +311,7 @@ export function renderEnemies(): void {
                   <span class="block font-western text-xs text-rose-300 mb-0.5">${ab.name}</span>
                   <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/85 mb-0.5">⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS</span>
                   <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.enemyDesc} ${target.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
-                  ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Team bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
+                  ${powerScaling(ab, target, bonus)}
                 </span>
               </button>
             `;

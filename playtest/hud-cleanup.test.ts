@@ -1,11 +1,12 @@
+import { renderAbilityTray, renderEnemies } from '../src/ui/hud';
 import { initSettings } from '../src/ui/settings';
-import { showPowerDraftModal } from '../src/ui/modals';
+import { showHeroStats, showPowerDraftModal } from '../src/ui/modals';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility } from '../src/data/abilities';
 import { BOUNTY_REWARDS } from '../src/data/bounties';
 import { chargeMatchedCards, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
-import { dealDamageToHero } from '../src/engine/actions';
+import { calculateSkullHit, dealDamageToHero } from '../src/engine/actions';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
 import { summarizeHero } from '../src/ui/hero-display';
 import { applyDuelBoost, state } from '../src/engine/state';
@@ -360,4 +361,74 @@ test('settings only resets a settled run after explicit confirmation', async () 
     dialog.dispatchEvent(new Event('close'));
     assert.equal(resets, 1);
   });
+});
+
+test('stats are read-only during player input and never replace a draft or interrupt resolution', async () => {
+  await withMockHudDom(async (el) => {
+    startNewGame();
+    const modal = el['modal-content'];
+    modal.innerHTML = 'Offers';
+    for (const phase of ['power_draft', 'bounty_draft'] as const) {
+      state.phase = phase;
+      showHeroStats();
+      assert.equal(modal.innerHTML, 'Offers');
+    }
+    state.phase = 'combat';
+    state.turn = 'enemy';
+    showHeroStats();
+    assert.equal(modal.innerHTML, 'Offers');
+    state.turn = 'player';
+    state.isBusy = true;
+    showHeroStats();
+    assert.equal(modal.innerHTML, 'Offers');
+    state.isBusy = false;
+    const h = state.hero;
+    h.abilities = ['snap_shot_boost_atk', 'dust_cloak_boost_maxHp', 'spur_jab_boost_defense',
+      'sawed_off_boost_abilityMult'].map(createAbility);
+    for (const card of h.abilities) applyDuelBoost(card);
+    h.powerBonuses.gold = 0.22;
+    dealDamageToHero(10);
+    const before = encodeCheckpoint(state);
+    showHeroStats();
+    assert.deepEqual(encodeCheckpoint(state), before);
+    const text = modal.innerHTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(text, /Current stats HP 201 \/ 210 ATK 22 Power ×1.20 Shield 0 Damage reduction 10%/);
+    assert.match(text, /This run Max HP 180 ATK 18 Power ×1.00 After bounty pick Heal 15% of max HP/);
+    assert.match(text, /Color support this stage gold \+22%/);
+    assert.match(text, /Boosts this match ATK \+4 Max HP \+30 Provisional HP left 21 Power \+0.20× Damage reduction \+10%/);
+  });
+});
+
+test('equipped powers show only their current direct scaling, including hero-only spillover', async () => {
+  await withMockHudDom(async (el) => {
+    startNewGame();
+    const h = state.hero;
+    const tray = el['ability-tray'];
+    h.abilities = [createAbility('snap_shot')];
+    renderAbilityTray();
+    assert.match(tray.innerHTML, /ATK 18 × 1.65/);
+    assert.doesNotMatch(tray.innerHTML, /Power ×|GOLD ×/);
+    h.abilityMult = 1.25;
+    h.powerBonuses.gold = 0.1;
+    h.powerBonuses.cactus = 0.22;
+    h.abilities = ['high_noon_star', 'dust_cloak', 'spur_jab_gold', 'sawed_off_boost_atk'].map(createAbility);
+    renderAbilityTray();
+    assert.match(tray.innerHTML, /ATK 18 × 3.8 · Power ×1.25 · GOLD ×1.10/);
+    assert.match(tray.innerHTML, /If lethal · ATK 18 × 1.5 · Power ×1.25 · GOLD ×1.10/);
+    assert.match(tray.innerHTML, /Max HP 180 × 0.12 · Power ×1.25 · CACTUS ×1.22/);
+    assert.match(tray.innerHTML, /Shield 18 · Power ×1.25 · CACTUS ×1.22/);
+    assert.equal(tray.innerHTML.match(/Power ×/g)?.length, 4);
+    const enemy = state.enemies[0];
+    enemy.abilities = [createAbility('high_noon_star')];
+    state.enemyPowerBonuses.gold = 0.15;
+    renderEnemies();
+    assert.ok(el['enemy-ability-row'].innerHTML.includes(`ATK ${enemy.atk} × 3.8 · GOLD ×1.15`));
+    assert.doesNotMatch(el['enemy-ability-row'].innerHTML, /If lethal|Power ×/);
+  });
+});
+
+test('skull feedback carries the same unrounded size and combo factors as the hit', () => {
+  assert.deepEqual(calculateSkullHit(18, 3), { atk: 18, sizeMult: 1, comboMult: 1, damage: 18 });
+  assert.deepEqual(calculateSkullHit(30, 4, 2), { atk: 30, sizeMult: 1.45, comboMult: 1.2, damage: 43.5 * 1.2 });
+  assert.equal(calculateSkullHit(18, 6).sizeMult, 1.9);
 });

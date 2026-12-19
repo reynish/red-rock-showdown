@@ -3,7 +3,7 @@ import { SoundFX } from '../audio/sound-fx';
 import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea } from '../engine/actions';
 import { applyDuelBoost, currentResolutionEpoch, getTargetEnemy, state } from '../engine/state';
 import { MAX_HERO_POWERS } from '../types';
-import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
+import type { AbilityColor, AbilityTier, DirectScaling, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
 import { showCallout, spawnFloatText, triggerEnemyCast, triggerHeroCast } from '../ui/fx';
 import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
 
@@ -37,17 +37,13 @@ function powerBonuses(caster?: Enemy): Record<AbilityColor, number> {
   return caster ? state.enemyPowerBonuses : state.hero.powerBonuses;
 }
 
-interface DirectEffect {
+interface DirectEffect extends DirectScaling {
   id: string;
   name: string;
   color: AbilityColor;
   tier: AbilityTier;
   max: number;
   desc: string;
-  damage?: number;
-  healFraction?: number;
-  shield?: number;
-  spillDamage?: number;
   allyCharge?: number;
   blastSize?: 2 | 3;
 }
@@ -373,6 +369,7 @@ export function createAbility(id: string): HeroAbility {
   const card: HeroAbility = {
     id: cardId,
     name,
+    scaling: hasDirectEffect ? base : null,
     directName: hasDirectEffect ? base.name : null,
     color: base.color,
     tier: base.tier,

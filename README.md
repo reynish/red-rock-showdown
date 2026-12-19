@@ -41,7 +41,9 @@ Each of the three offers independently rolls a tier first, then picks uniformly 
 
 Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. Match four or more tiles or intersect lines for another turn. Clear level 100 to win.
 
-The hero combat HUD shows current and maximum HP over a proportional health bar. ATK includes run upgrades, with any additive boost for the current match shown beside it. Active shield and incoming damage reduction use the same badge style. The shared hero display summary derives run totals, stage support and match boosts from the current game state.
+The hero combat HUD shows current and maximum HP over a proportional health bar. ATK includes run upgrades, with any additive boost for the current match shown beside it. Active shield and incoming damage reduction use the same badge style. During your turn, tap **Stats** or focus the vitals and press Enter or Space. Current stats include active boosts. Scroll to compare run values, the heal after a bounty pick, stage support by color and match boosts, including provisional HP left. Press Escape or Close to return.
+
+Select an equipped power to see its direct effects at current stats. Damage uses ATK before defenses, healing uses maximum HP and shield starts from a flat amount. Power and matching color support multiply those amounts, including High Noon’s lethal spillover for the hero. Skull hits show size and combo multipliers beside the hit when they apply. Enemy skulls use the living outlaws’ average ATK.
 
 ### Settings and high scores
 

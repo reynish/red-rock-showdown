@@ -8,7 +8,7 @@ import { state } from './engine/state';
 import { HERO_STAGE_HTML } from './graphics/hero-sprites';
 import { initBoardInput } from './ui/board-view';
 import { initPowerDescriptions } from './ui/hud';
-import { hideModal, showHighScores } from './ui/modals';
+import { hideModal, showHeroStats, showHighScores } from './ui/modals';
 
 function mountStaticGraphics(): void {
   const heroStage = document.getElementById('hero-stage');
@@ -27,6 +27,7 @@ function showRestoreNotice(encounter: number): void {
 
 function bindControls(): void {
   document.getElementById('btn-high-scores')?.addEventListener('click', showHighScores);
+  document.getElementById('btn-hero-stats')?.addEventListener('click', showHeroStats);
   initSettings(() => {
     if (notice) notice.textContent = '';
     hideModal();

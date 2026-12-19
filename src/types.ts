@@ -39,7 +39,22 @@ interface DuelActor {
   provisionalHp: number;
 }
 
+export interface SkullHit {
+  atk: number;
+  sizeMult: number;
+  comboMult: number;
+  damage: number;
+}
+
+export interface DirectScaling {
+  damage?: number;
+  healFraction?: number;
+  shield?: number;
+  spillDamage?: number;
+}
+
 export interface HeroAbility {
+  scaling: Readonly<DirectScaling> | null;
   boost: PowerBoost | null;
   id: string;
   name: string;

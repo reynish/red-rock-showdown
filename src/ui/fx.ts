@@ -1,4 +1,4 @@
-import type { Enemy } from '../types';
+import type { Enemy, SkullHit } from '../types';
 import { state, wait } from '../engine/state';
 
 export function triggerHeroShootAnim(): void {
@@ -96,7 +96,7 @@ export function spawnFloatText(containerId: string, text: string, colorClass: st
 }
 
 // Enemy buttons are rebuilt on every HUD refresh. Keep impacts on the stable column.
-export function showHit(targetId: string, damage: number, absorbed = 0): void {
+export function showHit(targetId: string, damage: number, absorbed = 0, skull?: SkullHit): void {
   if (typeof document === 'undefined') return;
   const target = document.getElementById(targetId);
   const column = target?.closest('.combatant');
@@ -109,7 +109,8 @@ export function showHit(targetId: string, damage: number, absorbed = 0): void {
   hit.dataset.target = targetId;
   column.querySelector(`.hit-burst[data-target="${CSS.escape(targetId)}"]`)?.remove();
   hit.setAttribute('aria-hidden', 'true');
-  hit.style.left = `${rect.left - bounds.left + rect.width / 2}px`;
+  const centerX = rect.left - bounds.left + rect.width / 2;
+  hit.style.left = `${centerX}px`;
   hit.style.top = `${rect.bottom - bounds.top - Math.min(rect.height, rect.width * 1.8) * 0.55}px`;
   hit.style.setProperty('--impact', damage === 0 ? '#83edff' : hero ? '#ff7352' : '#ffd152');
   hit.style.setProperty('--duration', `${360 / state.speedMult}ms`);
@@ -121,6 +122,19 @@ export function showHit(targetId: string, damage: number, absorbed = 0): void {
     number.append(block);
   }
   hit.append(number);
+  if (skull && (skull.sizeMult !== 1 || skull.comboMult !== 1)) {
+    const detail = document.createElement('span');
+    detail.className = 'skull-factors';
+    detail.textContent = [
+      `${hero ? 'Avg ATK' : 'ATK'} ${Number(skull.atk.toFixed(2))}`,
+      skull.sizeMult !== 1 && `Skulls ×${skull.sizeMult}`,
+      skull.comboMult !== 1 && `Combo ×${skull.comboMult.toFixed(1)}`,
+    ].filter(Boolean).join(' · ');
+    // Center the caption on the column even for the outermost of three targets.
+    detail.style.left = `${bounds.width / 2 - centerX}px`;
+    detail.style.width = `${bounds.width}px`;
+    hit.append(detail);
+  }
   column.append(hit);
   target.classList.remove('char-hit');
   void target.offsetWidth;

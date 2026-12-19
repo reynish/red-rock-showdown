@@ -1,46 +1,50 @@
-import { COLS, ROWS, type Enemy, type Hero } from '../types';
+import { COLS, ROWS, type Enemy, type Hero, type SkullHit } from '../types';
 import { applyGravityAndRefill } from './board';
 import { currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
 import { renderEnemies, renderHeroHUD } from '../ui/hud';
 
-export function calculateSkullDamage(atk: number, skulls: number, combo = 1): number {
-  if (skulls < 3) return 0;
+export function calculateSkullHit(atk: number, skulls: number, combo = 1): SkullHit {
   const sizeMult = skulls === 4 ? 1.45 : skulls >= 5 ? 1.9 : 1;
   const comboMult = 1 + (combo - 1) * 0.2;
-  return atk * sizeMult * comboMult;
+  return { atk, sizeMult, comboMult, damage: skulls < 3 ? 0 : atk * sizeMult * comboMult };
+}
+
+export function calculateSkullDamage(atk: number, skulls: number, combo = 1): number {
+  return calculateSkullHit(atk, skulls, combo).damage;
 }
 
 export function calculateHitDamage(amount: number, defense = 0): number {
   return Math.max(1, Math.round(amount * (1 - defense)));
 }
 
-function takeHit(actor: Hero | Enemy, amount: number) {
-  const hit = calculateHitDamage(amount, actor.defense);
+function takeHit(actor: Hero | Enemy, amount: number | SkullHit) {
+  const skull = typeof amount === 'number' ? undefined : amount;
+  const hit = calculateHitDamage(typeof amount === 'number' ? amount : amount.damage, actor.defense);
   const absorbed = Math.min(actor.shield, hit);
   const dmg = hit - absorbed;
   actor.shield -= absorbed;
   actor.provisionalHp = Math.max(0, actor.provisionalHp - dmg);
   actor.hp = Math.max(0, actor.hp - dmg);
-  return { dmg, absorbed };
+  return { dmg, absorbed, skull };
 }
 
-export function dealDamageToEnemy(enemy: Enemy | null, amount: number): void {
+export function dealDamageToEnemy(enemy: Enemy | null, amount: number | SkullHit): void {
   if (!enemy || enemy.hp <= 0) return;
-  const { dmg, absorbed } = takeHit(enemy, amount);
+  const { dmg, absorbed, skull } = takeHit(enemy, amount);
   triggerHeroShootAnim();
   if (enemy.hp === 0 && enemy.id === state.targetEnemyId) {
     getTargetEnemy();
   }
   renderEnemies();
-  showHit(`enemy-wrap-${enemy.id}`, dmg, absorbed);
+  showHit(`enemy-wrap-${enemy.id}`, dmg, absorbed, skull);
 }
 
-export function dealDamageToHero(amount: number): void {
+export function dealDamageToHero(amount: number | SkullHit): void {
   if (state.hero.hp <= 0) return;
-  const { dmg, absorbed } = takeHit(state.hero, amount);
-  showHit('hero-sprite-wrap', dmg, absorbed);
+  const { dmg, absorbed, skull } = takeHit(state.hero, amount);
+  showHit('hero-sprite-wrap', dmg, absorbed, skull);
   renderHeroHUD();
 }
 
