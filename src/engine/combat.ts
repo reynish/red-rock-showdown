@@ -295,9 +295,7 @@ export function choosePower(
 
   const cards = state.hero.abilities;
   const slots = legalPowerSlots(cards, picked.color);
-  if (!slots.length) return;
-  const slot = cards.length < MAX_HERO_POWERS ? cards.length :
-    replaceSlotIndex ?? slots.reduce((best, i) => cards[i].tier < cards[best].tier ? i : best);
+  const slot = replaceSlotIndex ?? slots.reduce((best, i) => cards[i].tier < cards[best].tier ? i : best);
   if (!slots.includes(slot)) return;
   cards[slot] = picked;
 
