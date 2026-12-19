@@ -1,4 +1,4 @@
-import { POWER_UNLOCK_INTERVAL, type GamePhase, type TurnSide } from '../types';
+import type { GamePhase, GameState, TurnSide } from '../types';
 
 export type MatchOutcome = 'continue' | 'won' | 'lost';
 
@@ -13,14 +13,6 @@ export function evaluateMatchOutcome(facts: MatchCombatFacts): MatchOutcome {
   return 'continue';
 }
 
-export function isStageFinalLevel(encounter: number): boolean {
-  return encounter % POWER_UNLOCK_INTERVAL === 0;
-}
-
-export function stageForEncounter(encounter: number): number {
-  return Math.ceil(encounter / POWER_UNLOCK_INTERVAL);
-}
-
 export function findLivingEnemy<T extends { id: string; hp: number }>(
   enemies: readonly T[],
   preferredId: string | null,
@@ -30,170 +22,80 @@ export function findLivingEnemy<T extends { id: string; hp: number }>(
     ?? null;
 }
 
-export type MatchStatus = 'inactive' | 'fighting' | 'won' | 'lost';
-
-export interface MatchState {
-  status: MatchStatus;
-  encounter: number;
-  stage: number;
-}
-
-export function createMatchState(encounter = 1): MatchState {
-  return { status: 'inactive', encounter, stage: stageForEncounter(encounter) };
-}
+export type MatchWrite =
+  | { type: 'CLEAR_DUEL_BOOSTS' }
+  | { type: 'RENDER_HUD' }
+  | { type: 'SET_PHASE'; phase: GamePhase }
+  | { type: 'SET_TURN'; turn: TurnSide }
+  | { type: 'SET_AP'; ap: number }
+  | { type: 'SET_PENDING_EXTRA_TURN'; value: boolean }
+  | { type: 'SET_BUSY'; isBusy: boolean }
+  | { type: 'CLEAR_SELECTION' }
+  | { type: 'CLEAR_OFFERS' }
+  | { type: 'RESET_ENEMY_SUPPORT' }
+  | { type: 'RESET_HERO_SHIELD_AND_CHARGE' }
+  | { type: 'SPAWN_WAVE'; encounter: number }
+  | { type: 'FOCUS_FIRST_ENEMY' }
+  | { type: 'INIT_BOARD' }
+  | { type: 'SAVE_RUN' }
+  | { type: 'RENDER_GAME' }
+  | { type: 'SET_TARGET'; enemyId: string }
+  | { type: 'RENDER_ENEMIES' };
 
 export type MatchEvent =
-  | { type: 'ENTER'; encounter: number; currentStage: number; bestEncounter: number }
-  | { type: 'CHECK'; phase: GamePhase; heroHp: number; enemies: readonly { hp: number }[]; bestEncounter: number }
-  | { type: 'TARGET'; phase: GamePhase; enemyId: string; enemies: readonly { id: string; hp: number }[] };
+  | { type: 'ENTER'; encounter: number }
+  | { type: 'CHECK' }
+  | { type: 'TARGET'; enemyId: string };
 
-export type MatchWrite =
-  | { type: 'encounter'; value: number }
-  | { type: 'stage'; value: number }
-  | { type: 'phase'; value: GamePhase }
-  | { type: 'turn'; value: TurnSide }
-  | { type: 'ap'; value: number }
-  | { type: 'pendingExtraTurn'; value: boolean }
-  | { type: 'busy'; value: boolean }
-  | { type: 'clearSelection' }
-  | { type: 'targetEnemyId'; value: string | null };
+export type MatchTransition =
+  | { kind: 'ignored'; stop: boolean; writes: readonly [] }
+  | { kind: 'entered'; encounter: number; writes: readonly MatchWrite[] }
+  | { kind: 'checked'; stop: false; outcome: MatchOutcome; writes: readonly [] }
+  | { kind: 'targeted'; enemyId: string; writes: readonly MatchWrite[] };
 
-export type MatchEffect =
-  | { type: 'clearDuelBoosts' }
-  | { type: 'recordBest'; encounter: number }
-  | { type: 'resetHeroPowerBonuses' }
-  | { type: 'resetEnemyPowerBonuses' }
-  | { type: 'resetHeroShieldAndCharge' }
-  | { type: 'clearPendingChoices' }
-  | { type: 'spawnEncounter'; encounter: number }
-  | { type: 'focusFirstEnemy' }
-  | { type: 'initBoard' }
-  | { type: 'save' }
-  | { type: 'render' }
-  | { type: 'renderHud' }
-  | { type: 'renderEnemies' };
+type MatchGameView = Pick<GameState, 'phase' | 'hero' | 'enemies'>;
 
-export type MatchOperation =
-  | ({ kind: 'write' } & MatchWrite)
-  | ({ kind: 'effect' } & MatchEffect);
-
-export interface MatchTransition {
-  accepted: boolean;
-  stop: boolean;
-  outcome: MatchOutcome | null;
-  stageCleared: boolean;
-  next: MatchState;
-  operations: MatchOperation[];
-}
-
-function ignored(current: MatchState, stop = false): MatchTransition {
-  return { accepted: false, stop, outcome: null, stageCleared: false, next: current, operations: [] };
-}
-
-function write(operation: MatchWrite): MatchOperation {
-  return { kind: 'write', ...operation };
-}
-
-function effect(operation: MatchEffect): MatchOperation {
-  return { kind: 'effect', ...operation };
-}
-
-export function transitionMatch(current: MatchState, event: MatchEvent): MatchTransition {
+export function transitionMatch(game: MatchGameView, event: MatchEvent): MatchTransition {
   switch (event.type) {
-    case 'ENTER': {
-      const stage = stageForEncounter(event.encounter);
-      const operations: MatchOperation[] = [
-        effect({ type: 'clearDuelBoosts' }),
-        write({ type: 'encounter', value: event.encounter }),
-      ];
-      if (event.encounter > event.bestEncounter) {
-        operations.push(effect({ type: 'recordBest', encounter: event.encounter }));
-      }
-      if (stage !== event.currentStage) {
-        operations.push(
-          effect({ type: 'resetHeroPowerBonuses' }),
-          write({ type: 'stage', value: stage }),
-        );
-      }
-      operations.push(
-        write({ type: 'phase', value: 'combat' }),
-        write({ type: 'turn', value: 'player' }),
-        write({ type: 'ap', value: 1 }),
-        write({ type: 'pendingExtraTurn', value: false }),
-        write({ type: 'busy', value: false }),
-        write({ type: 'clearSelection' }),
-        effect({ type: 'clearPendingChoices' }),
-        effect({ type: 'resetEnemyPowerBonuses' }),
-        effect({ type: 'resetHeroShieldAndCharge' }),
-        effect({ type: 'spawnEncounter', encounter: event.encounter }),
-        effect({ type: 'focusFirstEnemy' }),
-        effect({ type: 'initBoard' }),
-        effect({ type: 'save' }),
-        effect({ type: 'render' }),
-      );
+    case 'ENTER':
       return {
-        accepted: true,
-        stop: false,
-        outcome: null,
-        stageCleared: false,
-        next: { status: 'fighting', encounter: event.encounter, stage },
-        operations,
+        kind: 'entered',
+        encounter: event.encounter,
+        writes: [
+          { type: 'SET_PHASE', phase: 'combat' },
+          { type: 'SET_TURN', turn: 'player' },
+          { type: 'SET_AP', ap: 1 },
+          { type: 'SET_PENDING_EXTRA_TURN', value: false },
+          { type: 'SET_BUSY', isBusy: false },
+          { type: 'CLEAR_SELECTION' },
+          { type: 'CLEAR_OFFERS' },
+          { type: 'RESET_ENEMY_SUPPORT' },
+          { type: 'RESET_HERO_SHIELD_AND_CHARGE' },
+          { type: 'SPAWN_WAVE', encounter: event.encounter },
+          { type: 'FOCUS_FIRST_ENEMY' },
+          { type: 'INIT_BOARD' },
+        ],
       };
-    }
 
-    case 'CHECK': {
-      if (event.phase !== 'combat' || current.status !== 'fighting') {
-        return ignored(current, true);
-      }
-      const outcome = evaluateMatchOutcome(event);
-      if (outcome === 'continue') {
-        return { accepted: true, stop: false, outcome, stageCleared: false, next: current, operations: [] };
-      }
-      if (outcome === 'lost') {
-        return {
-          accepted: true,
-          stop: true,
-          outcome,
-          stageCleared: false,
-          next: { ...current, status: 'lost' },
-          operations: [
-            effect({ type: 'clearDuelBoosts' }),
-            effect({ type: 'renderHud' }),
-            write({ type: 'busy', value: true }),
-          ],
-        };
-      }
-      const stageCleared = isStageFinalLevel(current.encounter);
-      const operations: MatchOperation[] = [write({ type: 'busy', value: true })];
-      if (stageCleared) operations.push(effect({ type: 'resetHeroPowerBonuses' }));
-      operations.push(
-        effect({ type: 'clearDuelBoosts' }),
-        effect({ type: 'renderHud' }),
-        effect({ type: 'recordBest', encounter: current.encounter }),
-      );
+    case 'CHECK':
+      if (game.phase !== 'combat') return { kind: 'ignored', stop: true, writes: [] };
       return {
-        accepted: true,
-        stop: true,
-        outcome,
-        stageCleared,
-        next: { ...current, status: 'won' },
-        operations,
+        kind: 'checked',
+        stop: false,
+        outcome: evaluateMatchOutcome({ heroHp: game.hero.hp, enemies: game.enemies }),
+        writes: [],
       };
-    }
 
     case 'TARGET': {
-      if (event.phase !== 'combat' || current.status !== 'fighting') return ignored(current);
-      const target = event.enemies.find(enemy => enemy.id === event.enemyId && enemy.hp > 0);
-      if (!target) return ignored(current);
+      if (game.phase !== 'combat') return { kind: 'ignored', stop: false, writes: [] };
+      const target = game.enemies.find(enemy => enemy.id === event.enemyId && enemy.hp > 0);
+      if (!target) return { kind: 'ignored', stop: false, writes: [] };
       return {
-        accepted: true,
-        stop: false,
-        outcome: null,
-        stageCleared: false,
-        next: current,
-        operations: [
-          write({ type: 'targetEnemyId', value: target.id }),
-          effect({ type: 'renderEnemies' }),
+        kind: 'targeted',
+        enemyId: target.id,
+        writes: [
+          { type: 'SET_TARGET', enemyId: target.id },
+          { type: 'RENDER_ENEMIES' },
         ],
       };
     }

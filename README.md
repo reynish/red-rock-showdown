@@ -47,6 +47,17 @@ The game saves in this browser’s local storage at the start of each player tur
 
 A “Previous game restored” notice shows the level when you return. Confirming a reset replaces the save. Victory and defeat clear it. Your best level stays separate. Saves stay on this device and browser profile. Clearing site data removes them, and blocking site storage prevents autosaving.
 
+## Lifecycle: run > stage > match > turn
+
+Gameplay is nested in four levels, from the whole campaign down to a single swap. The `GameState` singleton in [state.ts](src/engine/state.ts) is the only durable model. Each level has a pure transition module that reads current facts and returns ordered state writes and effects; [combat.ts](src/engine/combat.ts) applies those operations and awaits animations, audio, storage and timers for both browser and headless play.
+
+- **Run** ([run.ts](src/engine/run.ts)) — `active` (combat or draft) or ended (`victory` / `defeat`). Boot restores a validated v1 checkpoint at player-ready combat or the pending draft, otherwise starts a fresh run at level 1. Reset (idle combat plus confirmation), restart and Play Again abandon or replace the run without scoring; only uncapped defeats and uncapped level 100 clears record a high score and one analytics event. Lower caps end in an immediate cap clear without a draft or score.
+- **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Winning levels 1–4 of a stage opens a bounty draft; winning level 5 clears hero color support before HUD refresh and opens a power draft. Crossing into the next stage on draft pick also clears hero support. Bounty picks apply first, then heal from updated max HP and rate; power picks validate matching-color replacement, open-slot append, or lowest-tier default, and keep requires four cards (+35% HP, +3 ATK).
+- **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Entry resets duel boosts, hero shield and charge, enemy support, offers, selection, extra-turn flag, side and AP while carrying hero HP, level and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); noncombat phases stop resolution without re-emitting outcomes. Focusing a living enemy is free and never saves.
+- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). Only an idle player in combat can swap; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, charges cards, refills and checks the match. Casting fires ready waves and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power creates new matches (retaining `pendingExtraTurn`). Settling consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or switches sides and sets AP to 1. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints.
+
+Checkpoints (version 1 on disk) are written on match entry, settled player control (including extras), and pending drafts. Reloading mid-resolution resumes the last settled checkpoint.
+
 ## Shared powers
 
 Each card has as many distinct properties as its tier. The cost depends only on tier and source color. A card without a direct effect skips the entire attack, heal, extra move or blast in the table below.
@@ -165,7 +176,7 @@ Run `node --import tsx --test playtest/analytics.test.ts` to check the event aga
 src/
 ├── audio/sound-fx.ts        # Synthesized Web Audio SFX engine (headless-safe)
 ├── data/                    # Tier I-III hero abilities, 100 levels of enemy waves, bounty rewards
-├── engine/                  # GameState, checkpoints, 8x7 match-3 board, combat loop, enemy AI
+├── engine/                  # GameState, v1 checkpoints, run/stage/match/turn machines, combat adapter, board, AI
 ├── graphics/                # SVG canyon backdrop, hero sprite, 9 outlaw palettes, tile art
 ├── styles/main.css          # Tailwind CSS v4 + western weathered-wood & comic styling
 ├── ui/                      # DOM-guarded 5-pip HUD, board input, FX animations, draft modals

@@ -9,8 +9,9 @@ import {
   type Hero,
   type HeroAbility,
 } from '../types';
+import { transitionMatch, type MatchOutcome, type MatchWrite } from './match';
 
-export type MatchOutcome = 'continue' | 'won' | 'lost';
+export type { MatchOutcome } from './match';
 export type DraftKind = 'bounty' | 'power';
 export type StageStatus = 'playing' | 'await_bounty' | 'await_power' | 'ended';
 export type StageTerminal = 'victory' | 'defeat';
@@ -81,14 +82,10 @@ export function deriveStage(
   };
 }
 
-export type StageWrite =
-  | { type: 'CLEAR_DUEL_BOOSTS' }
-  | { type: 'SET_BUSY'; isBusy: boolean }
-  | { type: 'SET_PHASE'; phase: GamePhase }
+export type StageOwnWrite =
   | { type: 'RESET_STAGE_SUPPORT' }
   | { type: 'SAVE_BEST'; encounter: number }
   | { type: 'ROLL_OFFERS'; draft: DraftKind }
-  | { type: 'CLEAR_OFFERS' }
   | { type: 'APPLY_BOUNTY'; bounty: BountyReward }
   | { type: 'HEAL_FROM_BOUNTY' }
   | { type: 'HEAL_FRACTION'; fraction: number }
@@ -96,13 +93,11 @@ export type StageWrite =
   | { type: 'ADD_ATK'; amount: number }
   | { type: 'INCREMENT_LV' }
   | { type: 'SET_ENCOUNTER'; encounter: number; stage: number }
-  | { type: 'INIT_MATCH' }
-  | { type: 'BUILD_ENCOUNTER' }
-  | { type: 'SAVE_RUN' }
-  | { type: 'RENDER_GAME' }
   | { type: 'HIDE_MODAL' }
   | { type: 'SHOW_REWARD' }
   | { type: 'SOUND'; sound: 'victory' | 'defeat' | 'heal' | 'extra_turn' };
+
+export type StageWrite = StageOwnWrite | MatchWrite;
 
 export type StageEvent =
   | { type: 'ENTER'; encounter: number }
@@ -173,7 +168,7 @@ export type StageTransition =
     };
 
 function encounterEntryWrites(
-  game: Pick<GameState, 'stage' | 'bestEncounter'>,
+  game: GameState,
   encounter: number,
 ): { nextStage: number; crossedStage: boolean; writes: StageWrite[] } {
   const nextStage = stageForEncounter(encounter);
@@ -188,9 +183,9 @@ function encounterEntryWrites(
   if (crossedStage) {
     writes.push({ type: 'RESET_STAGE_SUPPORT' });
   }
+  const matchEntry = transitionMatch(game, { type: 'ENTER', encounter });
+  if (matchEntry.kind === 'entered') writes.push(...matchEntry.writes);
   writes.push(
-    { type: 'INIT_MATCH' },
-    { type: 'BUILD_ENCOUNTER' },
     { type: 'SAVE_RUN' },
     { type: 'RENDER_GAME' },
   );
@@ -252,6 +247,7 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
           terminal: 'defeat',
           writes: [
             { type: 'CLEAR_DUEL_BOOSTS' },
+            { type: 'RENDER_HUD' },
             { type: 'SET_BUSY', isBusy: true },
           ],
         };
@@ -263,6 +259,7 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
       if (stageCleared) writes.push({ type: 'RESET_STAGE_SUPPORT' });
       writes.push(
         { type: 'CLEAR_DUEL_BOOSTS' },
+        { type: 'RENDER_HUD' },
         { type: 'SOUND', sound: 'victory' },
         { type: 'SAVE_BEST', encounter: game.encounter },
       );

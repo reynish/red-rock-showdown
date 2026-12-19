@@ -13,6 +13,7 @@ import {
   swapCells,
 } from '../src/engine/board';
 import { encodeCheckpoint } from '../src/engine/checkpoint';
+import { findLivingEnemy, transitionMatch } from '../src/engine/match';
 import {
   attemptSwap,
   chargeMatchedCards,
@@ -170,25 +171,41 @@ function applyStageWrites(writes: readonly StageWrite[]): void {
         state.encounter = w.encounter;
         state.stage = w.stage;
         break;
-      case 'INIT_MATCH':
-        state.phase = 'combat';
-        state.turn = 'player';
-        state.ap = 1;
-        state.pendingExtraTurn = false;
-        state.isBusy = false;
+      case 'RENDER_HUD':
+        break;
+      case 'SET_TURN':
+        state.turn = w.turn;
+        break;
+      case 'SET_AP':
+        state.ap = w.ap;
+        break;
+      case 'SET_PENDING_EXTRA_TURN':
+        state.pendingExtraTurn = w.value;
+        break;
+      case 'CLEAR_SELECTION':
         state.selected = null;
-        state.pendingBounties = [];
-        state.pendingPowers = [];
+        break;
+      case 'RESET_ENEMY_SUPPORT':
         state.enemyPowerBonuses = createPowerBonuses();
+        break;
+      case 'RESET_HERO_SHIELD_AND_CHARGE':
         state.hero.shield = 0;
         state.hero.abilities.forEach(a => { a.current = 0; });
         break;
-      case 'BUILD_ENCOUNTER': {
-        state.enemies = getEncounterWave(state.encounter).map(k => makeEnemy(k, state.encounter));
-        state.targetEnemyId = state.enemies[0]?.id ?? null;
+      case 'SPAWN_WAVE':
+        state.enemies = getEncounterWave(w.encounter).map(k => makeEnemy(k, w.encounter));
+        break;
+      case 'FOCUS_FIRST_ENEMY':
+        state.targetEnemyId = findLivingEnemy(state.enemies, null)?.id ?? null;
+        break;
+      case 'INIT_BOARD':
         initBoard();
         break;
-      }
+      case 'SET_TARGET':
+        state.targetEnemyId = w.enemyId;
+        break;
+      case 'RENDER_ENEMIES':
+        break;
       case 'SAVE_RUN':
         writeSave(RUN_KEY, encodeCheckpoint(state));
         break;
@@ -214,10 +231,10 @@ function applyMachineTerminal(terminal: 'victory' | 'defeat'): void {
 }
 
 function machineCheckEncounterEnd(): boolean {
-  const outcome: MatchOutcome = state.hero.hp <= 0
-    ? 'lost'
-    : state.enemies.every(e => e.hp <= 0) ? 'won' : 'continue';
-  const step = transitionStage(state, { type: 'CHECK', outcome });
+  const matchStep = transitionMatch(state, { type: 'CHECK' });
+  if (matchStep.kind === 'ignored') return matchStep.stop;
+  if (matchStep.kind !== 'checked' || matchStep.outcome === 'continue') return false;
+  const step = transitionStage(state, { type: 'CHECK', outcome: matchStep.outcome });
   if (step.kind === 'ignored') return step.stop;
   if (step.kind !== 'settled') return false;
   applyStageWrites(step.writes);

@@ -2,7 +2,8 @@
 import './styles/main.css';
 import { initWebAnalytics } from './ui/analytics';
 import { initSettings } from './ui/settings';
-import { attemptSwap, restoreGame, startNewGame } from './engine/combat';
+import { attemptSwap, resetGame, restoreGame, startNewGame } from './engine/combat';
+import { transitionRun } from './engine/run';
 import { state } from './engine/state';
 import { HERO_STAGE_HTML } from './graphics/hero-sprites';
 import { initBoardInput } from './ui/board-view';
@@ -29,7 +30,7 @@ function bindControls(): void {
   initSettings(() => {
     if (notice) notice.textContent = '';
     hideModal();
-    startNewGame();
+    resetGame();
   });
 
   initPowerDescriptions();
@@ -49,5 +50,7 @@ if (restoreGame()) {
 
 // Back/forward cache restores the live page without running startup again.
 window.addEventListener('pageshow', event => {
-  if (event.persisted) announceRestore();
+  if (transitionRun(state, { type: 'PAGE_SHOW', persisted: event.persisted }).kind === 'announce') {
+    announceRestore();
+  }
 });

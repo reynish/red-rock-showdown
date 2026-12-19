@@ -2,14 +2,16 @@ import { createAbility } from '../data/abilities';
 import { BOUNTY_REWARDS } from '../data/bounties';
 import { enemyIdentity, getEncounterWave } from '../data/enemies';
 import {
-  COLS, GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, ROWS, TILE_TYPES,
+  COLS, GAME_LEVEL_CAP, MAX_HERO_POWERS, ROWS, TILE_TYPES,
   type Enemy, type GameState, type Hero, type PowerBoost,
 } from '../types';
 import { findAllValidMoves, findMatches } from './board';
+import type { RestoredRun } from './run';
+import { isStageFinalLevel, stageForEncounter } from './stage';
 import { createPowerBonuses } from './state';
 
 const VERSION = 1;
-type RestoredGame = Omit<GameState, 'bestEncounter' | 'instantMode' | 'maxLevelCap'>;
+type RestoredGame = RestoredRun;
 
 // Only persist mutable stats and catalog references. In particular, a boosted
 // card's effect is already included in the stats and must not be applied twice.
@@ -85,7 +87,7 @@ export function decodeCheckpoint(raw: string): RestoredGame | null {
     check(saved.version === VERSION && integer(encounter, 1, GAME_LEVEL_CAP));
     check(integer(ap, 1, 4) && (speedMult === 1 || speedMult === 2));
     const combat = phase === 'combat';
-    const draft = encounter % POWER_UNLOCK_INTERVAL === 0 ? 'power_draft' : 'bounty_draft';
+    const draft = isStageFinalLevel(encounter) ? 'power_draft' : 'bounty_draft';
     check(combat || (encounter < GAME_LEVEL_CAP && phase === draft));
     check(Array.isArray(board) && board.length === ROWS && board.every(row =>
       Array.isArray(row) && row.length === COLS && row.every(tile => tile && TILE_TYPES.includes(tile))));
@@ -113,7 +115,7 @@ export function decodeCheckpoint(raw: string): RestoredGame | null {
     check(Array.isArray(pendingPowers) && pendingPowers.length === (phase === 'power_draft' ? 3 : 0));
     check(new Set(pendingBounties).size === pendingBounties.length && new Set(pendingPowers).size === pendingPowers.length);
     return {
-      encounter, stage: Math.ceil(encounter / POWER_UNLOCK_INTERVAL), phase, ap, speedMult, board,
+      encounter, stage: stageForEncounter(encounter), phase, ap, speedMult, board,
       turn: 'player', isBusy: !combat, selected: null, dragStart: null, pendingExtraTurn: false,
       hero, enemies, targetEnemyId, enemyPowerBonuses: readBonuses(saved.enemyPowerBonuses),
       pendingBounties: pendingBounties.map(id => {
