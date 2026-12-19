@@ -170,6 +170,12 @@ npm test  # Check shared card parity, boosts, support order and progression
 npm run preview       # Preview production build locally
 ```
 
+### Orca worktrees
+
+The `orca.yaml` setup installs dependencies with `npm ci`, then copies `.env` and `.env.*` files from the primary checkout into matching relative paths in each new worktree. It skips `.git` and `node_modules`, preserves files already present in the worktree, and finishes before agent startup.
+
+Set **Settings → Repository → Command source & orca.yaml** to **orca.yaml only** or **Run both** so Orca uses this setup hook.
+
 ## Headless Agent Playtesting
 
 Use the [Pi playtest guide](playtest/README.md) for every playtest. DeepSeek Flash (`deepseek/deepseek-flash`) is the default. An explicitly requested comparison can select another model. The selected model makes every decision through the project extension, including targets and drafts. Automated simulations and unit tests do not count as playtests.
