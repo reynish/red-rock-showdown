@@ -3,7 +3,7 @@ import { applyGravityAndRefill } from './board';
 import { currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
-import { renderEnemies, renderHeroHUD } from '../ui/hud';
+import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
 
 export function calculateSkullDamage(atk: number, skulls: number, combo = 1): number {
   if (skulls < 3) return 0;
@@ -24,11 +24,11 @@ export function calculateHitDamage(
 }
 
 function takeHit(target: Hero | Enemy, amount: number, source?: Hero | Enemy) {
-  const outgoingBoost = source && source.hp > 0 ? source.pendingHitBoosts.attack : null;
-  const incomingBoost = target.pendingHitBoosts.defense;
-  const hit = calculateHitDamage(amount, target.defense, outgoingBoost, incomingBoost);
-  if (source && outgoingBoost !== null) source.pendingHitBoosts.attack = null;
-  if (incomingBoost !== null) target.pendingHitBoosts.defense = null;
+  const outgoing = source && source.hp > 0 ? source.pendingHitBoosts.attack : null;
+  const incoming = target.pendingHitBoosts.defense;
+  const hit = calculateHitDamage(amount, target.defense, outgoing?.amount ?? null, incoming?.amount ?? null);
+  if (source && outgoing) source.pendingHitBoosts.attack = null;
+  if (incoming) target.pendingHitBoosts.defense = null;
   const absorbed = Math.min(target.shield, hit);
   const dmg = hit - absorbed;
   target.shield -= absorbed;
@@ -45,7 +45,10 @@ export function dealDamageToEnemy(enemy: Enemy | null, amount: number, source?: 
     getTargetEnemy();
   }
   renderEnemies();
-  if (source === state.hero) renderHeroHUD();
+  if (source === state.hero) {
+    renderHeroHUD();
+    renderAbilityTray();
+  }
   showHit(`enemy-wrap-${enemy.id}`, dmg, absorbed);
 }
 
@@ -54,6 +57,7 @@ export function dealDamageToHero(amount: number, source?: Hero | Enemy): void {
   const { dmg, absorbed } = takeHit(state.hero, amount, source);
   showHit('hero-sprite-wrap', dmg, absorbed);
   renderHeroHUD();
+  renderAbilityTray();
   if (source) renderEnemies();
 }
 

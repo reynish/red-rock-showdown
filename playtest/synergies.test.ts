@@ -200,7 +200,8 @@ test('Tier II and III Tonic → Gold hit the whole wave and stack Gold damage ac
     await fireReadyAbilities();
     assert.deepEqual(health(), before.map((hp, index) => hp - damages[index]));
     assert.equal(state.hero.powerBonuses.gold, totalBonus);
-    assert.equal(state.hero.pendingHitBoosts.attack, armed);
+    assert.equal(state.hero.pendingHitBoosts.attack?.amount ?? null, armed);
+    assert.equal(state.hero.pendingHitBoosts.attack?.cardId ?? null, armed === null ? null : 'gatling_volley_gold');
   }
   const before = health();
   shot.current = shot.max;

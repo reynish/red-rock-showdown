@@ -128,8 +128,8 @@ function formatBonus(bonus: number): string {
 
 function describePendingHitBoosts(actor: DuelActor): string[] {
   const labels: string[] = [];
-  if (actor.pendingHitBoosts.attack !== null) labels.push(`Next hit +${formatBonus(actor.pendingHitBoosts.attack)}%`);
-  if (actor.pendingHitBoosts.defense !== null) labels.push(`Next hit taken -${formatBonus(actor.pendingHitBoosts.defense)}%`);
+  if (actor.pendingHitBoosts.attack) labels.push(`Next hit +${formatBonus(actor.pendingHitBoosts.attack.amount)}%`);
+  if (actor.pendingHitBoosts.defense) labels.push(`Next hit taken -${formatBonus(actor.pendingHitBoosts.defense.amount)}%`);
   return labels;
 }
 
@@ -137,11 +137,13 @@ function boostStatusText(actor: DuelActor, ability: HeroAbility): string {
   const boost = ability.boost;
   if (!boost) return '';
   if (boost.stat === 'nextAttack') {
-    if (actor.pendingHitBoosts.attack !== null) return `Next hit +${formatBonus(boost.amount)}% armed.`;
+    const charge = actor.pendingHitBoosts.attack;
+    if (charge?.cardId === ability.id) return `Next hit +${formatBonus(charge.amount)}% armed.`;
     return actor.boostedCards.has(ability.id) ? 'Boost used.' : '';
   }
   if (boost.stat === 'nextDefense') {
-    if (actor.pendingHitBoosts.defense !== null) return `Next hit -${formatBonus(boost.amount)}% armed.`;
+    const charge = actor.pendingHitBoosts.defense;
+    if (charge?.cardId === ability.id) return `Next hit -${formatBonus(charge.amount)}% armed.`;
     return actor.boostedCards.has(ability.id) ? 'Boost used.' : '';
   }
   return actor.boostedCards.has(ability.id) ? 'Boost active.' : '';
@@ -303,7 +305,7 @@ export function renderEnemies(): void {
       const dead = e.hp <= 0;
       const isTarget = target && e.id === target.id;
       const pct = Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100));
-      const pending = describePendingHitBoosts(e).join(', ');
+      const pending = dead ? '' : describePendingHitBoosts(e).join(', ');
       return `
         <button type="button" id="enemy-wrap-${e.id}"
              data-enemy-id="${e.id}"

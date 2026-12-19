@@ -58,10 +58,16 @@ export function applyDuelBoost(card: HeroAbility, caster?: Enemy): void {
 export function armPendingHitBoost(card: HeroAbility, caster?: Enemy): void {
   const actor = caster ?? state.hero;
   const boost = card.boost;
-  if (boost?.stat === 'nextAttack' && actor.pendingHitBoosts.attack === null) {
-    actor.pendingHitBoosts.attack = boost.amount;
-  } else if (boost?.stat === 'nextDefense' && actor.pendingHitBoosts.defense === null) {
-    actor.pendingHitBoosts.defense = boost.amount;
+  if (boost?.stat === 'nextAttack') {
+    actor.boostedCards.set(card.id, boost);
+    if (actor.pendingHitBoosts.attack === null) {
+      actor.pendingHitBoosts.attack = { cardId: card.id, amount: boost.amount };
+    }
+  } else if (boost?.stat === 'nextDefense') {
+    actor.boostedCards.set(card.id, boost);
+    if (actor.pendingHitBoosts.defense === null) {
+      actor.pendingHitBoosts.defense = { cardId: card.id, amount: boost.amount };
+    }
   }
 }
 

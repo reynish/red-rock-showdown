@@ -54,7 +54,7 @@ test('hero next-hit ATK boost arms after the granting cast and buffs only subseq
   await fireReadyAbilities();
   assert.equal(500 - laterTarget.hp, normalShot);
   assert.equal(state.hero.atk, 18);
-  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
+  assert.deepEqual(state.hero.pendingHitBoosts.attack, { cardId: 'snap_shot_boost_atk', amount: 0.5 });
 
   earlyShot.current = earlyShot.max;
   await fireReadyAbilities();
@@ -170,5 +170,5 @@ test('enemy durable boosts apply pre-wave while next-hit boosts arm per cast wit
   assert.equal(booster.atk, 20);
   assert.equal(booster.abilityMult, 1.2);
   assert.equal(booster.boostedCards.size, 2);
-  assert.deepEqual(booster.pendingHitBoosts, { attack: 0.5, defense: null });
+  assert.deepEqual(booster.pendingHitBoosts, { attack: { cardId: 'snap_shot_boost_atk', amount: 0.5 }, defense: null });
 });

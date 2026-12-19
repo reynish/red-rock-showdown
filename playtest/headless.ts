@@ -127,8 +127,8 @@ function silenceHeadlessAudio(): void {
 }
 
 function isHitBoostArmed(card: HeroAbility, actor: DuelActor): boolean {
-  if (card.boost?.stat === 'nextAttack') return actor.pendingHitBoosts.attack !== null;
-  if (card.boost?.stat === 'nextDefense') return actor.pendingHitBoosts.defense !== null;
+  if (card.boost?.stat === 'nextAttack') return actor.pendingHitBoosts.attack?.cardId === card.id;
+  if (card.boost?.stat === 'nextDefense') return actor.pendingHitBoosts.defense?.cardId === card.id;
   return false;
 }
 
@@ -138,9 +138,16 @@ function snapshotPower(card: HeroAbility, actor: DuelActor) {
     boost: card.boost && { ...card.boost }, boostActive: actor.boostedCards.has(id), boostArmed: isHitBoostArmed(card, actor) };
 }
 
+function snapshotPendingHitBoosts(actor: DuelActor) {
+  return {
+    attack: actor.pendingHitBoosts.attack ? { ...actor.pendingHitBoosts.attack } : null,
+    defense: actor.pendingHitBoosts.defense ? { ...actor.pendingHitBoosts.defense } : null,
+  };
+}
+
 // The same legal swap can be aimed at outlaws with different defenses and pending guards.
 function hitsLethally(raw: number, target: Pick<DuelActor, 'defense' | 'pendingHitBoosts'> & { hp: number; shield: number }): boolean {
-  return raw > 0 && calculateHitDamage(raw, target.defense, null, target.pendingHitBoosts.defense) >= target.hp + target.shield;
+  return raw > 0 && calculateHitDamage(raw, target.defense, null, target.pendingHitBoosts.defense?.amount ?? null) >= target.hp + target.shield;
 }
 
 function usefulCharge(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoost>): boolean {
@@ -158,10 +165,26 @@ function formatBoost(card: HeroAbility, actor: DuelActor): string {
   return ` ${boost.stat}+${boost.amount}(${actor.boostedCards.has(card.id) ? 'active' : 'first cast'})`;
 }
 
+function compactPowerDesc(card: HeroAbility): string {
+  const known = COMPACT_POWER_DESC[card.id];
+  if (known) return known;
+  if (!card.hasDirectEffect && !card.support && (card.boost?.stat === 'nextAttack' || card.boost?.stat === 'nextDefense')) {
+    return 'first-cast hit boost';
+  }
+  return card.desc.replace(/×/g, 'x');
+}
+
+function formatHeroPower(card: HeroAbility, actor: DuelActor): string {
+  if (card.boost?.stat === 'nextAttack' || card.boost?.stat === 'nextDefense') {
+    return `${compactPowerDesc(card)}${formatBoost(card, actor)}`;
+  }
+  return actor.boostedCards.has(card.id) ? `${card.desc} (active)` : compactPowerDesc(card);
+}
+
 function formatPendingHitBoosts(actor: DuelActor): string {
   const parts: string[] = [];
-  if (actor.pendingHitBoosts.attack !== null) parts.push(`NextHit:+${Math.round(actor.pendingHitBoosts.attack * 100)}%`);
-  if (actor.pendingHitBoosts.defense !== null) parts.push(`NextTaken:-${Math.round(actor.pendingHitBoosts.defense * 100)}%`);
+  if (actor.pendingHitBoosts.attack) parts.push(`NextHit:+${Math.round(actor.pendingHitBoosts.attack.amount * 100)}%`);
+  if (actor.pendingHitBoosts.defense) parts.push(`NextTaken:-${Math.round(actor.pendingHitBoosts.defense.amount * 100)}%`);
   return parts.length ? ` ${parts.join(' ')}` : '';
 }
 
@@ -281,7 +304,7 @@ export class HeadlessPlaytestSession {
         defense: e.defense,
         provisionalHp: e.provisionalHp,
         abilityMult: e.abilityMult,
-        pendingHitBoosts: { ...e.pendingHitBoosts },
+        pendingHitBoosts: snapshotPendingHitBoosts(e),
         abilities: e.abilities.map(card => snapshotPower(card, e)),
       };
     });
@@ -302,7 +325,7 @@ export class HeadlessPlaytestSession {
         provisionalHp: state.hero.provisionalHp,
         bountyHealPct: state.hero.bountyHealPct,
         abilityMult: state.hero.abilityMult,
-        pendingHitBoosts: { ...state.hero.pendingHitBoosts },
+        pendingHitBoosts: snapshotPendingHitBoosts(state.hero),
         powerBonuses: { ...state.hero.powerBonuses },
         powers: state.hero.abilities.map((card, slot) => ({ slot, ...snapshotPower(card, state.hero) })),
       },
@@ -391,7 +414,7 @@ export class HeadlessPlaytestSession {
       }
 
       const skulls = countsByType.skull ?? 0;
-      const skullBoost = state.hero.pendingHitBoosts.attack === null ? 1 : 1 + state.hero.pendingHitBoosts.attack;
+      const skullBoost = state.hero.pendingHitBoosts.attack === null ? 1 : 1 + state.hero.pendingHitBoosts.attack.amount;
       const estimatedSkullDamage = calculateSkullDamage(state.hero.atk, skulls) * skullBoost;
 
       const matchParts: string[] = [];
@@ -544,9 +567,7 @@ export class HeadlessPlaytestSession {
       lines.push(`Powers(0/${MAX_HERO_POWERS}): none`);
     } else {
       const powerStrs = h.abilities.map((ab, idx) => {
-        const shortDesc = h.boostedCards.has(ab.id) ? ab.desc + ' (active)'
-          : COMPACT_POWER_DESC[ab.id] ?? ab.desc.replace(/×/g, 'x');
-        return `[${idx}]${slug(ab.name)}(T${ab.tier} ${ab.color} ${ab.current}/${ab.max}: ${shortDesc})`;
+        return `[${idx}]${slug(ab.name)}(T${ab.tier} ${ab.color} ${ab.current}/${ab.max}: ${formatHeroPower(ab, h)})`;
       });
       lines.push(`Powers(${h.abilities.length}/${MAX_HERO_POWERS}): ${powerStrs.join(' | ')}`);
     }

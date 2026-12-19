@@ -398,13 +398,14 @@ export function createAbility(id: string): HeroAbility {
     execute: async ({ supportAlreadyApplied = false, caster } = {}) => {
       const epoch = currentResolutionEpoch();
       const actor = caster ?? state.hero;
+      const durableBoost = boost?.stat === 'abilityMult' || boost?.stat === 'maxHp';
       const freshBoost = Boolean(boost && !actor.boostedCards.has(cardId));
-      if (freshBoost) applyDuelBoost(card, caster);
+      if (freshBoost && durableBoost) applyDuelBoost(card, caster);
       if (support) {
         if (!supportAlreadyApplied) applyPowerSupport({ support }, caster);
         showCallout(`+${Math.round(support.amount * 100)}% ${targetName} POWER`, 'text-amber-300');
       }
-      if (support || freshBoost) {
+      if (support || (freshBoost && durableBoost)) {
         if (caster) renderEnemies();
         else {
           renderHeroHUD();
@@ -417,10 +418,13 @@ export function createAbility(id: string): HeroAbility {
       if (epoch !== currentResolutionEpoch()) return;
       if (hasDirectEffect) await executeDirectEffect(base, card, caster, epoch);
       if (epoch !== currentResolutionEpoch()) return;
-      if (freshBoost) {
+      if (freshBoost && !durableBoost) {
         armPendingHitBoost(card, caster);
         if (caster) renderEnemies();
-        else renderHeroHUD();
+        else {
+          renderHeroHUD();
+          renderAbilityTray();
+        }
       }
     },
   };

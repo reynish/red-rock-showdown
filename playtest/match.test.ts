@@ -349,7 +349,7 @@ test('fifth-level win resets stage support before draft while permanent upgrades
   applyDuelBoost(createAbility('snap_shot_boost_abilityMult'));
   armPendingHitBoost(createAbility('snap_shot_boost_atk'));
   assert.equal(state.hero.abilityMult, 1.2);
-  assert.equal(state.hero.pendingHitBoosts.attack, 0.5);
+  assert.deepEqual(state.hero.pendingHitBoosts.attack, { cardId: 'snap_shot_boost_atk', amount: 0.5 });
   state.enemies.forEach((enemy, index) => { enemy.hp = index === 0 ? 1 : 0; });
   state.hero.abilities[0].current = state.hero.abilities[0].max;
 

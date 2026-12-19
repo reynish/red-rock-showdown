@@ -137,12 +137,18 @@ for (const side of ['player', 'enemy'] as const) {
       chargeMatchedCards({ gold: 6 });
       await fireReadyAbilities();
       assert.deepEqual([actor.atk, actor.abilityMult, actor.defense, actor.hp, actor.maxHp], [26, 1.7, 0, 110, 270]);
-      assert.deepEqual(actor.pendingHitBoosts, { attack: 0.5, defense: 0.5 });
+      assert.deepEqual(actor.pendingHitBoosts, {
+        attack: { cardId: 'snap_shot_boost_atk', amount: 0.5 },
+        defense: { cardId: 'snap_shot_boost_defense', amount: 0.5 },
+      });
     }
     if (side === 'player') dealDamageToHero(20);
     else dealDamageToEnemy(enemy, 20);
     assert.deepEqual([actor.shield, actor.hp, actor.provisionalHp], [0, 105, 25]);
-    assert.deepEqual(actor.pendingHitBoosts, { attack: 0.5, defense: null });
+    assert.deepEqual(actor.pendingHitBoosts, {
+      attack: { cardId: 'snap_shot_boost_atk', amount: 0.5 },
+      defense: null,
+    });
     startEncounter(21);
     assert.deepEqual([actor.atk, actor.abilityMult, actor.defense, actor.hp, actor.maxHp, actor.provisionalHp],
       [26, 1.5, 0, 80, 240, 0]);

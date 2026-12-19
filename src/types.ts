@@ -34,9 +34,14 @@ export interface PowerBoost {
   amount: number;
 }
 
+export interface PendingHitCharge {
+  cardId: string;
+  amount: number;
+}
+
 export interface PendingHitBoosts {
-  attack: number | null;
-  defense: number | null;
+  attack: PendingHitCharge | null;
+  defense: PendingHitCharge | null;
 }
 
 export interface DuelActor {
