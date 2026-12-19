@@ -93,7 +93,7 @@ export function personaDraft(
       const score = value(persona, next, preferences);
       if (score > highest) {
         highest = score;
-        best = { choiceIndex, replaceSlotIndex: full ? slot : undefined };
+        best = { choiceIndex, replaceSlotIndex: slot < cards.length ? slot : undefined };
       }
     }
   });

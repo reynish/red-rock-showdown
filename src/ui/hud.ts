@@ -171,7 +171,7 @@ export function renderAbilityTray(): void {
         <div class="locked-ability rounded-lg border-2 border-dashed border-amber-900/70 bg-[#22130a]/80 p-2 flex flex-col items-center justify-center gap-1 min-h-[84px] shadow-inner">
           <div class="text-sm leading-none text-amber-400/80">✦</div>
           <div class="font-western text-[9px] sm:text-[10px] tracking-wider text-amber-200/85 text-center leading-tight">
-            AFTER LV ${slotIdx * POWER_UNLOCK_INTERVAL}
+            ${state.encounter > slotIdx * POWER_UNLOCK_INTERVAL ? 'OPEN SLOT' : `AFTER LV ${slotIdx * POWER_UNLOCK_INTERVAL}`}
           </div>
         </div>
       `;

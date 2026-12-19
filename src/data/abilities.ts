@@ -420,17 +420,16 @@ function sampleTargetTier(): AbilityTier {
 
 export function legalPowerSlots(cards: HeroAbility[], color: AbilityColor): number[] {
   const matching = cards.findIndex(card => card.color === color);
-  if (cards.length < MAX_HERO_POWERS) return matching < 0 ? [cards.length] : [];
-  return matching < 0 ? cards.map((_, index) => index) : [matching];
+  if (matching >= 0) return [matching];
+  return cards.length < MAX_HERO_POWERS ? [cards.length] : cards.map((_, index) => index);
 }
 
 export function rollPowerDraftChoices(ownedAbilities: HeroAbility[]): HeroAbility[] {
   const excludedIds = new Set(ownedAbilities.map(({ id }) => id));
-  const eligible = ABILITY_BLUEPRINTS.filter(({ base }) => legalPowerSlots(ownedAbilities, base.color).length > 0);
   const choices: HeroAbility[] = [];
   for (let i = 0; i < 3; i++) {
     const tier = sampleTargetTier();
-    const pool = eligible.filter(({ id, base }) => base.tier === tier && !excludedIds.has(id));
+    const pool = ABILITY_BLUEPRINTS.filter(({ id, base }) => base.tier === tier && !excludedIds.has(id));
     const picked = pool[Math.floor(Math.random() * pool.length)];
     excludedIds.add(picked.id);
     choices.push(createAbility(picked.id));
