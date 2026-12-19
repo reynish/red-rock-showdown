@@ -1,6 +1,6 @@
 import { COLS, ROWS, type Enemy, type Hero } from '../types';
 import { applyGravityAndRefill } from './board';
-import { getTargetEnemy, state, wait } from './state';
+import { currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
 import { renderEnemies, renderHeroHUD } from '../ui/hud';
@@ -44,7 +44,7 @@ export function dealDamageToHero(amount: number): void {
   renderHeroHUD();
 }
 
-export async function destroyRandomArea(size: 2 | 3): Promise<void> {
+export async function destroyRandomArea(size: 2 | 3, epoch = currentResolutionEpoch()): Promise<void> {
   const r0 = Math.floor(Math.random() * (ROWS - size + 1));
   const c0 = Math.floor(Math.random() * (COLS - size + 1));
   if (typeof document !== 'undefined') {
@@ -56,6 +56,7 @@ export async function destroyRandomArea(size: 2 | 3): Promise<void> {
     }
   }
   await wait(240);
+  if (epoch !== currentResolutionEpoch()) return;
   for (let r = r0; r < r0 + size; r++) {
     for (let c = c0; c < c0 + size; c++) {
       state.board[r][c] = null;
@@ -66,6 +67,6 @@ export async function destroyRandomArea(size: 2 | 3): Promise<void> {
   await wait(220);
 }
 
-export async function destroyRandom3x3(): Promise<void> {
-  return destroyRandomArea(3);
+export async function destroyRandom3x3(epoch = currentResolutionEpoch()): Promise<void> {
+  return destroyRandomArea(3, epoch);
 }

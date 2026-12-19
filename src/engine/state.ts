@@ -1,4 +1,5 @@
 import type { AbilityColor, Enemy, GameState, Hero, HeroAbility, PowerBoost } from '../types';
+import { findLivingEnemy } from './match';
 import { readSave, writeSave } from './storage';
 
 const BEST_LEVEL_STORAGE_KEY = 'deadeye_best_level';
@@ -85,6 +86,17 @@ export function saveBestEncounter(lv: number): void {
   writeSave(BEST_LEVEL_STORAGE_KEY, String(state.bestEncounter));
 }
 
+let resolutionEpoch = 0;
+
+export function currentResolutionEpoch(): number {
+  return resolutionEpoch;
+}
+
+export function invalidateResolution(): number {
+  resolutionEpoch++;
+  return resolutionEpoch;
+}
+
 export function wait(ms: number): Promise<void> {
   if (state.instantMode) {
     return Promise.resolve();
@@ -95,10 +107,8 @@ export function wait(ms: number): Promise<void> {
 }
 
 export function getTargetEnemy(): Enemy | null {
-  let target = state.enemies.find((e) => e.id === state.targetEnemyId && e.hp > 0) ?? null;
-  if (!target) {
-    target = state.enemies.find((e) => e.hp > 0) ?? null;
-    state.targetEnemyId = target ? target.id : null;
-  }
+  const target = findLivingEnemy(state.enemies, state.targetEnemyId);
+  const nextId = target ? target.id : null;
+  if (nextId !== state.targetEnemyId) state.targetEnemyId = nextId;
   return target;
 }

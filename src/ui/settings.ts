@@ -1,4 +1,5 @@
 import { SoundFX } from '../audio/sound-fx';
+import { transitionRun } from '../engine/run';
 import { state } from '../engine/state';
 import { hideModal, openModal, showFieldGuide } from './modals';
 
@@ -40,6 +41,7 @@ function confirmReset(content: HTMLElement, onReset: () => void): void {
   dialog.addEventListener('close', () => {
     dialog.remove();
     if (dialog.returnValue === 'reset') onReset();
+    else transitionRun(state, { type: 'CANCEL_RESET' });
   }, { once: true });
   content.append(dialog);
   dialog.showModal();
@@ -77,13 +79,18 @@ function showSettings(onReset: () => void): void {
     this.setAttribute('aria-checked', String(state.speedMult === 2));
   });
   content.querySelector('#btn-restart')?.addEventListener('click', () => {
+    const step = transitionRun(state, { type: 'REQUEST_RESET' });
     const status = content.querySelector('#reset-status')!;
-    if (state.isBusy) {
-      status.textContent = 'Try again when your turn starts.';
+    if (step.kind === 'ignored') {
+      if (step.reason === 'busy') status.textContent = 'Try again when your turn starts.';
       return;
     }
-    status.textContent = '';
-    confirmReset(content, onReset);
+    for (const effect of step.effects) {
+      if (effect.type === 'SHOW_RESET_CONFIRM') {
+        status.textContent = '';
+        confirmReset(content, onReset);
+      }
+    }
   });
 }
 

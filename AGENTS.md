@@ -20,7 +20,7 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 ## Structure (`src/`)
 
 - `types.ts` — shared types and constants (`8x7` board, 6 tile types, 20 `5`-level stages via `POWER_UNLOCK_INTERVAL = 5`, `4` hero power slots, `AbilityTier` 1–3)
-- `engine/` — `state.ts` (store + speed-scaled/instant `wait`), `board.ts` (grid/match/gravity), `actions.ts` (damage/heal/board blast), `combat.ts` (turn/cascade loop + 100-level campaign, add/replace power drafts & bounty rewards), `ai.ts` (enemy move scoring)
+- `engine/` — `state.ts` (sole durable `GameState` store + speed-scaled/instant `wait` + runtime resolution epoch), `board.ts` (grid/match/gravity), `actions.ts` (damage/heal/board blast), `turn.ts` / `match.ts` / `stage.ts` / `run.ts` (pure nested lifecycle transitions returning ordered writes/effects), `combat.ts` (adapter wiring all four machines into browser & headless entry points via `bootGame`, `attemptSwap`, drafts, `resetGame` and `playAgain`), `checkpoint.ts` (v1 saves using `stage.ts` derivation), `ai.ts` (enemy move scoring)
 - `data/` — `abilities.ts` (Tier I–III shared powers with fixed draft odds), `enemies.ts` (Stage 1 0-power drifters -> Stage 2 1-power outlaws -> Stage 3+ multi-power elites & stage bosses), `bounties.ts`
 - `ui/` — `hud.ts` (5-pip current-stage banner with `BEST` tracker + 4-slot tiered ability tray), `board-view.ts` (click/drag swap input), `fx.ts` (animations/callouts), `modals.ts` (bounty, add/replace power draft, field guide & victory/defeat modals) — all guarded with headless DOM/window checks
 - `graphics/` — inline SVG art (`backdrop.ts`, `hero-sprites.ts`, `enemy-sprites.ts` with 9 palettes, `tiles.ts`)
@@ -34,8 +34,9 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 - Test every card on both sides, including charge and overflow, support order, damage reduction, provisional HP and duel resets.
 
 - Update README.md in the same change as gameplay, balance, UI, architecture or workflow changes. Check commands against package scripts and verify card counts, properties, pair matrix, rewards, costs, limits and availability against the implementation.
+- Whenever lifecycle terminology, states, transitions, guards, or persistence behavior change, update the Mermaid `stateDiagram-v2` diagrams in `README.md` (`Run`, `Stage`, `Match`, and `Turn` state diagrams) and the lifecycle regression tests (`playtest/turn.test.ts`, `playtest/match.test.ts`, `playtest/stage.test.ts`, `playtest/run.test.ts`, `playtest/lifecycle.test.ts`) in the same change.
 
-- Keep module imports acyclic: `types -> state -> board/ui -> actions -> data -> modals -> combat -> main`.
+- Keep module imports acyclic: `types -> match -> stage -> run` and `types -> turn`; `types -> state -> board/ui -> actions -> data -> modals -> combat -> main`.
 - Preserve `typeof document === 'undefined'` / `typeof window === 'undefined'` guards in `ui/` and `audio/` so `engine/` runs headlessly in Node.
 - Keep `base: './'` in `vite.config.ts` for GitHub Pages asset paths.
 - Pushes to `main` auto-deploy `dist/` via `.github/workflows/deploy-pages.yml`.

@@ -1,4 +1,5 @@
 import { SoundFX } from '../audio/sound-fx';
+import { transitionMatch } from '../engine/match';
 import { getTargetEnemy, HERO_BASE_STATS, state } from '../engine/state';
 import { enemySprite } from '../graphics/enemy-sprites';
 import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type HeroAbility } from '../types';
@@ -291,10 +292,10 @@ export function renderEnemies(): void {
     el.addEventListener('click', () => {
       const id = el.dataset.enemyId;
       if (!id) return;
-      const enemy = state.enemies.find((x) => x.id === id && x.hp > 0);
-      if (!enemy) return;
+      const step = transitionMatch(state, { type: 'TARGET', enemyId: id });
+      if (step.kind !== 'targeted') return;
       const focusedId = document.activeElement === el ? el.id : null;
-      state.targetEnemyId = id;
+      state.targetEnemyId = step.enemyId;
       SoundFX.select();
       renderEnemies();
       if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
