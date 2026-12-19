@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -16,6 +19,21 @@ function gameVersion(): string {
 export default defineConfig({
   base: './',
   plugins: [tailwindcss(), {
+    name: 'offline-game',
+    apply: 'build',
+    writeBundle({ dir }) {
+      if (!dir) throw new Error('Offline build requires an output directory');
+      const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter(entry => entry.isFile())
+        .map(entry => relative(dir, join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+        .filter(path => path !== 'sw.js')
+        .sort()
+        .map(path => [path, 'sha256-' + createHash('sha256').update(readFileSync(join(dir, path))).digest('base64')]);
+      const worker = readFileSync('build/sw.js', 'utf8');
+      const revision = createHash('sha256').update(JSON.stringify(files)).update(worker).digest('hex');
+      writeFileSync(join(dir, 'sw.js'), `const revision = '${revision}';\nconst files = ${JSON.stringify(files)};\n` + worker);
+    },
+  }, {
     name: 'game-version',
     transformIndexHtml() {
       const content = gameVersion();

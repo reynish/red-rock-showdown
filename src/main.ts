@@ -51,3 +51,9 @@ if (restoreGame()) {
 window.addEventListener('pageshow', event => {
   if (event.persisted) announceRestore();
 });
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(error => {
+    console.warn('Offline installation unavailable', error);
+  });
+}
