@@ -58,6 +58,113 @@ Gameplay is nested in four levels, from the whole campaign down to a single swap
 
 Checkpoints (version 1 on disk) are written on match entry, settled player control (including extras), and pending drafts. Reloading mid-resolution resumes the last settled checkpoint.
 
+### Run state diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> Boot : page load
+    Boot --> Active : BOOT with valid v1 save / assign candidate, update BEST if higher, reopen draft if any
+    Boot --> Active : BOOT without valid save then NEW_RUN / fresh level 1
+    state Active {
+        [*] --> Combat
+        Combat --> BountyDraft : stage routes non-final win below cap
+        Combat --> PowerDraft : stage routes fifth-level win below cap
+        BountyDraft --> Combat : valid PICK_BOUNTY / enter next level
+        PowerDraft --> Combat : valid PICK_POWER / enter next level
+    }
+    Active --> ResetConfirm : REQUEST_RESET [phase is combat and not busy]
+    ResetConfirm --> Active : CANCEL_RESET / keep current run
+    ResetConfirm --> Active : CONFIRM_RESET / fresh level 1, no score
+    Active --> Active : NEW_RUN / fresh level 1, no score
+    Active --> Victory : MATCH_ENDED won [encounter at least effective cap]
+    Active --> Defeat : MATCH_ENDED lost [hero HP is 0 or less]
+    Victory --> Active : PLAY_AGAIN / fresh level 1
+    Defeat --> Active : PLAY_AGAIN / fresh level 1
+    note right of Active
+        PAGE_SHOW [persisted and not ended] announces restore.
+        Fresh runs keep BEST, maxLevelCap, instantMode and speedMult.
+    end note
+    note right of Victory
+        Deletes run save and shows end modal.
+        Records high score and analytics only when maxLevelCap is null.
+        A lower-cap win is a cap clear with no score or analytics.
+    end note
+    note right of Defeat
+        Deletes run save, plays defeat sound and shows end modal.
+        Records high score and analytics only when maxLevelCap is null.
+    end note
+```
+
+### Stage state diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> Playing : ENTER [integer encounter 1 to 100] / set stage, save BEST if higher, reset support if stage changed, enter match and save
+    Playing --> Playing : CHECK continue
+    Playing --> AwaitBounty : CHECK won [below effective cap and not fifth level] / lock, clear boosts, victory sound, save BEST, roll 3 bounties, save
+    Playing --> AwaitPower : CHECK won [below effective cap and fifth level] / lock, reset stage support, clear boosts, victory sound, save BEST, roll 3 powers, save
+    Playing --> Ended : CHECK won [encounter at least effective cap] / lock, reset stage support if fifth level, clear boosts, save BEST, no offers
+    Playing --> Ended : CHECK lost / clear boosts, render HUD, lock, no stage-support reset
+    AwaitBounty --> Playing : PICK_BOUNTY [valid index and encounter below 100] / apply bounty, heal from updated stats, lv + 1, enter next level
+    AwaitPower --> Playing : PICK_POWER take [valid offer and legal slot] / equip, heal 20%, lv + 1, enter next level
+    AwaitPower --> Playing : PICK_POWER keep [choice -1 and 4 powers equipped] / heal 35%, +3 ATK, lv + 1, enter next level
+    AwaitBounty --> AwaitBounty : invalid pick / ignored, same offers
+    AwaitPower --> AwaitPower : invalid pick or CANCEL_REPLACEMENT / ignored, same offers
+    note right of Playing
+        Stage is ceil(encounter / 5), stages 1 to 20.
+        CHECK outside combat stops with no writes.
+        Entering a new stage clears hero color support.
+    end note
+```
+
+### Match state diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> Fighting : ENTER / reset phase, player side, AP 1, extra flag, lock, selection, offers, enemy support, hero shield and charge; spawn wave, focus first living enemy, init board
+    Fighting --> Fighting : CHECK continue [hero alive and any enemy alive]
+    Fighting --> Fighting : TARGET [combat and target enemy alive] / set focus, render enemies, no save
+    Fighting --> Won : CHECK won [hero alive and all enemies dead]
+    Fighting --> Lost : CHECK lost [hero HP is 0 or less, wins simultaneous KO]
+    Won --> [*]
+    Lost --> [*]
+    note right of Fighting
+        Fighting is derived from GameState.phase === combat.
+        CHECK outside combat stops resolution with no writes or repeated outcome.
+        TARGET is allowed while busy and never changes turn or AP.
+        Death retargets the first living enemy, or null when all are dead.
+    end note
+```
+
+### Turn state diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> PlayerReady
+    PlayerReady --> SwapAnimating : SWAP [combat, player side, not busy] / lock, clear selection, swap and animate
+    SwapAnimating --> PlayerReady : VALIDATED invalid / invalid FX, reverse swap, unlock; no turn, AI or save
+    SwapAnimating --> Clearing : VALIDATED valid / combo 0, earnedExtraTurn false
+    Clearing --> Clearing : CLEAR [matches found] / combo + 1, latch 4+ or intersection extra, skulls, charge, refill, check match
+    Clearing --> Casting : EMPTY [no matches]
+    Casting --> Clearing : NEW_MATCHES [power created matches] / fresh combo and earnedExtraTurn, keep pendingExtraTurn
+    Casting --> Handoff : SETTLED [earnedExtraTurn or pendingExtraTurn] / keep side, consume flag, write AP capped at 4 even at saturation
+    Casting --> Handoff : SETTLED [no extra source] / switch side, AP 1
+    Handoff --> Handoff : MOVES_CHECKED no moves / reshuffle without changing side
+    Handoff --> PlayerReady : MOVES_CHECKED moves and player side / unlock, save checkpoint
+    Handoff --> EnemyThinking : MOVES_CHECKED moves and enemy side / stay locked
+    EnemyThinking --> EnemyThinking : MOVES_CHECKED no moves / regenerate board and retry while locked
+    EnemyThinking --> Clearing : MOVE [best move swapped] / enemy side, combo 0, earnedExtraTurn false
+    SwapAnimating --> Stopped : STOP [match ended]
+    Clearing --> Stopped : STOP [match ended]
+    Casting --> Stopped : STOP [match ended]
+    Handoff --> Stopped : STOP [match ended]
+    EnemyThinking --> Stopped : STOP [match ended]
+    note right of PlayerReady
+        Repeated input while locked and events outside their owning step are ignored.
+        STOP bypasses further handoff, reshuffle and player saves.
+    end note
+```
+
 ## Shared powers
 
 Each card has as many distinct properties as its tier. The cost depends only on tier and source color. A card without a direct effect skips the entire attack, heal, extra move or blast in the table below.

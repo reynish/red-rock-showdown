@@ -34,6 +34,7 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 - Test every card on both sides, including charge and overflow, support order, damage reduction, provisional HP and duel resets.
 
 - Update README.md in the same change as gameplay, balance, UI, architecture or workflow changes. Check commands against package scripts and verify card counts, properties, pair matrix, rewards, costs, limits and availability against the implementation.
+- Whenever lifecycle terminology, states, transitions, guards, or persistence behavior change, update the Mermaid `stateDiagram-v2` diagrams in `README.md` (`Run`, `Stage`, `Match`, and `Turn` state diagrams) and the lifecycle regression tests (`playtest/turn.test.ts`, `playtest/match.test.ts`, `playtest/stage.test.ts`, `playtest/run.test.ts`, `playtest/lifecycle.test.ts`) in the same change.
 
 - Keep module imports acyclic: `types -> match -> stage -> run` and `types -> turn`; `types -> state -> board/ui -> actions -> data -> modals -> combat -> main`.
 - Preserve `typeof document === 'undefined'` / `typeof window === 'undefined'` guards in `ui/` and `audio/` so `engine/` runs headlessly in Node.
