@@ -1,3 +1,4 @@
+import { legalPowerSlots } from '../src/data/abilities';
 import { GAME_LEVEL_CAP, MAX_HERO_POWERS } from '../src/types';
 import {
   createPlaytestToolController,
@@ -120,23 +121,16 @@ export function enumerateClassifierActions(observation: PlaytestControllerObserv
     const actions: ClassifierAction[] = [];
     const full = snapshot.hero.powers.length >= MAX_HERO_POWERS;
     for (const option of observation.draftOptions) {
-      const matchingSlot = snapshot.hero.powers.findIndex((power) => power.color === option.color);
-      const slots = full
-        ? matchingSlot >= 0
-          ? [matchingSlot]
-          : snapshot.hero.powers.map((_, index) => index)
-        : matchingSlot >= 0
-          ? []
-          : [snapshot.hero.powers.length];
-      for (const slot of slots) {
-        const replaced = full ? snapshot.hero.powers[slot] : undefined;
+      if (!option.color) continue;
+      for (const slot of legalPowerSlots(snapshot.hero.powers, option.color)) {
+        const replaced = snapshot.hero.powers[slot];
         actions.push({
           key: `power_${option.index}_slot_${slot}`,
           description: `${option.title} (T${option.tier} ${option.color}, ${option.maxGems} charge): ${option.desc}; ${replaced ? `replace [${slot}] ${replaced.name}` : `equip in slot ${slot}`}`,
           action: {
             action: 'pick' as const,
             index: option.index,
-            ...(full ? { replaceSlot: slot } : {}),
+            ...(replaced ? { replaceSlot: slot } : {}),
           },
         });
       }

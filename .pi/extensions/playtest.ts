@@ -42,7 +42,7 @@ const actTool = defineTool({
   name: "deadeye_act",
   label: "Deadeye Act",
   description:
-    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 keep with optional replaceSlot 0..3 when all four slots are full), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state, including shields, powers, first-cast stat boosts and color bonuses on both sides).",
+    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 keep with replaceSlot 0..3 for a matching color or a full tray), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state, including shields, powers, first-cast stat boosts and color bonuses on both sides).",
   promptSnippet: "Take a combat move, draft pick, or target switch in Red Rock Redemption",
   executionMode: "sequential",
   parameters: Type.Object({
@@ -62,7 +62,7 @@ const actTool = defineTool({
     ),
     replaceSlot: Type.Optional(
       Type.Number({
-        description: "Equipped power slot 0..3 to replace when all four slots are full during 'pick' in power_draft",
+        description: "Equipped power slot 0..3 to replace for a matching color or a full tray during 'pick' in power_draft",
       }),
     ),
     swap: Type.Optional(
@@ -118,6 +118,42 @@ const batchSimTool = defineTool({
   },
 });
 
+const PRUNE_MAX_TURNS = 32;
+const PRUNE_KEEP_TURNS = 2;
+const PRUNE_STRIDE = PRUNE_MAX_TURNS - PRUNE_KEEP_TURNS;
+
+function prunePlaytestMessages<T extends { role?: string }>(messages: readonly T[]): T[] | undefined {
+  if (messages.length === 0) return undefined;
+  const firstUserIdx = messages.findIndex((m) => m.role === "user");
+  if (firstUserIdx < 0) return undefined;
+
+  const groups: T[][] = [];
+  let current: T[] | null = null;
+  for (let i = firstUserIdx + 1; i < messages.length; i++) {
+    const msg = messages[i];
+    if (msg.role === "assistant") {
+      current = [msg];
+      groups.push(current);
+    } else if (current && msg.role === "toolResult") {
+      current.push(msg);
+    } else {
+      // Preserve any unexpected mid-run user/system marker in its own group boundary.
+      current = null;
+      groups.push([msg]);
+    }
+  }
+
+  if (groups.length <= PRUNE_MAX_TURNS) return undefined;
+  const drop = Math.floor((groups.length - PRUNE_KEEP_TURNS - 1) / PRUNE_STRIDE) * PRUNE_STRIDE;
+  if (drop <= 0) return undefined;
+
+  const kept: T[] = [messages[firstUserIdx]];
+  for (let i = drop; i < groups.length; i++) {
+    kept.push(...groups[i]);
+  }
+  return kept;
+}
+
 export default function playtestExtension(pi: ExtensionAPI): void {
   pi.on("message_start", (event) => {
     if (event.message.role === "assistant") controller.beginObservation();
@@ -126,6 +162,13 @@ export default function playtestExtension(pi: ExtensionAPI): void {
   pi.registerTool(newRunTool);
   pi.registerTool(actTool);
   pi.registerTool(batchSimTool);
+
+  if (process.env.DEADEYE_SINGLE_CAMPAIGN === "1" && process.env.DEADEYE_PRUNE_CONTEXT !== "0") {
+    pi.on("context", async (event) => {
+      const pruned = prunePlaytestMessages(event.messages);
+      if (pruned) return { messages: pruned };
+    });
+  }
 
   pi.registerCommand("playtest-classifier", {
     description: "Play with an OpenRouter decision model: /playtest-classifier [model-id] [level-cap] [max-decisions]",

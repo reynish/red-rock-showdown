@@ -97,20 +97,20 @@ export function findMatches(board: (TileType | null)[][] = state.board): BoardMa
   return { matchedList: Array.from(matchedMap.values()), hasExtraTurn, runs };
 }
 
-export function findAllValidMoves(): CandidateMove[] {
+export function findAllValidMoves(board = state.board): CandidateMove[] {
   const moves: CandidateMove[] = [];
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      if (c + 1 < COLS && state.board[r][c] !== state.board[r][c + 1]) {
-        swapCells(state.board, r, c, r, c + 1);
-        const res = findMatches(state.board);
-        swapCells(state.board, r, c, r, c + 1);
+      if (c + 1 < COLS && board[r][c] !== board[r][c + 1]) {
+        swapCells(board, r, c, r, c + 1);
+        const res = findMatches(board);
+        swapCells(board, r, c, r, c + 1);
         if (res.matchedList.length > 0) moves.push({ r1: r, c1: c, r2: r, c2: c + 1, res });
       }
-      if (r + 1 < ROWS && state.board[r][c] !== state.board[r + 1][c]) {
-        swapCells(state.board, r, c, r + 1, c);
-        const res = findMatches(state.board);
-        swapCells(state.board, r, c, r + 1, c);
+      if (r + 1 < ROWS && board[r][c] !== board[r + 1][c]) {
+        swapCells(board, r, c, r + 1, c);
+        const res = findMatches(board);
+        swapCells(board, r, c, r + 1, c);
         if (res.matchedList.length > 0) moves.push({ r1: r, c1: c, r2: r + 1, c2: c, res });
       }
     }

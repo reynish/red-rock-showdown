@@ -66,6 +66,7 @@ function noiseBurst(dur: number, vol = 0.18, highpass = 600): void {
 }
 
 export const SoundFX = {
+  isMuted: () => muted,
   toggleMute(): boolean {
     muted = !muted;
     return muted;

@@ -40,7 +40,7 @@ test('classifier combat actions enumerate every legal move and living target', a
   }
 });
 
-test('classifier full power draft enumerates only legal replacement slots and keep', async () => {
+test('classifier power draft enumerates legal slots and offers keep only when full', async () => {
   const controller = createPlaytestToolController({ isSingleCampaign: () => true });
   await controller.newRun({ maxLevel: 100, includeBoard: true, maxMoves: 100 });
   const observation = controller.observe();
@@ -66,6 +66,12 @@ test('classifier full power draft enumerates only legal replacement slots and ke
   assert.equal(goldActions.length, 1);
   assert.equal(goldActions[0].action.replaceSlot, 0);
   assert.equal(actions.at(-1)?.action.index, -1);
+
+  observation.snapshot.hero.powers = [originalPower];
+  assert.deepEqual(enumerateClassifierActions(observation).map(({ key, action }) => [key, action]), [
+    ['power_0_slot_1', { action: 'pick', index: 0 }],
+    ['power_1_slot_0', { action: 'pick', index: 1, replaceSlot: 0 }],
+  ]);
 });
 
 test('classifier runner records cumulative costs at completed gameplay decisions', async () => {

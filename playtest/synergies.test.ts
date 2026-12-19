@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility, getAllAbilities, POWER_SUPPORT_BONUSES, rollPowerDraftChoices } from '../src/data/abilities';
-import { choosePower, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
+import { BOUNTY_REWARDS } from '../src/data/bounties';
+import { chooseBounty, choosePower, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
 import { state } from '../src/engine/state';
 import { GAME_LEVEL_CAP, MAX_HERO_POWERS, type AbilityColor, type PowerBoost } from '../src/types';
 
@@ -24,6 +25,10 @@ test('95 distinct cards cover every ordered pair and tier', () => {
     for (const card of cards) {
       assert.equal([card.hasDirectEffect, card.support, card.boost].filter(Boolean).length, card.tier, card.id);
       assert.notEqual(card.support?.target, color);
+      if (card.support) {
+        assert.match(card.desc, /\bstage\b/i, card.id);
+        assert.match(card.enemyDesc, /\bfight\b/i, card.id);
+      }
     }
     const byTier = (n: number) => cards.filter(c => c.tier === n);
     assert.deepEqual([1, 2, 3].map(n => byTier(n).length), [9, 6, 4]);
@@ -79,23 +84,50 @@ for (const supportFirst of [false, true]) {
   });
 }
 
-test('support-only casts do no damage and their bonus survives replacement and resets with the run', async () => {
-  setup(20);
+test('support stacks through the stage boss, then expires while Hollow Points persists', async () => {
+  setup(19);
   const support = createAbility('sawed_off_gold');
+  state.hero.abilities = ['snap_shot', 'spur_jab', 'dust_cloak'].map(createAbility).concat(support);
   const baseline = state.enemies.map(e => e.hp);
   await support.execute();
-  await support.execute();
   assert.deepEqual(state.enemies.map(e => e.hp), baseline);
+  state.phase = 'bounty_draft';
+  state.pendingBounties = BOUNTY_REWARDS.filter(reward => reward.id === 'hollow_points');
+  chooseBounty(0);
+  assert.equal(state.encounter, 20);
+  assert.equal(state.hero.powerBonuses.gold, support.support!.amount);
+  assert.equal(state.hero.abilityMult, 1.25);
+  await support.execute();
   const expectedBonus = Math.round(support.support!.amount * 200) / 100;
   assert.equal(state.hero.powerBonuses.gold, expectedBonus);
-  state.hero.abilities = ['snap_shot', 'spur_jab', 'dust_cloak'].map(createAbility).concat(support);
+  state.enemies.forEach((enemy, index) => enemy.hp = index ? 0 : 1);
+  const shot = state.hero.abilities[0];
+  shot.current = shot.max;
+  await fireReadyAbilities();
+  assert.equal(state.phase, 'power_draft');
+  assert.equal(state.hero.powerBonuses.gold, 0);
   state.pendingPowers = [createAbility('firecracker')];
-  state.phase = 'power_draft';
   choosePower(0, 3);
   assert.equal(state.encounter, 21);
   assert.equal(state.hero.abilities.length, MAX_HERO_POWERS);
   assert.equal(state.hero.abilities[3].id, 'firecracker');
-  assert.equal(state.hero.powerBonuses.gold, expectedBonus);
+  assert.equal(state.hero.powerBonuses.gold, 0);
+  assert.equal(state.hero.abilityMult, 1.25);
+});
+
+test('keeping the same powers still clears support, as does restarting within a stage', async () => {
+  setup(20);
+  state.hero.abilities = ['snap_shot', 'spur_jab', 'dust_cloak', 'sawed_off_gold'].map(createAbility);
+  const support = state.hero.abilities[3];
+  await support.execute();
+  state.phase = 'power_draft';
+  choosePower(-1);
+  assert.equal(state.encounter, 21);
+  assert.equal(state.hero.abilities[3], support);
+  assert.equal(state.hero.powerBonuses.gold, 0);
+  startEncounter(1);
+  await support.execute();
+  assert.equal(state.hero.powerBonuses.gold, support.support!.amount);
   startNewGame();
   assert.equal(state.hero.powerBonuses.gold, 0);
 });
@@ -116,7 +148,7 @@ test('level 100 ends in victory on clear and defeat on death', async () => {
   }
 });
 
-test('stage clears add three slots before keeping becomes available at level 20', async () => {
+test('adding three new colors makes keeping available at level 20', async () => {
   setup();
   assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot']);
   for (const level of [5, 10, 15, 20]) {
@@ -132,7 +164,8 @@ test('stage clears add three slots before keeping becomes available at level 20'
     choosePower(-1);
     if (level < 20) {
       assert.equal(state.phase, 'power_draft');
-      const offered = state.pendingPowers[0].id;
+      const offered = ['spur_jab', 'dust_cloak', 'sawed_off'][level / 5 - 1];
+      state.pendingPowers[0] = createAbility(offered);
       choosePower(0);
       assert.deepEqual(state.hero.abilities.map(card => card.id), [...equipped, offered]);
       assert.equal(state.hero.hp, 46);
@@ -244,7 +277,7 @@ test('catalog matches documented Tier III boost matrix, Tier II extra-card assig
   }
 });
 
-test('open slots only offer unused colors, even when all three offers roll Tier III', () => {
+test('equipped Gold stays eligible with one, two or three powers', () => {
   const cards = ['snap_shot', 'spur_jab', 'dust_cloak'].map(createAbility);
   const random = Math.random;
   try {
@@ -256,7 +289,7 @@ test('open slots only offer unused colors, even when all three offers roll Tier 
       assert.equal(new Set(offers.map(card => card.id)).size, 3);
       for (const offer of offers) {
         assert.equal(offer.tier, 3);
-        assert.ok(!owned.some(card => card.color === offer.color));
+        assert.equal(offer.color, 'gold');
       }
     }
   } finally {
@@ -274,17 +307,19 @@ test('a second Gold cannot fill an open slot or replace a non-Gold power', () =>
     const gold = createAbility('snap_shot_star');
     state.pendingPowers = [gold];
     const { encounter, hero: { lv } } = state;
-    choosePower(0, full ? 0 : undefined);
+    choosePower(0, full ? 0 : 1);
     assert.deepEqual(state.hero.abilities.map(card => card.id), ids);
     assert.equal(state.hero.hp, 50);
     assert.equal(state.hero.lv, lv);
     assert.equal(state.encounter, encounter);
     assert.equal(state.phase, 'power_draft');
     assert.equal(state.pendingPowers[0], gold);
-    if (full) {
-      choosePower(0, 1);
-      assert.equal(state.hero.abilities[1], gold);
-      assert.equal(state.encounter, 21);
-    }
+    const slot = full ? 1 : 0;
+    choosePower(0, slot);
+    assert.equal(state.hero.abilities[slot], gold);
+    assert.equal(state.hero.abilities.length, ids.length);
+    assert.equal(state.hero.hp, 86);
+    assert.equal(state.encounter, encounter + 1);
+    assert.equal(state.hero.lv, lv + 1);
   }
 });

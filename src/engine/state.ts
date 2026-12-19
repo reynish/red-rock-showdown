@@ -1,20 +1,12 @@
-import type { AbilityColor, Enemy, GameState, HeroAbility, PowerBoost } from '../types';
+import type { AbilityColor, Enemy, GameState, Hero, HeroAbility, PowerBoost } from '../types';
+import { findLivingEnemy } from './match';
+import { readSave, writeSave } from './storage';
 
 const BEST_LEVEL_STORAGE_KEY = 'deadeye_best_level';
 
 function loadBestEncounter(): number {
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(BEST_LEVEL_STORAGE_KEY);
-      const parsed = raw ? Number.parseInt(raw, 10) : NaN;
-      if (Number.isFinite(parsed) && parsed >= 1) {
-        return parsed;
-      }
-    } catch {
-      // Ignore storage access errors in restricted environments
-    }
-  }
-  return 1;
+  const parsed = Number.parseInt(readSave(BEST_LEVEL_STORAGE_KEY) ?? '', 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
 }
 
 export function createPowerBonuses(): Record<AbilityColor, number> {
@@ -23,6 +15,20 @@ export function createPowerBonuses(): Record<AbilityColor, number> {
 
 export function createDuelStats() {
   return { abilityMult: 1, defense: 0, boostedCards: new Map<string, PowerBoost>(), provisionalHp: 0 };
+}
+
+export const HERO_BASE_STATS = { atk: 18, maxHp: 180, bountyHealPct: 15, abilityMult: 1 } as const;
+
+export function createHero(abilities: HeroAbility[]): Hero {
+  return {
+    ...createDuelStats(),
+    ...HERO_BASE_STATS,
+    lv: 1,
+    hp: HERO_BASE_STATS.maxHp,
+    shield: 0,
+    powerBonuses: createPowerBonuses(),
+    abilities,
+  };
 }
 
 export function applyDuelBoost(card: HeroAbility, caster?: Enemy): void {
@@ -65,17 +71,7 @@ export const state: GameState = {
   board: [],
   selected: null,
   dragStart: null,
-  hero: {
-    lv: 1,
-    hp: 180,
-    maxHp: 180,
-    atk: 18,
-    shield: 0,
-    bountyHealPct: 15,
-    ...createDuelStats(),
-    powerBonuses: createPowerBonuses(),
-    abilities: [],
-  },
+  hero: createHero([]),
   enemies: [],
   enemyPowerBonuses: createPowerBonuses(),
   targetEnemyId: null,
@@ -87,13 +83,18 @@ export function saveBestEncounter(lv: number): void {
   if (lv > state.bestEncounter) {
     state.bestEncounter = lv;
   }
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(BEST_LEVEL_STORAGE_KEY, String(state.bestEncounter));
-    } catch {
-      // Ignore storage access errors in restricted environments
-    }
-  }
+  writeSave(BEST_LEVEL_STORAGE_KEY, String(state.bestEncounter));
+}
+
+let resolutionEpoch = 0;
+
+export function currentResolutionEpoch(): number {
+  return resolutionEpoch;
+}
+
+export function invalidateResolution(): number {
+  resolutionEpoch++;
+  return resolutionEpoch;
 }
 
 export function wait(ms: number): Promise<void> {
@@ -106,10 +107,8 @@ export function wait(ms: number): Promise<void> {
 }
 
 export function getTargetEnemy(): Enemy | null {
-  let target = state.enemies.find((e) => e.id === state.targetEnemyId && e.hp > 0) ?? null;
-  if (!target) {
-    target = state.enemies.find((e) => e.hp > 0) ?? null;
-    state.targetEnemyId = target ? target.id : null;
-  }
+  const target = findLivingEnemy(state.enemies, state.targetEnemyId);
+  const nextId = target ? target.id : null;
+  if (nextId !== state.targetEnemyId) state.targetEnemyId = nextId;
   return target;
 }

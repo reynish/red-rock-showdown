@@ -1,7 +1,7 @@
 import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
 import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea } from '../engine/actions';
-import { applyDuelBoost, getTargetEnemy, state } from '../engine/state';
+import { applyDuelBoost, currentResolutionEpoch, getTargetEnemy, state } from '../engine/state';
 import { MAX_HERO_POWERS } from '../types';
 import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
 import { showCallout, spawnFloatText, triggerEnemyCast, triggerHeroCast } from '../ui/fx';
@@ -280,7 +280,12 @@ const POWER_EFFECT_LABEL: Record<AbilityColor, string> = {
   dynamite: 'Dynamite power damage',
 };
 
-async function executeDirectEffect(base: DirectEffect, card: HeroAbility, caster?: Enemy): Promise<void> {
+async function executeDirectEffect(
+  base: DirectEffect,
+  card: HeroAbility,
+  caster?: Enemy,
+  epoch = currentResolutionEpoch(),
+): Promise<void> {
   const actor = caster ?? state.hero;
   const multiplier = actor.abilityMult * (1 + powerBonuses(caster)[base.color]);
 
@@ -327,7 +332,7 @@ async function executeDirectEffect(base: DirectEffect, card: HeroAbility, caster
     SoundFX.extraTurn();
     showCallout('+1 EXTRA TURN!', 'text-amber-300');
   }
-  if (base.blastSize) await destroyRandomArea(base.blastSize);
+  if (base.blastSize) await destroyRandomArea(base.blastSize, epoch);
 }
 
 export function applyPowerSupport(ability: Pick<HeroAbility, 'support'>, caster?: Enemy): void {
@@ -360,10 +365,10 @@ export function createAbility(id: string): HeroAbility {
     : source;
   const name = boost ? `${label} · ${BOOST_NAMES[boost.stat]}` : label;
   const boostDesc = boost ? describeBoost(boost) : '';
-  const describeSupport = (duration: 'run' | 'fight') => support
+  const describeSupport = (duration: 'stage' | 'fight') => support
     ? `Each cast adds +${Math.round(support.amount * 100)}% to ${POWER_EFFECT_LABEL[support.target]} for this ${duration}. Bonuses stack additively.`
     : '';
-  const desc = [hasDirectEffect ? base.desc : '', describeSupport('run'), boostDesc].filter(Boolean).join(' ');
+  const desc = [hasDirectEffect ? base.desc : '', describeSupport('stage'), boostDesc].filter(Boolean).join(' ');
   const enemyDesc = [hasDirectEffect ? describeEnemyEffect(base) : '', describeSupport('fight'), boostDesc].filter(Boolean).join(' ');
   const card: HeroAbility = {
     id: cardId,
@@ -382,6 +387,7 @@ export function createAbility(id: string): HeroAbility {
     support,
     boost,
     execute: async ({ supportAlreadyApplied = false, caster } = {}) => {
+      const epoch = currentResolutionEpoch();
       if (boost) applyDuelBoost(card, caster);
       if (support) {
         if (!supportAlreadyApplied) applyPowerSupport({ support }, caster);
@@ -397,7 +403,8 @@ export function createAbility(id: string): HeroAbility {
       const label = hasDirectEffect ? `${base.name}!` : `${name}!`;
       if (caster) await triggerEnemyCast(caster, label);
       else await triggerHeroCast(cardId, label);
-      if (hasDirectEffect) await executeDirectEffect(base, card, caster);
+      if (epoch !== currentResolutionEpoch()) return;
+      if (hasDirectEffect) await executeDirectEffect(base, card, caster, epoch);
     },
   };
   return card;
@@ -418,19 +425,18 @@ function sampleTargetTier(): AbilityTier {
   return 3;
 }
 
-export function legalPowerSlots(cards: HeroAbility[], color: AbilityColor): number[] {
+export function legalPowerSlots(cards: readonly Pick<HeroAbility, 'color'>[], color: AbilityColor): number[] {
   const matching = cards.findIndex(card => card.color === color);
-  if (cards.length < MAX_HERO_POWERS) return matching < 0 ? [cards.length] : [];
-  return matching < 0 ? cards.map((_, index) => index) : [matching];
+  if (matching >= 0) return [matching];
+  return cards.length < MAX_HERO_POWERS ? [cards.length] : cards.map((_, index) => index);
 }
 
 export function rollPowerDraftChoices(ownedAbilities: HeroAbility[]): HeroAbility[] {
   const excludedIds = new Set(ownedAbilities.map(({ id }) => id));
-  const eligible = ABILITY_BLUEPRINTS.filter(({ base }) => legalPowerSlots(ownedAbilities, base.color).length > 0);
   const choices: HeroAbility[] = [];
   for (let i = 0; i < 3; i++) {
     const tier = sampleTargetTier();
-    const pool = eligible.filter(({ id, base }) => base.tier === tier && !excludedIds.has(id));
+    const pool = ABILITY_BLUEPRINTS.filter(({ id, base }) => base.tier === tier && !excludedIds.has(id));
     const picked = pool[Math.floor(Math.random() * pool.length)];
     excludedIds.add(picked.id);
     choices.push(createAbility(picked.id));

@@ -1,40 +1,37 @@
 /// <reference types="vite/client" />
 import './styles/main.css';
 import { initWebAnalytics } from './ui/analytics';
-import { SoundFX } from './audio/sound-fx';
-import { attemptSwap, startNewGame } from './engine/combat';
+import { initSettings } from './ui/settings';
+import { attemptSwap, bootGame, resetGame } from './engine/combat';
+import { transitionRun } from './engine/run';
 import { state } from './engine/state';
 import { HERO_STAGE_HTML } from './graphics/hero-sprites';
 import { initBoardInput } from './ui/board-view';
 import { initPowerDescriptions } from './ui/hud';
-import { hideModal, showFieldGuide } from './ui/modals';
+import { hideModal, showHighScores } from './ui/modals';
 
 function mountStaticGraphics(): void {
   const heroStage = document.getElementById('hero-stage');
   if (heroStage) heroStage.innerHTML = HERO_STAGE_HTML;
 }
 
+const notice = document.getElementById('restore-notice');
+let noticeTimer: number;
+
+function showRestoreNotice(encounter: number): void {
+  if (!notice) return;
+  notice.textContent = `Previous game restored · Level ${encounter}`;
+  window.clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => { notice.textContent = ''; }, 3500);
+}
+
 function bindControls(): void {
-  document.getElementById('btn-restart')?.addEventListener('click', () => {
+  document.getElementById('btn-high-scores')?.addEventListener('click', showHighScores);
+  initSettings(() => {
+    if (notice) notice.textContent = '';
     hideModal();
-    startNewGame();
+    resetGame();
   });
-
-  document.getElementById('btn-mute')?.addEventListener('click', () => {
-    const muted = SoundFX.toggleMute();
-    document.getElementById('icon-sound-on')?.classList.toggle('hidden', muted);
-    document.getElementById('icon-sound-off')?.classList.toggle('hidden', !muted);
-    const label = document.getElementById('mute-label');
-    if (label) label.textContent = muted ? 'OFF' : 'SFX';
-  });
-
-  document.getElementById('btn-speed')?.addEventListener('click', () => {
-    state.speedMult = state.speedMult === 1 ? 2 : 1;
-    const label = document.getElementById('speed-label');
-    if (label) label.textContent = `${state.speedMult}x`;
-  });
-
-  document.getElementById('btn-guide')?.addEventListener('click', showFieldGuide);
 
   initPowerDescriptions();
   initBoardInput((r1, c1, r2, c2) => {
@@ -45,4 +42,21 @@ function bindControls(): void {
 initWebAnalytics(window, import.meta.env.PROD && import.meta.env.MODE === 'production');
 mountStaticGraphics();
 bindControls();
-startNewGame();
+if (bootGame()) {
+  showRestoreNotice(state.encounter);
+}
+
+// Back/forward cache restores the live page without running startup again.
+window.addEventListener('pageshow', event => {
+  const step = transitionRun(state, { type: 'PAGE_SHOW', persisted: event.persisted });
+  if (step.kind !== 'announce') return;
+  for (const effect of step.effects) {
+    if (effect.type === 'ANNOUNCE_RESTORE') showRestoreNotice(effect.encounter);
+  }
+});
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(error => {
+    console.warn('Offline installation unavailable', error);
+  });
+}

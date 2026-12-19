@@ -177,3 +177,16 @@ test('a full draft rejects the wrong slot and defaults to replacing the matching
   assert.deepEqual(state.hero.abilities.map(card => card.id),
     ['spur_jab', 'snap_shot_star', 'dust_cloak', 'sawed_off']);
 });
+
+test('a matching color replaces its slot before the tray is full and leaves room for another color', () => {
+  const session = new HeadlessPlaytestSession({ maxLevel: 100 });
+  state.phase = 'power_draft';
+  state.pendingPowers = [createAbility('snap_shot_star')];
+  assert.equal(session.stepDraftChoice(0, 1).ok, false);
+  assert.equal(session.stepDraftChoice(0, 0).ok, true);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot_star']);
+  state.phase = 'power_draft';
+  state.pendingPowers = [createAbility('spur_jab')];
+  assert.equal(session.stepDraftChoice(0).ok, true);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot_star', 'spur_jab']);
+});

@@ -1,6 +1,9 @@
+import { initSettings } from '../src/ui/settings';
+import { showPowerDraftModal } from '../src/ui/modals';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility } from '../src/data/abilities';
+import { BOUNTY_REWARDS } from '../src/data/bounties';
 import { chargeMatchedCards, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
 import { state } from '../src/engine/state';
 
@@ -22,6 +25,10 @@ interface FakeElement {
   addEventListener: () => void;
   querySelectorAll: () => FakeElement[];
   querySelector: () => FakeElement | null;
+}
+
+function bonusText(row: FakeElement): string {
+  return row.textContent.replaceAll('\u00a0', ' ');
 }
 
 function createFakeElement(id: string): FakeElement {
@@ -55,7 +62,9 @@ async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Pro
     'hero-hp-text',
     'hero-atk-val',
     'hero-bonuses',
+    'hero-run-bonuses',
     'hero-power-bonuses',
+    'hero-duel-bonuses',
     'hero-shield-badge',
     'hero-shield-val',
     'ability-tray',
@@ -80,6 +89,7 @@ async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Pro
     configurable: true,
     writable: true,
     value: {
+      querySelectorAll: () => [],
       getElementById: (id: string) => elements[id] ?? null,
     },
   });
@@ -94,6 +104,38 @@ async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Pro
     }
   }
 }
+
+test('HUD separates run upgrades, stage support and duel boosts as each expires', async () => {
+  await withMockHudDom(async (el) => {
+    state.instantMode = true;
+    state.maxLevelCap = null;
+    startNewGame();
+    const run = el['hero-run-bonuses'];
+    const stage = el['hero-power-bonuses'];
+    const duel = el['hero-duel-bonuses'];
+    assert.ok(run.hidden && stage.hidden && duel.hidden);
+
+    for (const reward of BOUNTY_REWARDS) reward.apply();
+    startEncounter(19);
+    state.hero.abilities = ['snap_shot_boost_abilityMult', 'sawed_off_gold'].map(createAbility);
+    for (const card of state.hero.abilities) card.current = card.max;
+    await fireReadyAbilities();
+    const upgrades = 'Run · ATK +4 · Max HP +30 · Heal +5% · Power +0.25×';
+    assert.ok(!run.hidden && !stage.hidden && !duel.hidden);
+    assert.equal(bonusText(run), upgrades);
+    assert.equal(bonusText(stage), 'Stage · gold +10%');
+    assert.equal(bonusText(duel), 'Duel · Power +0.20×');
+
+    startEncounter(20);
+    assert.ok(duel.hidden && !stage.hidden);
+    assert.equal(bonusText(stage), 'Stage · gold +10%');
+    startEncounter(21);
+    assert.ok(stage.hidden && !run.hidden);
+    assert.equal(bonusText(run), upgrades);
+    startNewGame();
+    assert.ok(run.hidden);
+  });
+});
 
 test('reward screen repaints hero HUD and ability tray with unboosted stats matching the bounty modal', async () => {
   await withMockHudDom(async (el) => {
@@ -186,6 +228,8 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
     assert.equal(el['hero-atk-val'].textContent, '22');
     assert.equal(el['hero-hp-text'].textContent, '210 / 210');
     assert.equal(el['hero-bonuses'].textContent, 'Heal 15% · Power 1.20× · DEF 10%');
+    assert.ok(el['hero-run-bonuses'].hidden);
+    assert.equal(bonusText(el['hero-duel-bonuses']), 'Duel · ATK +4 · Max HP +30 · DEF +10% · Power +0.20×');
     assert.equal(el['ability-tray'].innerHTML.includes('Boost active.'), true);
 
     // Leave hero at lethal range, then let enemy activate boosts and kill hero in one pass.
@@ -211,5 +255,79 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
     assert.equal(el['enemy-hp-text'].textContent, `${baseEnemyHp} / ${baseEnemyMaxHp}`);
     assert.equal(el['enemy-hp-fill'].style.width, `${(baseEnemyHp / baseEnemyMaxHp) * 100}%`);
     assert.equal(el['enemy-ability-row'].innerHTML.includes('Boost active.'), false);
+  });
+});
+
+test('Gold replacement waits for confirmation and cancellation keeps the draft open', async () => {
+  await withMockHudDom(async (el) => {
+    state.hero.abilities = [createAbility('snap_shot')];
+    const content = el['modal-content'];
+    const pick = new EventTarget();
+    const dialog = Object.assign(new EventTarget(), {
+      innerHTML: '', returnValue: '', setAttribute() {}, showModal() {}, remove() {},
+    });
+    Object.assign(document, { createElement: () => dialog });
+    Object.assign(content, { append() {}, querySelectorAll: () => [pick] });
+    const picks: unknown[][] = [];
+    const offer = createAbility('snap_shot_star');
+    showPowerDraftModal([offer], (...args) => picks.push(args));
+    assert.match(content.innerHTML, /REPLACE SNAP SHOT/);
+    pick.dispatchEvent(new Event('click'));
+    assert.ok(dialog.innerHTML.includes(offer.name));
+    assert.match(dialog.innerHTML, /SNAP SHOT/);
+    assert.equal(picks.length, 0);
+    dialog.returnValue = 'cancel';
+    dialog.dispatchEvent(new Event('close'));
+    assert.equal(picks.length, 0);
+    assert.equal(el['modal-overlay'].classList.classes.has('hidden'), false);
+    pick.dispatchEvent(new Event('click'));
+    dialog.returnValue = 'replace';
+    dialog.dispatchEvent(new Event('close'));
+    assert.deepEqual(picks, [[0, 0]]);
+  });
+});
+
+test('settings only resets a settled run after explicit confirmation', async () => {
+  await withMockHudDom(async el => {
+    state.phase = 'combat';
+    state.isBusy = true;
+    const settings = new EventTarget();
+    const reset = new EventTarget();
+    const status = { textContent: '' };
+    const dialog = Object.assign(new EventTarget(), {
+      returnValue: '', setAttribute() {}, showModal() {}, remove() {},
+    });
+    Object.assign(document, {
+      getElementById: (id: string) => id === 'btn-settings' ? settings : el[id],
+      createElement: () => dialog,
+    });
+    let prompts = 0;
+    Object.assign(el['modal-content'], {
+      querySelector: (selector: string) => {
+        if (selector === '#btn-restart') return reset;
+        if (selector === '#reset-status') return status;
+        return null;
+      },
+      append: () => { prompts++; },
+    });
+    let resets = 0;
+    initSettings(() => { resets++; });
+    settings.dispatchEvent(new Event('click'));
+    reset.dispatchEvent(new Event('click'));
+    assert.equal(prompts, 0);
+    assert.equal(resets, 0);
+
+    state.isBusy = false;
+    reset.dispatchEvent(new Event('click'));
+    assert.equal(prompts, 1);
+    assert.equal(resets, 0);
+    dialog.returnValue = 'cancel';
+    dialog.dispatchEvent(new Event('close'));
+    assert.equal(resets, 0);
+
+    reset.dispatchEvent(new Event('click'));
+    dialog.returnValue = 'reset';
+    dialog.dispatchEvent(new Event('close'));
+    assert.equal(resets, 1);
   });
 });

@@ -355,22 +355,6 @@ body {
     gap: 4px;
   }
 
-  .game-header .wood-btn {
-    width: auto;
-    min-width: 32px;
-    height: 34px;
-    padding-inline: 4px;
-  }
-
-  .game-header .wood-btn svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  #mute-label {
-    display: none;
-  }
-
   .stage-banner {
     padding: 3px 9px;
     text-align: center;
@@ -408,6 +392,29 @@ body {
   }
 
 }
+
+.header-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 156px;
+  white-space: nowrap;
+  min-height: 42px;
+  border-radius: 9px;
+  color: #fff1c6;
+  text-transform: uppercase;
+  font-weight: bold;
+  font-size: 14px;
+  letter-spacing: .05em;
+  text-shadow: 0 1px 2px #210f0b;
+}
+.header-action svg { width: 21px; height: 21px; color: #ffda76; }
+@media (max-width: 680px), (max-height: 520px) {
+  .header-action { width: 42px; min-height: 38px; }
+  .header-action span { display: none; }
+}
+#modal-card:has(#settings-title, #scores-title) { max-width: 26rem; }
 
 /* The banner doubles as the turn indicator. */
 .game-header { padding-top: 0; }
@@ -469,7 +476,7 @@ body {
   text-shadow: 0 1px 2px #1a110b;
 }
 #enemy-ability-row .ability-support { font-size: 8px; }
-#enemy-shield-badge {
+#hero-shield-badge, #enemy-shield-badge {
   position: absolute;
   right: 3px;
   top: 50%;
@@ -527,7 +534,6 @@ body {
   text-shadow: 1px 1px 1px #240d03, -1px -1px 1px #240d03;
 }
 .health::before { content: '♥'; position: absolute; left: 6%; top: 50%; transform: translateY(-50%); }
-#hero-shield-badge { position: absolute; right: 0; bottom: 200%; background: #135649; padding: 1px 5px; border-radius: 4px; }
 
 #ability-tray { grid-auto-rows: var(--cards); padding-bottom: 0; }
 #ability-tray > * {
@@ -555,12 +561,16 @@ body {
 @media (orientation: portrait) {
   .arena {
     --cards: clamp(70px, 11dvh, 116px);
-    grid-template: "hero enemy" minmax(0, 1fr) "board board" min(66%, calc(87.5vw + var(--cards))) / minmax(0, 1fr) minmax(0, 1fr);
+    grid-template: "hero enemy" minmax(0, 1fr) "board board" min(var(--board-height-limit, 66%), calc(87.5vw + var(--cards))) / minmax(0, 1fr) minmax(0, 1fr);
   }
   #enemy-ability-row { position: absolute; right: 0; top: 0; flex-direction: column; }
   #enemy-ability-row .ability-card { padding: 1px; }
   #enemy-ability-row :is(svg, .power-art) { height: 20px; }
   #ability-tray { max-width: 100%; }
+}
+/* Reserve room for the hero above the bonus rows on short phones. */
+@media (orientation: portrait) and (max-height: 660px) {
+  .arena { --board-height-limit: 59%; }
 }
 @media (max-width: 520px) {
   .game-header { padding-inline: 4px; }
