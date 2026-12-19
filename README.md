@@ -33,6 +33,8 @@ Each of the three offers independently rolls a tier first, then picks uniformly 
 
 Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. Match four or more tiles or intersect lines for another turn. Clear level 100 to win.
 
+The hero panel groups active bonuses by duration. **Run** shows bounty upgrades and ATK from keeping a full tray. **Stage** shows support by color for the current five levels. **Duel** shows first-cast boosts for the current fight.
+
 ### Settings and high scores
 
 Open **Settings** with the gear at the top right to mute sound, toggle 2× speed or read the Field Guide. **Reset game** asks for confirmation before replacing your current run. Resetting keeps your high scores and best level.
@@ -50,7 +52,7 @@ A “Previous game restored” notice shows the level when you return. Confirmin
 Each card has as many distinct properties as its tier. The cost depends only on tier and source color. A card without a direct effect skips the entire attack, heal, extra move or blast in the table below.
 
 - **Direct** effects repeat every cast. Damage uses the caster’s ATK and healing uses maximum HP.
-- **Support** stacks on every cast, even before you equip the target color. All ready support applies before direct effects in that wave, regardless of slot order. Later casts benefit from existing support. Hero bonuses last the run, including through replacements. Outlaws share bonuses for the fight.
+- **Support** stacks on every cast. Only direct effects of the target color benefit. All ready support applies before direct effects in that wave, regardless of slot order. Hero support lasts through the stage boss and resets before the power draft, even if you keep your cards. For example, support earned at level 6 still applies at level 10 and expires before level 11. Outlaws share bonuses for the fight.
 - **Boosts** apply to the caster once per card per duel. All fresh duel boosts in a ready wave apply to their casters before any direct effect in that wave, regardless of slot order, while remaining isolated to each card’s caster. Choose from +4 ATK, 10 percentage points of damage reduction, +0.20× power multiplier or +30 current and maximum HP. Damage reduction applies before shield, then temporary HP absorbs damage before regular HP. Unspent temporary HP and all boosts expire before rewards.
 
 ### Color pairs
@@ -104,7 +106,7 @@ Levels 1–5 feature Dust Drifter (68 HP / 10 ATK), Cattle Rustler (82 / 11) and
 Both sides equip cards from the same 95-card catalog. Each card uses the same cost, overflow, direct effect and support amount on either side. Every living outlaw charges every matching card from each enemy clear, even when two outlaws have the same card. The enemy AI scores the charge and ready effects for each of them.
 
 - Power damage uses the caster’s ATK. The hero can focus one outlaw, while enemy attacks have one possible target. Tonic hits each opponent once, and High Noon has no second target after killing the hero. Cactus heals and shields its caster.
-- Outlaws share one support total per color for their fight. A bonus survives its caster’s death until that team leaves play. The hero’s bonuses last the run. Only the hero collects bounties, so enemies start at a 1× power multiplier before duel boosts.
+- Outlaws share one support total per color for their fight. A bonus survives its caster’s death until that team leaves play. Only the hero collects bounties, so enemies start at a 1× power multiplier before duel boosts.
 - Star grants the casting side another move. Desperado charges every other card on that side, including copies held by living allies. Support and fresh duel boosts are credited across the whole ready group before the first direct effect, regardless of slot order (with each boost applying only to its caster). Newly charged powers fire in the next wave of that pass.
 
 | First level | Enemy | Base HP / ATK | Initial loadout | Tier II from | Tier III from |

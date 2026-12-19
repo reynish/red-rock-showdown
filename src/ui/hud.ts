@@ -1,5 +1,5 @@
 import { SoundFX } from '../audio/sound-fx';
-import { getTargetEnemy, state } from '../engine/state';
+import { getTargetEnemy, HERO_BASE_STATS, state } from '../engine/state';
 import { enemySprite } from '../graphics/enemy-sprites';
 import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type HeroAbility } from '../types';
 
@@ -118,6 +118,45 @@ function formatBonus(bonus: number): string {
   return String(Math.round(bonus * 10000) / 100);
 }
 
+function renderBonusRow(id: string, duration: string, bonuses: string[]): void {
+  const row = document.getElementById(id);
+  if (!row) return;
+  row.hidden = bonuses.length === 0;
+  // Keep each stat and its value together on narrow screens.
+  const labels = bonuses.map((bonus) => bonus.replaceAll(' ', '\u00a0'));
+  row.textContent = labels.length ? [duration, ...labels].join(' · ') : '';
+}
+
+function renderHeroBonuses(): void {
+  const h = state.hero;
+  const duel = { atk: 0, maxHp: 0, defense: 0, abilityMult: 0 };
+  for (const { stat, amount } of h.boostedCards.values()) duel[stat] += amount;
+
+  // Current stats include both permanent upgrades and this duel's boosts.
+  const atk = h.atk - HERO_BASE_STATS.atk - duel.atk;
+  const hp = h.maxHp - HERO_BASE_STATS.maxHp - duel.maxHp;
+  const heal = h.bountyHealPct - HERO_BASE_STATS.bountyHealPct;
+  const power = +(h.abilityMult - HERO_BASE_STATS.abilityMult - duel.abilityMult).toFixed(2);
+  const runBonuses = [];
+  if (atk > 0) runBonuses.push(`ATK +${atk}`);
+  if (hp > 0) runBonuses.push(`Max HP +${hp}`);
+  if (heal > 0) runBonuses.push(`Heal +${heal}%`);
+  if (power > 0) runBonuses.push(`Power +${power.toFixed(2)}×`);
+  renderBonusRow('hero-run-bonuses', 'Run', runBonuses);
+
+  const support = Object.entries(h.powerBonuses)
+    .filter(([, bonus]) => bonus > 0)
+    .map(([color, bonus]) => `${color} +${formatBonus(bonus)}%`);
+  renderBonusRow('hero-power-bonuses', 'Stage', support);
+
+  const duelBonuses = [];
+  if (duel.atk) duelBonuses.push(`ATK +${duel.atk}`);
+  if (duel.maxHp) duelBonuses.push(`Max HP +${duel.maxHp}`);
+  if (duel.defense) duelBonuses.push(`DEF +${formatBonus(duel.defense)}%`);
+  if (duel.abilityMult) duelBonuses.push(`Power +${duel.abilityMult.toFixed(2)}×`);
+  renderBonusRow('hero-duel-bonuses', 'Duel', duelBonuses);
+}
+
 export function renderHeroHUD(): void {
   if (typeof document === 'undefined') return;
 
@@ -134,14 +173,7 @@ export function renderHeroHUD(): void {
   const bonuses = document.getElementById('hero-bonuses');
   if (bonuses) bonuses.textContent = `Heal ${h.bountyHealPct}% · Power ${h.abilityMult.toFixed(2)}×${h.defense ? " · DEF " + formatBonus(h.defense) + "%" : ""}`;
 
-  const powerBonuses = document.getElementById('hero-power-bonuses');
-  if (powerBonuses) {
-    const lines = Object.entries(h.powerBonuses)
-      .filter(([, bonus]) => bonus > 0)
-      .map(([color, bonus]) => `${color} +${formatBonus(bonus)}%`);
-    powerBonuses.textContent = lines.join(' · ');
-    powerBonuses.hidden = lines.length === 0;
-  }
+  renderHeroBonuses();
 
   const sBadge = document.getElementById('hero-shield-badge');
   const sVal = document.getElementById('hero-shield-val');
@@ -205,7 +237,7 @@ export function renderAbilityTray(): void {
             ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
           </span>
           <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.desc} ${state.hero.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
-          ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Run bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
+          ${ab.hasDirectEffect && bonus > 0 ? `<span class="block text-[10px] text-cyan-200 mt-1">Stage bonus +${formatBonus(bonus)}% to base direct effect</span>` : ''}
         </span>
       </button>
     `;
