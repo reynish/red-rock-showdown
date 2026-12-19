@@ -57,23 +57,22 @@
     <section class="combatant hero-column flex flex-col justify-end relative pb-1">
       <div id="hero-stage"></div>
 
-      <div class="vitals">
-        <div class="nameplate">
-          <span id="hero-name" class="truncate">The Stranger</span>
+      <button type="button" id="btn-hero-stats" class="vitals hero-stats" aria-haspopup="dialog" aria-label="Stats for The Stranger">
+        <span class="hero-stats-line">
           <span class="attack">ATK <strong id="hero-atk-val"></strong></span>
-        </div>
-        <div class="mx-[3%] text-center text-balance text-[0.8em] leading-tight">
-          <div id="hero-run-bonuses" hidden class="bg-amber-950 text-amber-200"></div>
-          <div id="hero-power-bonuses" hidden class="bg-slate-950 text-cyan-200"></div>
-          <div id="hero-duel-bonuses" hidden class="bg-purple-950 text-purple-200"></div>
-        </div>
-        <div id="hero-bonuses" class="bg-[#28160f] text-amber-100 text-center text-[0.8em] mx-[3%]"></div>
-        <div class="health">
-          <div id="hero-hp-fill"></div>
+          <span id="hero-atk-bonus" class="hero-effect" hidden></span>
+          <span class="hero-stats-cue">Stats <span aria-hidden="true">›</span></span>
+        </span>
+        <span class="hero-stats-line hero-defenses">
+          <span id="hero-name">The Stranger</span>
+          <span id="hero-shield-badge" class="hero-effect" hidden></span>
+          <span id="hero-mitigation-badge" class="hero-effect" hidden></span>
+        </span>
+        <span class="health">
+          <span id="hero-hp-fill"></span>
           <span id="hero-hp-text"></span>
-          <span id="hero-shield-badge" class="hidden">◆ <span id="hero-shield-val"></span></span>
-        </div>
-      </div>
+        </span>
+      </button>
     </section>
 
     <!-- Center Column: 8x7 Board + 4 Ability Slots -->

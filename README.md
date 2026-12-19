@@ -41,7 +41,7 @@ Each of the three offers independently rolls a tier first, then picks uniformly 
 
 Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. Match four or more tiles or intersect lines for another turn. Clear level 100 to win.
 
-The hero panel groups active bonuses by duration. **Run** shows bounty upgrades and ATK from keeping a full tray. **Stage** shows support by color for the current five levels. **Duel** shows first-cast boosts for the current fight.
+The hero combat HUD shows current and maximum HP over a proportional health bar. ATK includes run upgrades, with any additive boost for the current match shown beside it. Active shield and incoming damage reduction use the same badge style. The shared hero display summary derives run totals, stage support and match boosts from the current game state.
 
 ### Settings and high scores
 

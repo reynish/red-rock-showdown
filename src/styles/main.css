@@ -476,7 +476,7 @@ body {
   text-shadow: 0 1px 2px #1a110b;
 }
 #enemy-ability-row .ability-support { font-size: 8px; }
-#hero-shield-badge, #enemy-shield-badge {
+#enemy-shield-badge {
   position: absolute;
   right: 3px;
   top: 50%;
@@ -519,12 +519,12 @@ body {
   box-shadow: inset 0 0 0 2px #d79859, 0 2px #522c17;
   padding: 2px;
 }
-.health > div {
+.health > div, #hero-hp-fill {
   height: 100%;
   background: linear-gradient(#ff8970, #e24934 16%, #d43624 55%, #a7221b 56%, #821911);
   transition: width .3s;
 }
-.health > span:first-of-type {
+.enemy-column .health > span:first-of-type, #hero-hp-text {
   position: absolute;
   inset: 0;
   display: grid;
@@ -534,6 +534,42 @@ body {
   text-shadow: 1px 1px 1px #240d03, -1px -1px 1px #240d03;
 }
 .health::before { content: '♥'; position: absolute; left: 6%; top: 50%; transform: translateY(-50%); }
+
+.hero-stats {
+  display: grid;
+  min-height: 44px;
+  border: 2px solid #26150e;
+  border-radius: 9px;
+  background: linear-gradient(#583520, #28160f);
+  cursor: pointer;
+  font-family: 'Oswald', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.hero-stats:focus-visible { outline: 2px solid #ffdf89; outline-offset: 2px; }
+.hero-stats-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: max(20px, 1.35em);
+  padding-inline: 4px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.hero-stats-cue { margin-left: auto; color: #ffe296; text-transform: none; }
+.hero-effect {
+  padding: 1px 3px;
+  border: 1px solid #76bdac;
+  border-radius: 4px;
+  background: #173c35;
+  color: #d6fff2;
+}
+.hero-defenses:has(.hero-effect:not([hidden])) #hero-name { display: none; }
+.hero-stats .health { display: block; border-width: 1px; }
+#hero-hp-fill { display: block; }
+@media (max-width: 520px), (max-height: 520px) {
+  .hero-stats { font-size: 12px; }
+  #hero-name { display: none; }
+}
 
 #ability-tray { grid-auto-rows: var(--cards); padding-bottom: 0; }
 #ability-tray > * {
@@ -568,7 +604,7 @@ body {
   #enemy-ability-row :is(svg, .power-art) { height: 20px; }
   #ability-tray { max-width: 100%; }
 }
-/* Reserve room for the hero above the bonus rows on short phones. */
+/* Reserve room for the hero above the combat vitals on short phones. */
 @media (orientation: portrait) and (max-height: 660px) {
   .arena { --board-height-limit: 59%; }
 }
