@@ -243,3 +243,48 @@ test('catalog matches documented Tier III boost matrix, Tier II extra-card assig
     }
   }
 });
+
+test('open slots only offer unused colors, even when all three offers roll Tier III', () => {
+  const cards = ['snap_shot', 'spur_jab', 'dust_cloak'].map(createAbility);
+  const random = Math.random;
+  try {
+    let draw = 0;
+    Math.random = () => draw++ % 2 === 0 ? 0.99 : 0;
+    for (let count = 1; count <= 3; count++) {
+      const owned = cards.slice(0, count);
+      const offers = rollPowerDraftChoices(owned);
+      assert.equal(new Set(offers.map(card => card.id)).size, 3);
+      for (const offer of offers) {
+        assert.equal(offer.tier, 3);
+        assert.ok(!owned.some(card => card.color === offer.color));
+      }
+    }
+  } finally {
+    Math.random = random;
+  }
+});
+
+test('a second Gold cannot fill an open slot or replace a non-Gold power', () => {
+  for (const full of [false, true]) {
+    setup(full ? 20 : 5);
+    const ids = full ? ['spur_jab', 'snap_shot', 'dust_cloak', 'sawed_off'] : ['snap_shot'];
+    state.hero.abilities = ids.map(createAbility);
+    state.hero.hp = 50;
+    state.phase = 'power_draft';
+    const gold = createAbility('snap_shot_star');
+    state.pendingPowers = [gold];
+    const { encounter, hero: { lv } } = state;
+    choosePower(0, full ? 0 : undefined);
+    assert.deepEqual(state.hero.abilities.map(card => card.id), ids);
+    assert.equal(state.hero.hp, 50);
+    assert.equal(state.hero.lv, lv);
+    assert.equal(state.encounter, encounter);
+    assert.equal(state.phase, 'power_draft');
+    assert.equal(state.pendingPowers[0], gold);
+    if (full) {
+      choosePower(0, 1);
+      assert.equal(state.hero.abilities[1], gold);
+      assert.equal(state.encounter, 21);
+    }
+  }
+});

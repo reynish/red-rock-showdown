@@ -17,9 +17,11 @@ Saloon Tonic leaves the pool at 100%. Hollow Points scales direct power damage, 
 
 ## Power drafts
 
-Clear levels **5, 10 and 15** to add a second, third and fourth power alongside Snap Shot. Every fifth level from **20 through 95**, replace any one slot (including Snap Shot) or keep all four. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead.
+Equip **one power per color**. Open slots only offer unused colors. With four powers, a matching color can only replace its own slot. An unused color can replace any slot.
 
-Each of the three offers independently rolls a tier first, then picks uniformly from that tier excluding equipped and already offered IDs. Different cards can share a color. These [odds](src/data/abilities.ts) stay fixed throughout the run.
+Clear levels **5, 10 and 15** to add a second, third and fourth power alongside Snap Shot. Every fifth level from **20 through 95**, replace one power (including Snap Shot) or keep all four. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead.
+
+Each of the three offers independently rolls a tier first, then picks uniformly from eligible cards in that tier excluding equipped and already offered IDs. Offers can share a color. These [odds](src/data/abilities.ts) stay fixed throughout the run.
 
 | Tier | Per offer | Cards per color | Total | Support per cast, if present |
 |---|---:|---|---:|---:|

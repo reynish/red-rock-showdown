@@ -165,3 +165,15 @@ test('heuristic target selection ignores false 40 HP lethal under 10% defense an
     }
   }
 });
+
+test('a full draft rejects the wrong slot and defaults to replacing the matching color', () => {
+  const session = new HeadlessPlaytestSession({ maxLevel: 100 });
+  state.hero.abilities = ['spur_jab', 'snap_shot', 'dust_cloak', 'sawed_off'].map(createAbility);
+  state.phase = 'power_draft';
+  state.pendingPowers = [createAbility('snap_shot_star')];
+  assert.equal(session.stepDraftChoice(0, 0).ok, false);
+  assert.equal(state.phase, 'power_draft');
+  assert.equal(session.stepDraftChoice(0).ok, true);
+  assert.deepEqual(state.hero.abilities.map(card => card.id),
+    ['spur_jab', 'snap_shot_star', 'dust_cloak', 'sawed_off']);
+});
