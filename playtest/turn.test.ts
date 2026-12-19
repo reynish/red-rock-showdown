@@ -697,11 +697,13 @@ test('power-created rematch re-enters Clearing with fresh local extra, matching 
     idx('cactus'), idx('tonic'), idx('cactus'), idx('tonic'),
     idx('gold'), idx('skull'), idx('dynamite'),
   ];
-  const scriptedRandom = () => {
+  const scriptedRandom = (drawBudget = 500) => {
     let i = 0;
     let seed = 99;
     return () => {
+      assert.ok(i < drawBudget, `refill exceeded ${drawBudget} draws`);
       if (i < draws.length) return draws[i++];
+      i++;
       seed = seed * 16807 % 2147483647;
       return seed / 2147483647;
     };
