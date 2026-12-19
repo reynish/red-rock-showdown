@@ -115,10 +115,53 @@ const batchSimTool = defineTool({
   },
 });
 
+const PRUNE_MAX_TURNS = 32;
+const PRUNE_KEEP_TURNS = 2;
+const PRUNE_STRIDE = PRUNE_MAX_TURNS - PRUNE_KEEP_TURNS;
+
+function prunePlaytestMessages<T extends { role?: string }>(messages: readonly T[]): T[] | undefined {
+  if (messages.length === 0) return undefined;
+  const firstUserIdx = messages.findIndex((m) => m.role === "user");
+  if (firstUserIdx < 0) return undefined;
+
+  const groups: T[][] = [];
+  let current: T[] | null = null;
+  for (let i = firstUserIdx + 1; i < messages.length; i++) {
+    const msg = messages[i];
+    if (msg.role === "assistant") {
+      current = [msg];
+      groups.push(current);
+    } else if (current && msg.role === "toolResult") {
+      current.push(msg);
+    } else {
+      // Preserve any unexpected mid-run user/system marker in its own group boundary.
+      current = null;
+      groups.push([msg]);
+    }
+  }
+
+  if (groups.length <= PRUNE_MAX_TURNS) return undefined;
+  const drop = Math.floor((groups.length - PRUNE_KEEP_TURNS - 1) / PRUNE_STRIDE) * PRUNE_STRIDE;
+  if (drop <= 0) return undefined;
+
+  const kept: T[] = [messages[firstUserIdx]];
+  for (let i = drop; i < groups.length; i++) {
+    kept.push(...groups[i]);
+  }
+  return kept;
+}
+
 export default function playtestExtension(pi: ExtensionAPI): void {
   pi.registerTool(newRunTool);
   pi.registerTool(actTool);
   pi.registerTool(batchSimTool);
+
+  if (process.env.DEADEYE_SINGLE_CAMPAIGN === "1" && process.env.DEADEYE_PRUNE_CONTEXT !== "0") {
+    pi.on("context", async (event) => {
+      const pruned = prunePlaytestMessages(event.messages);
+      if (pruned) return { messages: pruned };
+    });
+  }
 
   pi.registerCommand("playtest-sim", {
     description: "Run a quick 100-run heuristic Monte Carlo balance simulation of Red Rock Redemption (Lv 15 cap)",

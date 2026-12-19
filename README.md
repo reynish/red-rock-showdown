@@ -35,6 +35,18 @@ Pick a target and swap adjacent tiles to match three. Skulls attack and colors c
 
 The hero panel groups active bonuses by duration. **Run** shows bounty upgrades and ATK from keeping a full tray. **Stage** shows support by color for the current five levels. **Duel** shows first-cast boosts for the current fight.
 
+### Settings and high scores
+
+Open **Settings** with the gear at the top right to mute sound, toggle 2× speed or read the Field Guide. **Reset game** asks for confirmation before replacing your current run. Resetting keeps your high scores and best level.
+
+The trophy at the top left opens **High scores**. This browser stores your ten highest levels reached on runs that ended in defeat or victory, with the date each run ended. Ties show the newest first. The current run and abandoned runs stay off the list. The separate best-level record includes progress during a run. Older versions saved only that number, so dated scores begin with runs finished after this update.
+
+### Resuming a run
+
+The game saves in this browser’s local storage at the start of each player turn, including extra turns. If you refresh or leave during a swap, cascade or enemy move, reopening the game returns you to the last playable turn. Pending bounty and power drafts also save with the same three offers.
+
+A “Previous game restored” notice shows the level when you return. Confirming a reset replaces the save. Victory and defeat clear it. Your best level stays separate. Saves stay on this device and browser profile. Clearing site data removes them, and blocking site storage prevents autosaving.
+
 ## Shared powers
 
 Each card has as many distinct properties as its tier. The cost depends only on tier and source color. A card without a direct effect skips the entire attack, heal, extra move or blast in the table below.
@@ -153,7 +165,7 @@ Run `node --import tsx --test playtest/analytics.test.ts` to check the event aga
 src/
 ├── audio/sound-fx.ts        # Synthesized Web Audio SFX engine (headless-safe)
 ├── data/                    # Tier I-III hero abilities, 100 levels of enemy waves, bounty rewards
-├── engine/                  # GameState, 8x7 match-3 board, combat loop, enemy AI
+├── engine/                  # GameState, checkpoints, 8x7 match-3 board, combat loop, enemy AI
 ├── graphics/                # SVG canyon backdrop, hero sprite, 9 outlaw palettes, tile art
 ├── styles/main.css          # Tailwind CSS v4 + western weathered-wood & comic styling
 ├── ui/                      # DOM-guarded 5-pip HUD, board input, FX animations, draft modals
@@ -168,7 +180,7 @@ npm ci
 npm run dev           # Start local Vite dev server
 npm run build         # Type-check game and playtests, then bundle to dist/
 npm run playtest:check # Type-check the headless playtest harness
-npm test  # Check shared card parity, boosts, support order and progression
+npm test  # Check shared card parity, boosts, support order, progression, save recovery and scores
 npm run preview       # Preview production build locally
 ```
 

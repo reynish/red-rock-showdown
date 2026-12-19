@@ -1,20 +1,11 @@
 import type { AbilityColor, Enemy, GameState, Hero, HeroAbility, PowerBoost } from '../types';
+import { readSave, writeSave } from './storage';
 
 const BEST_LEVEL_STORAGE_KEY = 'deadeye_best_level';
 
 function loadBestEncounter(): number {
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(BEST_LEVEL_STORAGE_KEY);
-      const parsed = raw ? Number.parseInt(raw, 10) : NaN;
-      if (Number.isFinite(parsed) && parsed >= 1) {
-        return parsed;
-      }
-    } catch {
-      // Ignore storage access errors in restricted environments
-    }
-  }
-  return 1;
+  const parsed = Number.parseInt(readSave(BEST_LEVEL_STORAGE_KEY) ?? '', 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
 }
 
 export function createPowerBonuses(): Record<AbilityColor, number> {
@@ -91,13 +82,7 @@ export function saveBestEncounter(lv: number): void {
   if (lv > state.bestEncounter) {
     state.bestEncounter = lv;
   }
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(BEST_LEVEL_STORAGE_KEY, String(state.bestEncounter));
-    } catch {
-      // Ignore storage access errors in restricted environments
-    }
-  }
+  writeSave(BEST_LEVEL_STORAGE_KEY, String(state.bestEncounter));
 }
 
 export function wait(ms: number): Promise<void> {

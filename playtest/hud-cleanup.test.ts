@@ -1,3 +1,4 @@
+import { initSettings } from '../src/ui/settings';
 import { showPowerDraftModal } from '../src/ui/modals';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -88,6 +89,7 @@ async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Pro
     configurable: true,
     writable: true,
     value: {
+      querySelectorAll: () => [],
       getElementById: (id: string) => elements[id] ?? null,
     },
   });
@@ -282,5 +284,50 @@ test('Gold replacement waits for confirmation and cancellation keeps the draft o
     dialog.returnValue = 'replace';
     dialog.dispatchEvent(new Event('close'));
     assert.deepEqual(picks, [[0, 0]]);
+  });
+});
+
+test('settings only resets a settled run after explicit confirmation', async () => {
+  await withMockHudDom(async el => {
+    state.phase = 'combat';
+    state.isBusy = true;
+    const settings = new EventTarget();
+    const reset = new EventTarget();
+    const status = { textContent: '' };
+    const dialog = Object.assign(new EventTarget(), {
+      returnValue: '', setAttribute() {}, showModal() {}, remove() {},
+    });
+    Object.assign(document, {
+      getElementById: (id: string) => id === 'btn-settings' ? settings : el[id],
+      createElement: () => dialog,
+    });
+    let prompts = 0;
+    Object.assign(el['modal-content'], {
+      querySelector: (selector: string) => {
+        if (selector === '#btn-restart') return reset;
+        if (selector === '#reset-status') return status;
+        return null;
+      },
+      append: () => { prompts++; },
+    });
+    let resets = 0;
+    initSettings(() => { resets++; });
+    settings.dispatchEvent(new Event('click'));
+    reset.dispatchEvent(new Event('click'));
+    assert.equal(prompts, 0);
+    assert.equal(resets, 0);
+
+    state.isBusy = false;
+    reset.dispatchEvent(new Event('click'));
+    assert.equal(prompts, 1);
+    assert.equal(resets, 0);
+    dialog.returnValue = 'cancel';
+    dialog.dispatchEvent(new Event('close'));
+    assert.equal(resets, 0);
+
+    reset.dispatchEvent(new Event('click'));
+    dialog.returnValue = 'reset';
+    dialog.dispatchEvent(new Event('close'));
+    assert.equal(resets, 1);
   });
 });

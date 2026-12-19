@@ -23,7 +23,7 @@ DEADEYE_SINGLE_CAMPAIGN=1 node --env-file="$ENV_FILE" "$(command -v pi)" --no-se
   -p "Play exactly one campaign capped at level $CAP. Stop at defeat or cap clear."
 ```
 
-With `DEADEYE_SINGLE_CAMPAIGN=1`, `deadeye_act` requires starting the campaign with `deadeye_new_run` first so an early state check cannot lock the default cap, and a repeated start returns the current observation without resetting the board. Use a fresh Pi process for each campaign. If your Pi executable is a shell wrapper, pass the underlying Pi JavaScript entry point to Node.
+With `DEADEYE_SINGLE_CAMPAIGN=1`, `deadeye_act` requires starting the campaign with `deadeye_new_run` first so an early state check cannot lock the default cap, and a repeated start returns the current observation without resetting the board. It also enables cache-friendly epoch context pruning via Pi's `context` hook (retaining the opening prompt and pruning to the last 2 turns whenever history exceeds 32 turns, keeping full traces on disk; set `DEADEYE_PRUNE_CONTEXT=0` to disable). Use a fresh Pi process for each campaign. If your Pi executable is a shell wrapper, pass the underlying Pi JavaScript entry point to Node.
 
 For an explicit comparison, set `PROVIDER` and `MODEL` to the requested Pi identifiers. Keep the same observation settings and cap. Report each model separately. Use the [playtester prompt](prompts/playtester-system.md) and [Pi skill](../.pi/skills/playtest/SKILL.md) for the protocol.
 

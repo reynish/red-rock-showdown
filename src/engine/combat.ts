@@ -16,6 +16,9 @@ import {
 } from '../ui/hud';
 import { hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
 import { calculateSkullDamage, dealDamageToEnemy, dealDamageToHero } from './actions';
+import { decodeCheckpoint, encodeCheckpoint } from './checkpoint';
+import { recordHighScore } from './scores';
+import { readSave, writeSave } from './storage';
 import { pickBestEnemyMove } from './ai';
 import {
   applyGravityAndRefill,
@@ -35,11 +38,40 @@ import {
   wait,
 } from './state';
 
+const RUN_KEY = 'deadeye_current_run';
+
+function saveRun(): void {
+  if (typeof window !== 'undefined') writeSave(RUN_KEY, encodeCheckpoint(state));
+}
+
+function showReward(): void {
+  if (state.phase === 'power_draft') showPowerDraftModal(state.pendingPowers, choosePower);
+  if (state.phase === 'bounty_draft') showBountyModal(state.pendingBounties, chooseBounty);
+}
+
+export function restoreGame(): boolean {
+  const raw = readSave(RUN_KEY);
+  if (!raw) return false;
+  const saved = decodeCheckpoint(raw);
+  if (!saved) return false;
+  Object.assign(state, saved);
+  if (state.encounter > state.bestEncounter) saveBestEncounter(state.encounter);
+  renderGame();
+  showReward();
+  return true;
+}
+
 function clearEncounterBoosts(): void {
   clearDuelBoosts();
   renderHeroHUD();
   renderAbilityTray();
   renderEnemies();
+}
+
+function finishRun(): void {
+  writeSave(RUN_KEY, null);
+  if (state.maxLevelCap === null) recordHighScore(state.encounter);
+  reportRunEnd(state);
 }
 
 function checkEncounterEnd(): boolean {
@@ -48,7 +80,7 @@ function checkEncounterEnd(): boolean {
     clearEncounterBoosts();
     state.isBusy = true;
     state.phase = 'defeat';
-    reportRunEnd(state);
+    finishRun();
     SoundFX.defeat();
     showEndModal(false, startNewGame);
     return true;
@@ -63,19 +95,19 @@ function checkEncounterEnd(): boolean {
     saveBestEncounter(state.encounter);
     if (state.encounter >= Math.min(GAME_LEVEL_CAP, state.maxLevelCap ?? GAME_LEVEL_CAP)) {
       state.phase = 'victory';
-      reportRunEnd(state);
+      finishRun();
       showEndModal(true, startNewGame);
       return true;
     }
     if (stageCleared) {
       state.phase = 'power_draft';
       state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
-      showPowerDraftModal(state.pendingPowers, choosePower);
     } else {
       state.phase = 'bounty_draft';
       state.pendingBounties = rollBountyChoices(3);
-      showBountyModal(state.pendingBounties, chooseBounty);
     }
+    saveRun();
+    showReward();
     return true;
   }
   return false;
@@ -228,6 +260,7 @@ async function resolveCascades(): Promise<void> {
     await runEnemyAI();
   } else {
     state.isBusy = false;
+    saveRun();
   }
 }
 
@@ -358,6 +391,11 @@ export function startEncounter(num: number): void {
   state.targetEnemyId = state.enemies[0]?.id ?? null;
 
   initBoard();
+  saveRun();
+  renderGame();
+}
+
+function renderGame(): void {
   renderTopHUD();
   updateTurnBadges();
   renderHeroHUD();
@@ -367,6 +405,7 @@ export function startEncounter(num: number): void {
 }
 
 export function startNewGame(): void {
+  writeSave(RUN_KEY, null);
   state.hero = createHero(createStarterAbilities());
   state.pendingBounties = [];
   state.pendingPowers = [];

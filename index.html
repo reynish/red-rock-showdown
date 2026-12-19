@@ -10,22 +10,19 @@
 </head>
 <body class="relative flex flex-col justify-between">
 
+  <div id="restore-notice" role="status" class="pointer-events-none fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[60] whitespace-nowrap rounded-lg border-2 border-amber-500 bg-amber-950 px-4 py-2 text-sm font-bold tracking-wide text-amber-100 shadow-lg empty:sr-only"></div>
+
   <!-- Frontier town -->
   <div id="backdrop-root" aria-hidden="true" class="fixed inset-0 z-0 pointer-events-none overflow-hidden"></div>
 
   <!-- Top HUD Bar -->
   <header class="game-header relative z-20 w-full px-3 sm:px-5 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0">
-    <!-- Top-Left: Restart & Audio -->
-    <div class="flex items-center gap-2">
-      <button id="btn-restart" class="wood-btn w-10 h-10 rounded-lg flex items-center justify-center text-amber-100" title="Restart Run">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M4.93 15a8 8 0 0013.57 2.2M19.07 9A8 8 0 005.5 6.8"/></svg>
-      </button>
-      <button id="btn-mute" class="wood-btn h-10 px-3 rounded-lg flex items-center gap-1.5 text-amber-100 text-xs font-bold tracking-wider uppercase" title="Toggle Audio">
-        <svg id="icon-sound-on" class="w-5 h-5 text-amber-300" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/></svg>
-        <svg id="icon-sound-off" class="w-5 h-5 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/></svg>
-        <span class="hidden sm:inline" id="mute-label">SFX</span>
-      </button>
-    </div>
+    <button id="btn-high-scores" class="wood-btn header-action" aria-label="High scores" aria-haspopup="dialog" title="High scores">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2v2a5 5 0 0 0 5 5m11-7h4v2a5 5 0 0 1-5 5M12 14v4m-4 3h8m-6-3h4l2 3H8z"/>
+      </svg>
+      <span>High scores</span>
+    </button>
 
     <!-- Top-Center: Riveted Wooden Stage Banner + 5-Pip Stage Track -->
     <div class="stage-banner wood-panel rounded-lg px-4 sm:px-7 py-1.5 flex flex-col items-center">
@@ -40,16 +37,13 @@
       <span id="hero-turn-tag" role="status"></span>
     </div>
 
-    <!-- Top-Right: 2x Speed Toggle & Field Guide -->
-    <div class="flex items-center gap-2">
-      <button id="btn-speed" class="wood-btn h-10 px-3 rounded-lg flex items-center gap-1 text-amber-100 text-xs font-bold tracking-wider" title="Toggle 2x Speed">
-        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>
-        <span id="speed-label">1x</span>
-      </button>
-      <button id="btn-guide" class="wood-btn w-10 h-10 rounded-lg flex items-center justify-center text-amber-200" title="Field Guide & Rules">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-      </button>
-    </div>
+    <button id="btn-settings" class="wood-btn header-action" aria-label="Settings" aria-haspopup="dialog" title="Settings">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+        <path d="M10 2h4l.6 2.4 1.8.8 2.1-1.3 2.6 2.6-1.3 2.1.8 1.8L23 11v3l-2.4.6-.8 1.8 1.3 2.1-2.6 2.6-2.1-1.3-1.8.8L14 23h-4l-.6-2.4-1.8-.8-2.1 1.3-2.6-2.6 1.3-2.1-.8-1.8L1 14v-3l2.4-.6.8-1.8-1.3-2.1 2.6-2.6 2.1 1.3 1.8-.8z"/>
+        <circle cx="12" cy="12" r="3.5"/>
+      </svg>
+      <span>Settings</span>
+    </button>
   </header>
 
   <!-- Main 3-Column Battle Arena -->
@@ -117,7 +111,7 @@
   <div id="power-description" class="power-description" hidden></div>
 
   <div id="modal-overlay" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center">
-    <div id="modal-card" class="wood-panel rounded-2xl max-w-2xl w-full overflow-y-auto p-5 sm:p-6 text-amber-100">
+    <div id="modal-card" role="dialog" aria-modal="true" class="wood-panel rounded-2xl max-w-2xl w-full overflow-y-auto p-5 sm:p-6 text-amber-100">
       <span class="rivet top-2.5 left-2.5"></span>
       <span class="rivet top-2.5 right-2.5"></span>
       <span class="rivet bottom-2.5 left-2.5"></span>

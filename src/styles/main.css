@@ -355,22 +355,6 @@ body {
     gap: 4px;
   }
 
-  .game-header .wood-btn {
-    width: auto;
-    min-width: 32px;
-    height: 34px;
-    padding-inline: 4px;
-  }
-
-  .game-header .wood-btn svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  #mute-label {
-    display: none;
-  }
-
   .stage-banner {
     padding: 3px 9px;
     text-align: center;
@@ -408,6 +392,29 @@ body {
   }
 
 }
+
+.header-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 156px;
+  white-space: nowrap;
+  min-height: 42px;
+  border-radius: 9px;
+  color: #fff1c6;
+  text-transform: uppercase;
+  font-weight: bold;
+  font-size: 14px;
+  letter-spacing: .05em;
+  text-shadow: 0 1px 2px #210f0b;
+}
+.header-action svg { width: 21px; height: 21px; color: #ffda76; }
+@media (max-width: 680px), (max-height: 520px) {
+  .header-action { width: 42px; min-height: 38px; }
+  .header-action span { display: none; }
+}
+#modal-card:has(#settings-title, #scores-title) { max-width: 26rem; }
 
 /* The banner doubles as the turn indicator. */
 .game-header { padding-top: 0; }
