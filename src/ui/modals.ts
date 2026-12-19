@@ -39,12 +39,69 @@ const COLOR_PILL_CLASS: Record<AbilityColor, string> = {
   cactus: 'bg-emerald-950/85 text-emerald-200 border-emerald-400/70',
 };
 
-function supportBadge(ability: HeroAbility): string {
+function supportBadge(ability: HeroAbility, sizeCls = 'text-[10px]'): string {
   if (!ability.support) return '';
   const { target } = ability.support;
-  return `<span class="self-start rounded border px-1.5 py-0.5 text-[10px] font-bold ${COLOR_PILL_CLASS[target]}">
+  return `<span class="self-start rounded border px-1.5 py-0.5 ${sizeCls} font-bold ${COLOR_PILL_CLASS[target]}">
     ${ability.hasDirectEffect ? 'Direct effect + support for' : ability.boost ? 'Duel boost + support for' : 'Support only for'} <span class="capitalize">${target}</span>
   </span>`;
+}
+
+function propertyBadges(ability: HeroAbility, compact = false): string {
+  const sizeCls = compact ? 'text-[9px] sm:text-[10px]' : 'text-[10px]';
+  const support = supportBadge(ability, sizeCls);
+  const boost = ability.boost
+    ? `<span class="self-start rounded border px-1.5 py-0.5 ${sizeCls} font-bold bg-purple-950/85 text-purple-200 border-purple-400/70">
+        ${ability.hasDirectEffect || ability.support ? 'Duel boost' : 'Duel boost only'} · first cast
+      </span>`
+    : '';
+  if (!support) return boost;
+  return `<div class="flex flex-wrap gap-1">${support}${boost}</div>`;
+}
+
+function powerCardDetailsHtml(ability: HeroAbility, compact = false): string {
+  const tierMeta = DRAFT_TIER_META[ability.tier];
+  const colorCls = COLOR_PILL_CLASS[ability.color];
+  if (compact) {
+    return `
+      <div class="flex items-center justify-between gap-1 flex-wrap">
+        <span class="text-[9px] px-1.5 font-extrabold uppercase tracking-wider py-0.5 rounded border ${tierMeta.badgeCls}">
+          ${tierMeta.shortLabel}
+        </span>
+      </div>
+      <div class="flex items-center gap-2 mt-0.5">
+        <div class="w-8 h-8 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ability.bgClass} flex items-center justify-center shadow-md" aria-hidden="true">
+          ${ability.icon}
+        </div>
+        <div class="min-w-0 break-words font-western text-sm text-amber-100 leading-tight [text-shadow:0_1px_2px_#000]">${ability.name}</div>
+      </div>
+      <div class="self-start whitespace-nowrap text-[9px] px-1.5 font-bold uppercase tracking-wider py-0.5 rounded border ${colorCls}">
+        ⚡ ${ability.max} ${ability.color.toUpperCase()} GEMS
+      </div>
+      <p class="text-[11px] sm:text-xs text-amber-100/95 leading-snug font-sans mt-0.5">${ability.desc}</p>
+      ${propertyBadges(ability, true)}
+    `;
+  }
+  return `
+    <div class="flex items-center justify-between gap-1 flex-wrap">
+      <span class="text-[10px] px-2 font-extrabold uppercase tracking-wider py-0.5 rounded border ${tierMeta.badgeCls}">
+        ${tierMeta.label}
+      </span>
+    </div>
+    <div class="flex items-center gap-2.5 mt-0.5">
+      <div class="w-11 h-11 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ability.bgClass} flex items-center justify-center shadow-md" aria-hidden="true">
+        ${ability.icon}
+      </div>
+      <div class="min-w-0">
+        <div class="font-western text-sm text-amber-100 comic-stroke-sm leading-tight">${ability.name}</div>
+        <div class="inline-block mt-1 text-[10px] px-1.5 font-bold uppercase tracking-wider py-0.5 rounded border ${colorCls}">
+          ⚡ ${ability.max} ${ability.color.toUpperCase()} GEMS
+        </div>
+      </div>
+    </div>
+    <p class="text-xs text-amber-100/95 leading-snug font-sans mt-0.5">${ability.desc}</p>
+    ${propertyBadges(ability)}
+  `;
 }
 
 let returnFocus: HTMLElement | null = null;
@@ -208,37 +265,18 @@ export function showPowerDraftModal(
   const draftCardsHtml = `
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       ${choices
-        .map((ab, i) => {
-          const tierMeta = DRAFT_TIER_META[ab.tier];
-          const colorCls = COLOR_PILL_CLASS[ab.color];
-          return `
+        .map(
+          (ab, i) => `
             <button data-draft="${i}" class="power-draft-pick wood-btn rounded-xl p-3.5 text-left flex flex-col justify-between gap-2.5">
               <div class="flex flex-col gap-2">
-                <div class="flex items-center justify-between gap-1 flex-wrap">
-                  <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border ${tierMeta.badgeCls}">
-                    ${tierMeta.label}
-                  </span>
-                </div>
-                <div class="flex items-center gap-2.5 mt-0.5">
-                  <div class="w-11 h-11 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} flex items-center justify-center shadow-md">
-                    ${ab.icon}
-                  </div>
-                  <div class="min-w-0">
-                    <div class="font-western text-sm text-amber-100 comic-stroke-sm leading-tight">${ab.name}</div>
-                    <div class="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${colorCls}">
-                      ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
-                    </div>
-                  </div>
-                </div>
-                <p class="text-xs text-amber-100/95 leading-snug font-sans mt-0.5">${ab.desc}</p>
-                ${supportBadge(ab)}
+                ${powerCardDetailsHtml(ab)}
               </div>
               <div class="draft-action-label w-full text-center py-1 rounded bg-[#24130a]/85 border border-amber-500/50 font-western text-[11px] tracking-wider text-amber-200">
                 ${actionLabel(i)}
               </div>
             </button>
-          `;
-        })
+          `,
+        )
         .join('')}
     </div>
   `;
@@ -305,18 +343,41 @@ export function showPowerDraftModal(
 
       const next = choices[index];
       const dialog = document.createElement('dialog');
-      dialog.className = 'm-auto w-[90%] max-w-sm rounded-xl border-2 border-amber-600 bg-[#24130a] p-5 text-center text-amber-100 backdrop:bg-black/75';
+      dialog.className = 'power-confirm-dialog m-auto w-[94%] max-w-xl rounded-xl border-2 border-amber-600 bg-[#24130a] p-0 text-amber-100 shadow-2xl backdrop:bg-black/80';
       dialog.setAttribute('aria-labelledby', 'confirm-power-title');
+      dialog.setAttribute('aria-describedby', 'confirm-power-summary');
       dialog.innerHTML = `
-        <h3 id="confirm-power-title" class="font-western text-lg">Replace ${current.name}?</h3>
-        <p class="my-3 text-sm">
-          ${current.color === next.color ? `You already have a ${next.color} power. Only one is allowed.` : ''}
-          <strong>${next.name}</strong> will replace <strong>${current.name}</strong> in slot ${slot + 1}.
-          ${full ? '' : 'Your empty slots will stay open.'}
-        </p>
-        <form method="dialog" class="flex justify-center gap-3">
-          <button autofocus class="wood-btn rounded-lg p-2" value="cancel">Cancel</button>
-          <button class="wood-btn rounded-lg p-2 text-amber-200" value="replace">Confirm replacement</button>
+        <div class="power-confirm-body min-h-0 overflow-y-auto p-3.5 sm:p-5">
+          <div class="text-center">
+            <h3 id="confirm-power-title" class="font-western text-lg sm:text-xl comic-stroke-sm">Replace ${current.name}?</h3>
+            <p id="confirm-power-summary" class="mt-1 text-xs font-sans text-amber-200/90">
+              ${current.color === next.color ? `Only one ${next.color} power is allowed. ` : ''}
+              Slot ${slot + 1} changes as shown below.
+              ${full ? '' : 'Your empty slots will stay open.'}
+            </p>
+          </div>
+          <div class="mt-3 grid grid-cols-2 items-stretch gap-2 sm:gap-3">
+            <div class="power-confirm-remove flex min-w-0 flex-col gap-2 rounded-xl border-2 border-rose-900/80 bg-[#1a0e07]/90 p-2 sm:p-2.5">
+              <div class="whitespace-nowrap rounded-md border border-rose-400/60 bg-rose-950/80 px-1 py-1 text-center font-western text-[9px] sm:text-xs tracking-normal sm:tracking-wider text-rose-200">
+                REMOVE · SLOT ${slot + 1}
+              </div>
+              <div class="flex flex-col gap-2 text-left">
+                ${powerCardDetailsHtml(current, true)}
+              </div>
+            </div>
+            <div class="power-confirm-add flex min-w-0 flex-col gap-2 rounded-xl border-2 border-emerald-800/80 bg-[#1a0e07]/90 p-2 sm:p-2.5">
+              <div class="whitespace-nowrap rounded-md border border-emerald-400/60 bg-emerald-950/80 px-1 py-1 text-center font-western text-[9px] sm:text-xs tracking-normal sm:tracking-wider text-emerald-200">
+                ADD · SLOT ${slot + 1}
+              </div>
+              <div class="flex flex-col gap-2 text-left">
+                ${powerCardDetailsHtml(next, true)}
+              </div>
+            </div>
+          </div>
+        </div>
+        <form method="dialog" class="flex shrink-0 flex-wrap justify-center gap-2 border-t-2 border-[#1a110b] bg-[#2e190d] p-3 sm:gap-3 sm:p-4">
+          <button type="submit" autofocus class="wood-btn min-h-11 rounded-lg px-4 py-2 font-western text-xs tracking-wider text-amber-100" value="cancel">Cancel</button>
+          <button type="submit" class="wood-btn min-h-11 rounded-lg px-4 py-2 font-western text-xs tracking-wider text-emerald-200" value="replace">Confirm replacement</button>
         </form>
       `;
       dialog.addEventListener('close', () => {

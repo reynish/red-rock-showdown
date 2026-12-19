@@ -429,6 +429,86 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   assert.deepEqual(state.pendingPowers.map(card => card.id), ['snap_shot_star', 'sawed_off', 'spur_jab']);
 });
 
+test('power replacement confirmation compares the chosen slot and preserves it across cancel and confirm', () => {
+  startEncounter(5);
+  state.phase = 'power_draft';
+  state.isBusy = true;
+  state.enemies.forEach(enemy => { enemy.hp = 0; });
+  state.hero.abilities = ['snap_shot', 'deadeye_boost_atk', 'sawed_off', 'spur_jab'].map(createAbility);
+  state.pendingPowers = [createAbility('dust_cloak'), createAbility('firecracker'), createAbility('cover_tonic')];
+
+  const dialogs: Array<EventTarget & { innerHTML: string; returnValue: string }> = [];
+  const slotListeners = new Map<number, () => void>();
+  const slotButtons = [0, 1, 2, 3].map(index => ({
+    dataset: { replaceSlot: String(index) },
+    setAttribute() {},
+    addEventListener: (_: string, fn: () => void) => { slotListeners.set(index, fn); },
+  }));
+  const actionLabel = { textContent: '' };
+  let pickListener: (() => void) | undefined;
+  const pickButton = {
+    dataset: { draft: '0' },
+    querySelector: () => actionLabel,
+    addEventListener: (_: string, fn: () => void) => { pickListener = fn; },
+  };
+  const content = {
+    innerHTML: '',
+    parentElement: { scrollTop: 0, setAttribute() {} },
+    querySelector: (sel: string) => {
+      if (sel === '.power-draft-pick') return pickButton;
+      return { addEventListener() {}, focus() {}, disabled: false, textContent: '' };
+    },
+    querySelectorAll: (sel: string) => {
+      if (sel === '.replace-slot-btn') return slotButtons;
+      if (sel === '.power-draft-pick') return [pickButton];
+      return [];
+    },
+    append: (dialog: EventTarget & { innerHTML: string; returnValue: string }) => { dialogs.push(dialog); },
+  };
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      getElementById: (id: string) => {
+        if (id === 'modal-content') return content;
+        if (id === 'modal-overlay') return { classList: { add() {}, remove() {} }, onclick: null, onkeydown: null };
+        return null;
+      },
+      querySelectorAll: () => [],
+      createElement: () => Object.assign(new EventTarget(), {
+        innerHTML: '', returnValue: '', setAttribute() {}, showModal() {}, remove() {},
+      }),
+      activeElement: null,
+    },
+  });
+
+  showPowerDraftModal(state.pendingPowers, choosePower);
+  assert.match(actionLabel.textContent, /REPLACE SNAP SHOT · SLOT 1/);
+  slotListeners.get(2)!();
+  assert.match(actionLabel.textContent, /REPLACE SAWED-OFF · SLOT 3/);
+
+  pickListener!();
+  assert.equal(dialogs.length, 1);
+  assert.match(dialogs[0].innerHTML, /REMOVE · SLOT 3/);
+  assert.match(dialogs[0].innerHTML, /ADD · SLOT 3/);
+  assert.ok(dialogs[0].innerHTML.includes('SAWED-OFF'));
+  assert.ok(dialogs[0].innerHTML.includes('DUST CLOAK'));
+  dialogs[0].returnValue = 'cancel';
+  dialogs[0].dispatchEvent(new Event('close'));
+  assert.equal(state.phase, 'power_draft');
+  assert.equal(state.encounter, 5);
+  assert.deepEqual(state.pendingPowers.map(card => card.id), ['dust_cloak', 'firecracker', 'cover_tonic']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot', 'deadeye_boost_atk', 'sawed_off', 'spur_jab']);
+
+  pickListener!();
+  assert.equal(dialogs.length, 2);
+  assert.match(dialogs[1].innerHTML, /REMOVE · SLOT 3/);
+  dialogs[1].returnValue = 'replace';
+  dialogs[1].dispatchEvent(new Event('close'));
+  assert.equal(state.encounter, 6);
+  assert.equal(state.phase, 'combat');
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot', 'deadeye_boost_atk', 'dust_cloak', 'spur_jab']);
+});
+
 function installControlledTimers(t: test.TestContext) {
   const timers: { id: number; ms: number; fn: () => void }[] = [];
   let nextId = 1;
