@@ -121,7 +121,7 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Fighting : ENTER / reset phase, player side, AP 1, extra flag, lock, selection, offers, enemy support, hero shield and charge; spawn wave, focus first living enemy, init board
+    [*] --> Fighting : ENTER / reset phase, player side, AP 1, extra flag, lock, selection, offers, enemy support, hero shield and charge, spawn wave, focus first living enemy, init board
     Fighting --> Fighting : CHECK continue [hero alive and any enemy alive]
     Fighting --> Fighting : TARGET [combat and target enemy alive] / set focus, render enemies, no save
     Fighting --> Won : CHECK won [hero alive and all enemies dead]
@@ -142,7 +142,7 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> PlayerReady
     PlayerReady --> SwapAnimating : SWAP [combat, player side, not busy, integer in-bounds adjacent cells] / lock, clear selection, swap and animate
-    SwapAnimating --> PlayerReady : VALIDATED invalid / invalid FX, reverse swap, unlock; no turn, AI or save
+    SwapAnimating --> PlayerReady : VALIDATED invalid / invalid FX, reverse swap, unlock, no turn, AI or save
     SwapAnimating --> Clearing : VALIDATED valid / combo 0, earnedExtraTurn false
     Clearing --> Clearing : CLEAR [matches found] / combo + 1, latch 4+ or intersection extra, skulls, charge, refill, check match
     Clearing --> Casting : EMPTY [no matches]
