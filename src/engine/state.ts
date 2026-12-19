@@ -1,4 +1,4 @@
-import type { AbilityColor, Enemy, GameState, HeroAbility, PowerBoost } from '../types';
+import type { AbilityColor, Enemy, GameState, Hero, HeroAbility, PowerBoost } from '../types';
 
 const BEST_LEVEL_STORAGE_KEY = 'deadeye_best_level';
 
@@ -23,6 +23,20 @@ export function createPowerBonuses(): Record<AbilityColor, number> {
 
 export function createDuelStats() {
   return { abilityMult: 1, defense: 0, boostedCards: new Map<string, PowerBoost>(), provisionalHp: 0 };
+}
+
+export const HERO_BASE_STATS = { atk: 18, maxHp: 180, bountyHealPct: 15, abilityMult: 1 } as const;
+
+export function createHero(abilities: HeroAbility[]): Hero {
+  return {
+    ...createDuelStats(),
+    ...HERO_BASE_STATS,
+    lv: 1,
+    hp: HERO_BASE_STATS.maxHp,
+    shield: 0,
+    powerBonuses: createPowerBonuses(),
+    abilities,
+  };
 }
 
 export function applyDuelBoost(card: HeroAbility, caster?: Enemy): void {
@@ -65,17 +79,7 @@ export const state: GameState = {
   board: [],
   selected: null,
   dragStart: null,
-  hero: {
-    lv: 1,
-    hp: 180,
-    maxHp: 180,
-    atk: 18,
-    shield: 0,
-    bountyHealPct: 15,
-    ...createDuelStats(),
-    powerBonuses: createPowerBonuses(),
-    abilities: [],
-  },
+  hero: createHero([]),
   enemies: [],
   enemyPowerBonuses: createPowerBonuses(),
   targetEnemyId: null,

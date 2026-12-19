@@ -3,6 +3,7 @@ import { state } from '../engine/state';
 import {
   GAME_LEVEL_CAP,
   MAX_HERO_POWERS,
+  POWER_UNLOCK_INTERVAL,
   type AbilityColor,
   type AbilityTier,
   type BountyReward,
@@ -77,7 +78,7 @@ export function showBountyModal(
       </div>
       <h2 class="font-western text-2xl sm:text-3xl text-amber-100 comic-stroke-sm mt-1">BOUNTY REWARD</h2>
       <p class="text-xs text-amber-200/85 mt-1">
-        Pick one upgrade, then heal using your updated stats.
+        Pick one upgrade for the rest of this run, then heal using your updated stats.
       </p>
       <p class="text-xs text-amber-100 mt-2">
         HP ${state.hero.hp}/${state.hero.maxHp} · ATK ${state.hero.atk} · Heal ${state.hero.bountyHealPct}% · Power ${state.hero.abilityMult.toFixed(2)}×
@@ -372,11 +373,11 @@ export function showFieldGuide(): void {
     <div class="space-y-2.5 text-xs sm:text-sm font-sans text-amber-100/95 leading-relaxed">
       <p><strong>Board and extra turns</strong> Click or drag adjacent tiles to swap. Match at least 3 Skulls to fire a shot scaled by ATK. A match of 4 or more, or an L or T intersection, gives an extra turn.</p>
       <p><strong>Automatic powers</strong> Gold, Star, Cactus, Tonic and Dynamite charge equipped powers of the same color. Both sides use the same powers. Each power fires at full charge and retains any excess gems.</p>
-      <p><strong>Run-long synergies</strong> A support power adds its bonus every time it fires, even before you equip a power of the supported color. Bonuses add together and apply to future direct effects of that color. They carry through fights and replacements until you start a new run.</p>
+      <p><strong class="text-cyan-200">Stage support</strong> Each cast adds a bonus to the target color’s direct effects. Bonuses stack across fights in the same ${POWER_UNLOCK_INTERVAL}-level stage and reset when you clear the stage.</p>
       <p><strong>Three offers per draft</strong> Every offer rolls its tier first at ${tierOdds} throughout the run. Cards have one property at Tier I, two at Tier II or all three at Tier III. Direct effects and color support repeat. Duel boosts apply on the first cast only.</p>
       <p><strong>Four power slots</strong> Equip one power per color. Start with Snap Shot and draft every five levels. A matching color replaces its current power after confirmation, even with open slots. A new color fills an open slot. With four powers, replace one or keep your loadout for +35% HP and +3 ATK. Taking a power heals 20%.</p>
-      <p><strong>Bounties</strong> Pick one upgrade between power drafts. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales ability damage, healing and shields.</p>
-      <p><strong>Duel boosts</strong> ATK adds 4 attack, DEF reduces hits by 10% before shield, PWR adds 0.20× power and HP adds 30 temporary current and maximum HP. The caster loses these boosts after the fight. Boost-only cards give no further benefit in that duel.</p>
+      <p><strong class="text-amber-200">Run upgrades</strong> Bounties and the +3 ATK from keeping your loadout last for the rest of the run. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales ability damage, healing and shields.</p>
+      <p><strong class="text-purple-200">Duel boosts</strong> ATK adds 4 attack, DEF reduces hits by 10% before shield, PWR adds 0.20× power and HP adds 30 temporary current and maximum HP. The caster loses these boosts after the fight. Boost-only cards give no further benefit in that duel.</p>
       <p><strong>Outlaw powers</strong> Enemies have no powers on Levels 1–5. Powered enemies carry one on Levels 6–10 and up to two from Level 11. Select an outlaw to inspect its powers. Enemy attacks target you, Cactus heals and shields its caster, and Desperado charges other living allies’ powers as well as the caster’s other powers. Outlaws share support bonuses for the current encounter.</p>
       <p><strong>Win the run</strong> Clear Level ${GAME_LEVEL_CAP} for game victory.</p>
     </div>

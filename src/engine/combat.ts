@@ -27,7 +27,7 @@ import {
 import {
   applyDuelBoost,
   clearDuelBoosts,
-  createDuelStats,
+  createHero,
   createPowerBonuses,
   getTargetEnemy,
   saveBestEncounter,
@@ -55,6 +55,9 @@ function checkEncounterEnd(): boolean {
   }
   if (state.enemies.every((e) => e.hp <= 0)) {
     state.isBusy = true;
+    const stageCleared = state.encounter % POWER_UNLOCK_INTERVAL === 0;
+    // The draft should only show bonuses that carry into the next stage.
+    if (stageCleared) state.hero.powerBonuses = createPowerBonuses();
     clearEncounterBoosts();
     SoundFX.victory();
     saveBestEncounter(state.encounter);
@@ -64,7 +67,7 @@ function checkEncounterEnd(): boolean {
       showEndModal(true, startNewGame);
       return true;
     }
-    if (state.encounter % POWER_UNLOCK_INTERVAL === 0) {
+    if (stageCleared) {
       state.phase = 'power_draft';
       state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
       showPowerDraftModal(state.pendingPowers, choosePower);
@@ -331,7 +334,11 @@ export function startEncounter(num: number): void {
   if (num > state.bestEncounter) {
     saveBestEncounter(num);
   }
-  state.stage = Math.ceil(num / POWER_UNLOCK_INTERVAL);
+  const stage = Math.ceil(num / POWER_UNLOCK_INTERVAL);
+  if (stage !== state.stage) {
+    state.hero.powerBonuses = createPowerBonuses();
+    state.stage = stage;
+  }
   state.phase = 'combat';
   state.turn = 'player';
   state.ap = 1;
@@ -360,17 +367,7 @@ export function startEncounter(num: number): void {
 }
 
 export function startNewGame(): void {
-  state.hero = {
-    lv: 1,
-    hp: 180,
-    maxHp: 180,
-    atk: 18,
-    shield: 0,
-    bountyHealPct: 15,
-    ...createDuelStats(),
-    powerBonuses: createPowerBonuses(),
-    abilities: createStarterAbilities(),
-  };
+  state.hero = createHero(createStarterAbilities());
   state.pendingBounties = [];
   state.pendingPowers = [];
   startEncounter(1);

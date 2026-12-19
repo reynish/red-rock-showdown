@@ -517,7 +517,7 @@ export class HeadlessPlaytestSession {
     );
 
     const bonuses = formatPowerBonuses(h.powerBonuses);
-    if (bonuses) lines.push(`Power bonuses: ${bonuses}`);
+    if (bonuses) lines.push(`Stage power bonuses: ${bonuses}`);
     if (h.abilities.length === 0) {
       lines.push(`Powers(0/${MAX_HERO_POWERS}): none`);
     } else {

@@ -360,10 +360,10 @@ export function createAbility(id: string): HeroAbility {
     : source;
   const name = boost ? `${label} · ${BOOST_NAMES[boost.stat]}` : label;
   const boostDesc = boost ? describeBoost(boost) : '';
-  const describeSupport = (duration: 'run' | 'fight') => support
+  const describeSupport = (duration: 'stage' | 'fight') => support
     ? `Each cast adds +${Math.round(support.amount * 100)}% to ${POWER_EFFECT_LABEL[support.target]} for this ${duration}. Bonuses stack additively.`
     : '';
-  const desc = [hasDirectEffect ? base.desc : '', describeSupport('run'), boostDesc].filter(Boolean).join(' ');
+  const desc = [hasDirectEffect ? base.desc : '', describeSupport('stage'), boostDesc].filter(Boolean).join(' ');
   const enemyDesc = [hasDirectEffect ? describeEnemyEffect(base) : '', describeSupport('fight'), boostDesc].filter(Boolean).join(' ');
   const card: HeroAbility = {
     id: cardId,
