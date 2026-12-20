@@ -15,7 +15,7 @@ import { powerAmount } from './power-amount';
 import { chargeMatchedCards, currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
-import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
+import { renderAbilityTray, renderEnemies, renderGoldWallet, renderHeroHUD } from '../ui/hud';
 
 export function calculateSkullHit(atk: number, skulls: number, combo = 1): SkullHit {
   const sizeMult = skulls === 4 ? 1.45 : skulls >= 5 ? 1.9 : 1;
@@ -60,6 +60,7 @@ export function awardGoldForPlayerTiles(count: number): { gained: number; capped
   const gained = Math.min(remaining, count);
   state.gold += gained;
   state.goldEarnedThisEncounter += gained;
+  renderGoldWallet();
   return { gained, capped: count - gained };
 }
 

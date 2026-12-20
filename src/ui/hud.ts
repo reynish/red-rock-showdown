@@ -70,6 +70,16 @@ export function initPowerDescriptions(): void {
   });
 }
 
+export function renderGoldWallet(): void {
+  if (typeof document === 'undefined') return;
+  const wallet = document.getElementById('gold-wallet-val');
+  if (wallet) wallet.textContent = String(state.gold);
+  const walletWrap = document.getElementById('gold-wallet');
+  if (walletWrap) {
+    walletWrap.title = `Gold rerolls power-draft offers (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} earned this encounter)`;
+  }
+}
+
 export function renderTopHUD(): void {
   if (typeof document === 'undefined') return;
 
@@ -79,12 +89,7 @@ export function renderTopHUD(): void {
     banner.title = `Level ${state.encounter} • Best ${state.bestEncounter}`;
   }
 
-  const wallet = document.getElementById('gold-wallet-val');
-  if (wallet) wallet.textContent = String(state.gold);
-  const walletWrap = document.getElementById('gold-wallet');
-  if (walletWrap) {
-    walletWrap.title = `Gold rerolls power-draft offers (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} earned this encounter)`;
-  }
+  renderGoldWallet();
 
   const pips = document.getElementById('encounter-pips');
   if (pips) {

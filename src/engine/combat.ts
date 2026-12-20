@@ -14,6 +14,7 @@ import { showCallout } from '../ui/fx';
 import {
   renderAbilityTray,
   renderEnemies,
+  renderGoldWallet,
   renderHeroHUD,
   renderTopHUD,
   updateTurnBadges,
@@ -145,6 +146,7 @@ function applyMatchWrite(write: MatchWrite): void {
       break;
     case 'RESET_ENCOUNTER_GOLD':
       state.goldEarnedThisEncounter = 0;
+      renderGoldWallet();
       break;
     case 'SPAWN_WAVE':
       state.enemies = getEncounterWave(write.encounter).map(key => makeEnemy(key, write.encounter));
@@ -186,6 +188,7 @@ function applyStageWrites(writes: readonly StageWrite[]): void {
         break;
       case 'SPEND_GOLD':
         state.gold -= write.amount;
+        renderGoldWallet();
         break;
       case 'SET_POWER_REROLLS':
         state.powerDraftRerolls = write.count;
@@ -272,6 +275,7 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
         state.gold = 0;
         state.goldEarnedThisEncounter = 0;
         state.powerDraftRerolls = 0;
+        renderGoldWallet();
         break;
       case 'CLEAR_OFFERS':
         state.pendingBounties = [];

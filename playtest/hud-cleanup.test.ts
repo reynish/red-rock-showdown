@@ -1,16 +1,26 @@
-import { renderAbilityTray, renderEnemies } from '../src/ui/hud';
+import { renderAbilityTray, renderEnemies, renderTopHUD } from '../src/ui/hud';
 import { initSettings } from '../src/ui/settings';
 import { showFieldGuide, showHeroStats, showPowerDraftModal } from '../src/ui/modals';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAbility } from '../src/data/abilities';
+import { createAbility, rollPowerDraftChoices } from '../src/data/abilities';
 import { BOUNTY_REWARDS } from '../src/data/bounties';
-import { chargeMatchedCards, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
+import {
+  attemptSwap,
+  bootGame,
+  chargeMatchedCards,
+  fireReadyAbilities,
+  rerollPowerDraft,
+  startEncounter,
+  startNewGame,
+} from '../src/engine/combat';
 import { calculateSkullHit, dealDamageToHero } from '../src/engine/actions';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
 import { initBoard } from '../src/engine/board';
+import { installRandom } from '../src/engine/random';
 import { summarizeHero } from '../src/ui/hero-display';
 import { state } from '../src/engine/state';
+import { COLS, ROWS, TILE_TYPES, type TileType } from '../src/types';
 
 test.beforeEach(() => {
   let seed = 42;
@@ -25,6 +35,7 @@ interface FakeElement {
   id: string;
   textContent: string;
   innerHTML: string;
+  title: string;
   hidden: boolean;
   style: { width: string };
   classList: {
@@ -48,6 +59,7 @@ function createFakeElement(id: string): FakeElement {
     id,
     textContent: '',
     innerHTML: '',
+    title: '',
     hidden: false,
     style: { width: '' },
     classList: {
@@ -72,6 +84,10 @@ async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Pro
     'hero-hp-text',
     'hero-atk-val',
     'btn-hero-stats',
+    'stage-banner-text',
+    'encounter-pips',
+    'gold-wallet',
+    'gold-wallet-val',
     'hero-shield-badge',
     'hero-status-badges',
     'ability-tray',
@@ -417,4 +433,134 @@ test('skull feedback carries the same unrounded size and combo factors as the hi
   assert.deepEqual(calculateSkullHit(18, 3), { atk: 18, sizeMult: 1, comboMult: 1, damage: 18 });
   assert.deepEqual(calculateSkullHit(30, 4, 2), { atk: 30, sizeMult: 1.45, comboMult: 1.2, damage: 43.5 * 1.2 });
   assert.equal(calculateSkullHit(18, 6).sizeMult, 1.9);
+});
+
+test('top HUD gold wallet and X/25 tooltip stay live across matches, blasts, cap, rerolls, reload and reset', async () => {
+  await withMockHudDom(async (el) => {
+    const RUN_KEY = 'deadeye_current_run';
+    const storage = new Map<string, string>();
+    let runWrites = 0;
+    const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, value: string) => {
+            if (key === RUN_KEY) runWrites++;
+            storage.set(key, value);
+          },
+          removeItem: (key: string) => storage.delete(key),
+        },
+      },
+    });
+
+    const assertWallet = (gold: number, earned: number) => {
+      assert.equal(state.gold, gold);
+      assert.equal(state.goldEarnedThisEncounter, earned);
+      assert.equal(el['gold-wallet-val'].textContent, String(gold));
+      assert.ok(
+        el['gold-wallet'].title.includes(`(${earned}/25 earned this encounter)`),
+        `expected tooltip to show ${earned}/25, got: ${el['gold-wallet'].title}`,
+      );
+    };
+
+    try {
+      state.maxLevelCap = null;
+      startNewGame();
+      assertWallet(0, 0);
+
+      // A three-gold match refills into a second three-gold match.
+      startEncounter(1);
+      assertWallet(0, 0);
+      const calm: TileType[][] = Array.from({ length: ROWS }, (_, r) =>
+        Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r * 3 + c * 2) % TILE_TYPES.length]));
+      calm[0].splice(0, 4, 'gold', 'gold', 'star', 'gold');
+      state.board = calm;
+      const refill: TileType[] = ['gold', 'gold', 'gold', 'skull', 'gold', 'tonic'];
+      const restoreRandom = installRandom(source => {
+        const tile = source === 'board' ? refill.shift() : undefined;
+        return tile ? (TILE_TYPES.indexOf(tile) + 0.5) / TILE_TYPES.length : Math.random();
+      });
+      try {
+        await attemptSwap(0, 2, 0, 3);
+        assertWallet(6, 6);
+      } finally {
+        restoreRandom();
+      }
+
+      // Dynamite 4x4 capture awards only the remaining 3 gold up to the 25 cap.
+      state.turn = 'player';
+      state.enemies.forEach(e => { e.hp = e.maxHp = 500; });
+      state.gold = 22;
+      state.goldEarnedThisEncounter = 22;
+      state.hero.abilities = [createAbility('fan_hammer')];
+      state.hero.abilities[0].current = 16;
+      state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
+      renderTopHUD();
+      assertWallet(22, 22);
+      await fireReadyAbilities();
+      assertWallet(25, 25);
+
+      // Further captures at the cap neither add gold nor corrupt the tooltip.
+      state.turn = 'player';
+      state.hero.abilities[0].current = 16;
+      state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
+      await fireReadyAbilities();
+      assertWallet(25, 25);
+
+      // Enemy captures pay nothing and leave the player HUD unchanged.
+      startEncounter(5);
+      assertWallet(25, 0);
+      state.turn = 'enemy';
+      state.enemies[0].abilities = [createAbility('fan_hammer')];
+      state.enemies[0].abilities[0].current = 16;
+      state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
+      await fireReadyAbilities();
+      assertWallet(25, 0);
+
+      // Draft reroll debits 200 -> 170 once and updates the top HUD behind the modal.
+      state.phase = 'power_draft';
+      state.isBusy = true;
+      state.enemies.forEach(e => { e.hp = 0; });
+      state.targetEnemyId = null;
+      state.gold = 200;
+      state.goldEarnedThisEncounter = 12;
+      state.powerDraftRerolls = 0;
+      state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
+      renderTopHUD();
+      assertWallet(200, 12);
+
+      const writesBeforeReroll = runWrites;
+      assert.equal(rerollPowerDraft(), true);
+      assertWallet(170, 12);
+      assert.equal(runWrites, writesBeforeReroll + 1, 'reroll persists debit, counter and offers in one save');
+      const rerolledOffers = state.pendingPowers.map(card => card.id);
+
+      // Insufficient gold cannot debit again or write another checkpoint.
+      state.gold = 20;
+      renderTopHUD();
+      const writesBeforeReject = runWrites;
+      assert.equal(rerollPowerDraft(), false);
+      assertWallet(20, 12);
+      assert.equal(runWrites, writesBeforeReject);
+
+      // Reload restores the exact rerolled wallet, offers and counter without extra writes.
+      const writesBeforeReload = runWrites;
+      assert.equal(bootGame(), true);
+      assert.equal(state.powerDraftRerolls, 1);
+      assert.deepEqual(state.pendingPowers.map(card => card.id), rerolledOffers);
+      assertWallet(170, 12);
+      assert.equal(runWrites, writesBeforeReload);
+
+      // Encounter entry resets the per-encounter tooltip while keeping the wallet; new run resets both.
+      startEncounter(6);
+      assertWallet(170, 0);
+      startNewGame();
+      assertWallet(0, 0);
+    } finally {
+      if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow);
+      else Reflect.deleteProperty(globalThis, 'window');
+    }
+  });
 });

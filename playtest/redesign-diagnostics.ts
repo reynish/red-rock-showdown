@@ -45,7 +45,7 @@ if (section === 'all' || section === 'economy') {
     console.log(JSON.stringify({ rerollPolicy, draftsReached, runsAffordingFirstReroll, totalRerolls,
       totalGoldSpentOnRerolls, totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached,
       totalCasts, totalGemsSpent, totalOverflowWasted,
-      totalPicks, tier3Picks: ['fan_hammer', 'bulwark_tonic', 'ironclad_grit', 'desperado', 'gatling_volley']
+      totalPicks, tier3Picks: ['fan_hammer', 'bulwark_tonic', 'ironclad_grit', 'desperado']
         .reduce((sum, id) => sum + (powerPickCounts[id] ?? 0), 0),
       powerPickCounts, deathsByLevel, turnLimitTruncations }));
   }
