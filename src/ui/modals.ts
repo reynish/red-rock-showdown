@@ -52,7 +52,7 @@ export function hideModal(): void {
   returnFocus = null;
 }
 
-export function openModal(html: string, dismissible = false): HTMLElement | null {
+export function openModal(html: string, dismissible = false, initialFocus = 'button'): HTMLElement | null {
   if (typeof document === 'undefined') return null;
   const overlay = document.getElementById('modal-overlay');
   const content = document.getElementById('modal-content');
@@ -61,6 +61,7 @@ export function openModal(html: string, dismissible = false): HTMLElement | null
     returnFocus = document.activeElement;
   }
   setGameInert(true);
+  content.onmousedown = null;
   content.innerHTML = html;
   if (content.parentElement) content.parentElement.scrollTop = 0;
   overlay.classList.remove('hidden');
@@ -76,7 +77,7 @@ export function openModal(html: string, dismissible = false): HTMLElement | null
   overlay.onkeydown = dismissible ? event => {
     if (event.key === 'Escape' && !content.querySelector('dialog[open]')) hideModal();
   } : null;
-  content.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  content.querySelector<HTMLElement>(initialFocus)?.focus({ preventScroll: true });
   return content;
 }
 
@@ -162,8 +163,13 @@ export function showBountyModal(
   });
 }
 
-// A reroll replaces the button under the pointer between clicks.
-let lastRerollTime = -Infinity;
+// A shorter set of offers can move another control under the second tap.
+let lastReroll: Pick<MouseEvent, 'timeStamp' | 'clientX' | 'clientY'> | undefined;
+
+function repeatedTap(event: MouseEvent, sameControl = false): boolean {
+  return event.detail > 0 && !!lastReroll && event.timeStamp - lastReroll.timeStamp < 500 &&
+    (sameControl || Math.hypot(event.clientX - lastReroll.clientX, event.clientY - lastReroll.clientY) <= 32);
+}
 
 export function showPowerDraftModal(
   choices: HeroAbility[],
@@ -176,6 +182,13 @@ export function showPowerDraftModal(
   const full = cards.length === MAX_HERO_POWERS;
   const rerollPrice = powerRerollPrice(state.powerDraftRerolls);
   const canAfford = state.gold >= rerollPrice;
+  // Keep the footer anchored as descriptions change height. A restored draft
+  // opens at the top, even when its saved reroll count is nonzero.
+  const panel = document.getElementById('modal-card');
+  const refreshing = state.powerDraftRerolls > 0 && panel !== null && !!panel.querySelector('#btn-reroll-powers');
+  const fromBottom = refreshing ? panel.scrollHeight - panel.scrollTop : 0;
+  const focus = canAfford ? '#btn-reroll-powers' : '#reroll-status';
+  if (!refreshing) lastReroll = undefined;
   const content = openModal(`
     <div class="flex items-center justify-between gap-2">
       <h2 class="font-western text-xl text-amber-100">Choose a power</h2>
@@ -202,26 +215,45 @@ export function showPowerDraftModal(
           </button>`;
       }).join('')}
     </div>
-    ${onReroll ? `<button type="button" id="btn-reroll-powers"
-      class="wood-btn mt-3 min-h-11 w-full rounded-lg px-3 py-2 text-sm font-bold ${canAfford ? 'text-yellow-200' : 'text-amber-100/50'}"
-      ${canAfford ? '' : 'disabled'}>
-      Reroll all three offers · ${rerollPrice} gold${canAfford ? '' : ' (not enough gold)'}
-    </button>` : ''}`);
+    ${onReroll ? `<div id="reroll-status" tabindex="-1" role="group" aria-labelledby="btn-reroll-powers">
+      <button type="button" id="btn-reroll-powers"
+        class="wood-btn mt-3 min-h-11 w-full rounded-lg px-3 py-2 text-sm font-bold ${canAfford ? 'text-yellow-200' : 'text-amber-100/50'}"
+        ${canAfford ? '' : 'disabled'}>
+        Reroll all three offers · ${rerollPrice} gold${canAfford ? '' : ' (not enough gold)'}
+      </button>
+    </div>` : ''}`, false, refreshing ? focus : 'button');
   if (!content) return;
+  if (refreshing) {
+    panel.scrollTop = panel.scrollHeight - fromBottom;
+    // Also suppress the browser's focus change if the tap lands in a gap.
+    content.onmousedown = event => {
+      if (repeatedTap(event)) event.preventDefault();
+    };
+  }
 
   const pick = (index: number, slot?: number) => {
     hideModal();
     if (slot === undefined) onPick(index);
     else onPick(index, slot);
   };
-  content.querySelector<HTMLButtonElement>('#btn-keep-loadout')?.addEventListener('click', () => pick(-1));
-  content.querySelector<HTMLButtonElement>('#btn-reroll-powers')?.addEventListener('click', event => {
-    if (event.detail > 1 || event.timeStamp - lastRerollTime < 500) return;
-    if (onReroll?.()) lastRerollTime = event.timeStamp;
+  content.querySelector<HTMLButtonElement>('#btn-keep-loadout')?.addEventListener('click', event => {
+    if (!repeatedTap(event)) pick(-1);
+  });
+  const reroll = content.querySelector<HTMLButtonElement>('#btn-reroll-powers');
+  reroll?.addEventListener('keydown', event => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+  });
+  reroll?.addEventListener('click', event => {
+    if (!canAfford || event.detail > 1 || repeatedTap(event, true)) return;
+    if (onReroll?.() && event.detail > 0) {
+      const { timeStamp, clientX, clientY } = event;
+      lastReroll = { timeStamp, clientX, clientY };
+    }
   });
 
   content.querySelectorAll<HTMLButtonElement>('.power-draft-pick').forEach((btn, index) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', event => {
+      if (repeatedTap(event)) return;
       const next = choices[index];
       const slots = productivePowerSlots(cards, next);
       if (slots.length === 0) return;

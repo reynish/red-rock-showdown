@@ -389,12 +389,12 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   const dialog = Object.assign(new EventTarget(), {
     returnValue: '', setAttribute() {}, showModal() {}, remove() {},
   });
-  let pickListener: (() => void) | undefined;
+  let pickListener: ((event: Pick<MouseEvent, 'detail'>) => void) | undefined;
   const pickButton = {
     dataset: { replaceSlot: '0' },
     classList: { add() {}, remove() {}, toggle() {} },
     setAttribute() {},
-    addEventListener: (_: string, fn: () => void) => { pickListener = fn; },
+    addEventListener: (_: string, fn: NonNullable<typeof pickListener>) => { pickListener = fn; },
   };
   const content = {
     innerHTML: '',
@@ -423,7 +423,7 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   let picked = -1;
   showPowerDraftModal(state.pendingPowers, (index) => { picked = index; });
   assert.ok(pickListener);
-  pickListener!();
+  pickListener({ detail: 0 });
   dialog.returnValue = 'cancel';
   dialog.dispatchEvent(new Event('close'));
   assert.equal(picked, -1);

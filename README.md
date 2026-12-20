@@ -27,7 +27,7 @@ Saloon Tonic leaves the pool at 100%. Hollow Points scales direct power damage, 
 
 Gold is a run wallet, not an ability color. Every `gold` tile cleared by the player — in matches, cascades and Red-blast captures — grants **1 gold**, capped at **25 gold per encounter**. Enemy clears and enemy Red-blast captures grant 0 gold. The per-encounter counter resets on level entry; the wallet persists for the run.
 
-At a power draft, **Reroll all three offers** discards the current screen and rolls three fresh distinct-color offers. Within one draft the price escalates **30 → 50 → 70 → 90 gold**, then stays at **90**. The price resets to 30 at the next power draft. Rerolling forfeits the previous screen without healing. The debit, reroll counter and exact replacement offers are validated and saved together in one synchronous step, so reloading or double input cannot duplicate a roll or charge for an unchanged or invalid screen.
+At a power draft, **Reroll all three offers** discards the current screen and rolls three fresh distinct-color offers. Within one draft the price escalates **30 → 50 → 70 → 90 gold**, then stays at **90**. The price resets to 30 at the next power draft. Rerolling forfeits the previous screen without healing. The reroll button stays in view after a purchase. Holding Enter makes one purchase, and rapid taps in the same spot cannot select a new offer. When the next roll costs more than your balance, focus moves to the price explanation. The debit, reroll counter and exact replacement offers are validated and saved together in one synchronous step, so reloading or double input cannot duplicate a roll or charge for an unchanged or invalid screen.
 
 ## Power drafts
 

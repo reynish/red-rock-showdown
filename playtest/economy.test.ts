@@ -255,34 +255,76 @@ test('valid draft screens reject duplicate colours, equipped IDs and unproductiv
   ], owned), false, 'support-only with no post-pick Green target is invalid');
 });
 
-test('rapid reroll clicks across newly rendered buttons charge once and allow a later purchase', () => {
-  let click!: (event: Partial<MouseEvent>) => void;
-  const element = {
-    classList: { add() {}, remove() {} },
-    querySelectorAll: () => [],
-    querySelector: (selector: string) => selector === '#btn-reroll-powers'
-      ? { addEventListener: (_: string, handler: typeof click) => { click = handler; } } : null,
+test('reroll anchors the footer, ignores repeat keys and guards the second tap across draft controls', () => {
+  const listeners = new Map<string, (event: Partial<MouseEvent & KeyboardEvent>) => void>();
+  let focused = '';
+  let picked: number | undefined;
+  function control(id: string) {
+    return {
+      focus() { focused = id; },
+      addEventListener(type: string, handler: (event: Partial<MouseEvent & KeyboardEvent>) => void) {
+        listeners.set(id + ':' + type, handler);
+      },
+    };
+  }
+  const panel = {
+    scrollTop: 0, scrollHeight: 500,
+    querySelector: () => listeners.has('#btn-reroll-powers:click') ? control('previous') : null,
   };
+  const content = {
+    parentElement: panel,
+    onmousedown: null as null | ((event: Partial<MouseEvent>) => void),
+    set innerHTML(_html: string) { panel.scrollHeight += 50; },
+    querySelector: (id: string) => id === 'h2' ? null : control(id),
+    querySelectorAll: () => [control('offer')],
+  };
+  const overlay = { classList: { add() {}, remove() {} } };
   Object.defineProperty(globalThis, 'document', { configurable: true, value: {
-    getElementById: () => element, querySelectorAll: () => [],
+    getElementById: (id: string) => id === 'modal-card' ? panel : id === 'modal-content' ? content : overlay,
+    querySelectorAll: () => [],
   } });
   try {
     state.gold = 81;
-    let count = 0;
+    state.hero.abilities = [createAbility('firecracker')];
     function render() {
-      showPowerDraftModal([], () => {}, () => {
-        state.gold -= powerRerollPrice(count++);
+      showPowerDraftModal([createAbility('sawed_off')], index => { picked = index; }, () => {
+        state.gold -= powerRerollPrice(state.powerDraftRerolls++);
         render();
         return true;
       });
     }
+    const tap = (id: string, timeStamp: number, clientY = 200) =>
+      listeners.get(id + ':click')!({ timeStamp, detail: 1, clientX: 100, clientY });
+    const reroll = '#btn-reroll-powers';
     render();
-    click({ timeStamp: 1000, detail: 1 });
-    click({ timeStamp: 1100, detail: 2 });
-    click({ timeStamp: 1200, detail: 1 });
+    panel.scrollTop = 250;
+    tap(reroll, 1000);
+    assert.equal(focused, reroll);
+    assert.equal(panel.scrollTop, 300);
+    let focusBlocked = false;
+    content.onmousedown!({
+      detail: 1, timeStamp: 1100, clientX: 100, clientY: 200, preventDefault() { focusBlocked = true; },
+    });
+    assert.equal(focusBlocked, true);
+    tap(reroll, 1100, 260);
+    tap('offer', 1200, 202);
+    tap('#btn-keep-loadout', 1300);
+    assert.equal(picked, undefined);
     assert.equal(state.gold, 51);
-    click({ timeStamp: 2000, detail: 1 });
+    for (const repeat of [true, false]) {
+      let prevented = false;
+      listeners.get(reroll + ':keydown')!({
+        timeStamp: 1800, key: 'Enter', repeat, preventDefault() { prevented = true; },
+      });
+      assert.equal(prevented, repeat);
+    }
+    tap(reroll, 2000);
     assert.equal(state.gold, 1);
+    assert.equal(focused, '#reroll-status');
+    tap(reroll, 2600);
+    assert.equal(state.gold, 1);
+    tap('offer', 2700);
+    assert.equal(picked, 0);
   } finally {
     Reflect.deleteProperty(globalThis, 'document');
   }
