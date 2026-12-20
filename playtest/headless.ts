@@ -1524,6 +1524,7 @@ export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchS
   const maxTurnsPerLevel = Math.max(1, Math.floor(opts?.maxTurnsPerLevel ?? 120));
 
   const powerPickCounts: Record<string, number> = {};
+  const powerDraftPickCounts: Record<string, number> = {};
   const powerWinCounts: Record<string, number> = {};
   const allAbilities = getAllAbilities();
   const abilityMeta = new Map(allAbilities.map((a) => [a.id, a]));
@@ -1615,6 +1616,9 @@ export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchS
       totalLevelsReached += finalLevel;
       totalTurnsAllRuns += tel.totalPlayerSwaps;
 
+      for (const id of tel.powersDrafted) {
+        powerDraftPickCounts[id] = (powerDraftPickCounts[id] ?? 0) + 1;
+      }
       if (truncated) continue;
       const uniqueDrafted = new Set(tel.powersDrafted);
       for (const pid of uniqueDrafted) {
@@ -1744,9 +1748,11 @@ export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchS
     winRate,
     avgLevelReached: +avgLevelReached.toFixed(2),
     avgTurnsPerRun: +avgTurnsPerRun.toFixed(2),
+    totalPlayerSwaps: totalTurnsAllRuns,
     deathsByLevel,
     survivalRateByLevel,
     powerPickCounts,
+    powerDraftPickCounts,
     powerWinCounts,
     totalGoldEarned,
     totalGoldCapped,

@@ -18,6 +18,7 @@ Playtest feedback on #28 found the 76-card pool too complicated, noted that firs
 - **Removed:** all first-cast stat boosts (`PowerBoost`, `boostedCards`, provisional HP, boost-only `defense`), all directional colour support (`PowerSupport`, `powerBonuses`, `enemyPowerBonuses`, stage/team support resets), all hybrid variants and all Gold/Cactus blast-focus variants.
 - **Preserved without retuning:** Purple Strength/Repeat/Bleed/Weak values, Blue shield/Guard values, Green healing percentages, charge costs, 60/30/10% tier odds, three distinct-colour offers, three slots (one per colour), 20% pick heal, Keep (+35% HP, +3 ATK from level 15), bounties, gold income/cap, reroll prices and enemy waves/scaling.
 - **Blue rename and art:** `sawed_off` → `tonic_shield` (**Tonic Shield**), `buckshot` → `barrier_tonic` (**Barrier Tonic**), `gatling_volley` → `bulwark_tonic` (**Bulwark Tonic**), with new shield/tonic WebP artwork.
+- **Enemy tier mapping:** each previous loadout maps to the same base card and tier. Canyon Brute retains Tier II Blue for levels 21–60 (Buckshot → Barrier Tonic). Variant removal changes effects even at the same tier. For example, the early Hunter gains actual shielding where Sawed Off's Purple support variant provided support.
 
 ## Colors and slots
 
@@ -46,7 +47,8 @@ Playtest feedback on #28 found the 76-card pool too complicated, noted that firs
 Each power screen offers **three unowned cards of three distinct colors**, rolling tier independently per offer at 60% / 30% / 10% before picking a card.
 
 - Structural exclusions: already-equipped card IDs, duplicate IDs or colors on the same screen, and cards with no legal slot (`legalPowerSlots`: matching colour slot, next open slot, or any slot on a full tray).
-- Because each colour has three cards and at most one can be equipped, every colour always has at least two unowned cards. Excluding prior-screen IDs on reroll still leaves at least one candidate per colour, with fallback to relaxing prior-screen exclusions rather than hanging or returning an invalid screen.
+- After the tier draw, unavailable tiers fall back to the remaining tiers in ascending order. Ownership and the previous screen determine the effective odds. If Firecracker is equipped, a Red offer is 90% Tier II and 10% Tier III on the first screen. If that screen offered Dynamite Toss, a rerolled Red is guaranteed Fan Hammer, conditional on Red appearing (three of four colours are drawn).
+- Rerolls exclude only the immediately preceding offer IDs. At most one ID per colour is equipped and one is excluded by that screen, so at least one legal card remains. The defensive fallback that relaxes prior exclusions has no effect on valid screens. A further reroll can discard a Tier III offer. The selective policy buys one reroll when it can afford the price and no Tier III card is visible.
 
 ## Release compatibility
 
@@ -115,7 +117,7 @@ A pair contributes to a clear comparison only if both arms have a known outcome 
 
 ### Matched before/after campaign diagnostics (#28 vs #29)
 
-Both arms use seed **28028**, **100 campaigns** per reroll strategy (`never`, `once`, `always`, `selective`) capped at level **25** with a 240-swap turn limit. The "before" arm ran in a clean `origin/main` worktree at `e193bc3` (#28, 76 cards); the "after" arm ran on the #29 branch (12 core cards). These are heuristic bot diagnostics, not model playtests.
+Both arms use seed **28028**, **100 campaigns** per reroll strategy (`never`, `once`, `always`, `selective`) capped at level **25** with a 240-swap turn limit. In the historical tables below, “before” is `e193bc3` (#28, 76 cards) and “after” is `fe1e6d4` (the initial #29 ruleset with the lower-tier Canyon Brute). See the corrected comparison below for the Barrier Tonic restoration. Tier III fractions use actual card selections, excluding Keep and the starter. The earlier unique-ID counts happened to agree with the actual selections in these rows.
 
 #### Campaign clears, charge and reroll economy (seed 28028, 100 campaigns/arm, cap 25)
 
@@ -134,26 +136,45 @@ Both arms use seed **28028**, **100 campaigns** per reroll strategy (`never`, `o
 
 | Policy | Pick A vs Pick B | #28 clears A / B | #29 clears A / B | #29 diff, pp (95% CI) | #29 casts A / B | Exact p |
 |---|---|---:|---:|---:|---:|---:|
-| lethal-first | fan_hammer vs bulwark_tonic | n/a (renamed) | 8 / 49 | −41 [−55.20, −23.37] | 140 / 296 | 2.46e-10 |
+| lethal-first | fan_hammer vs bulwark_tonic | 1 / 17 (Gatling Volley) | 8 / 49 | −41 [−55.20, −23.37] | 140 / 296 | 2.46e-10 |
 | lethal-first | desperado vs ironclad_grit | 5 / 39 | 6 / 65 | −59 [−70.00, −43.02] | 99 / 311 | 3.47e-18 |
-| survival-first | fan_hammer vs bulwark_tonic | n/a (renamed) | 21 / 89 | −68 [−80.68, −49.86] | 133 / 551 | 3.59e-17 |
+| survival-first | fan_hammer vs bulwark_tonic | 10 / 37 (Gatling Volley) | 21 / 89 | −68 [−80.68, −49.86] | 133 / 551 | 3.59e-17 |
 | survival-first | desperado vs ironclad_grit | 8 / 43 | 10 / 91 | −81 [−89.76, −65.53] | 191 / 531 | 1.74e-23 |
 
 #### Level 10 → 25 campaign progression forks (100 pairs attempted)
 
 | Policy | Pick A vs Pick B | #28 clears A / B (pairs) | #29 clears A / B (pairs) | #29 diff, pp (95% CI) | #29 casts A / B | Exact p |
 |---|---|---:|---:|---:|---:|---:|
-| lethal-first | fan_hammer vs bulwark_tonic | n/a (renamed) | 23 / 20 (79) | +3.8 [−9.39, +16.47] | 597 / 345 | .508 |
+| lethal-first | fan_hammer vs bulwark_tonic | 5 / 6 (90, Gatling Volley) | 23 / 20 (79) | +3.8 [−9.39, +16.47] | 597 / 345 | .508 |
 | lethal-first | desperado vs ironclad_grit | 7 / 17 (86) | 15 / 52 (76) | −48.68 [−64.26, −27.75] | 349 / 884 | 7.84e-10 |
-| survival-first | fan_hammer vs bulwark_tonic | n/a (renamed) | 11 / 13 (16) | −12.5 [−49.14, +30.68] | 1,991 / 1,272 | .625 |
+| survival-first | fan_hammer vs bulwark_tonic | 17 / 30 (78, Gatling Volley) | 11 / 13 (16) | −12.5 [−49.14, +30.68] | 1,991 / 1,272 | .625 |
 | survival-first | desperado vs ironclad_grit | 19 / 30 (67) | 5 / 11 (12) | −50 [−81.74, +12.33] | 1,186 / 1,395 | .0312 |
 
 **Interpretation and limitations (heuristic only):**
 
-- **Campaign clears rose sharply through level 25** (`never`: Lv 15 87 → 98, Lv 25 69 → 95; mean level 22.34 → 24.70) even though nominal useful HP per 10 swaps fell (68.99 → 61.29). Removing dead support-only/boost-only picks means all three slots fire direct effects, and Red-blast capture charge nearly doubled hero casts per campaign (73.0 → 142.3/run).
-- **Rerolling now reliably buys Tier III access without a clear-rate penalty at cap 25.** Selective rerolling raised Tier III picks from 20.4% to 52.2% (vs 26.4% → 39.2% in #28), and all four strategies sit at 94–96 Lv 25 clears (a ceiling effect at cap 25; differences of ±1 pp have p = 1). Longer runs also earn more gold (420.80 vs 302.88/run), hitting the 25/encounter cap more often (66.00 vs 15.67 capped/run).
-- **Reusable sustain now dominates damage/status picks at Lv 15+.** Without first-cast ATK/PWR boosts or stage support, `bulwark_tonic` and `ironclad_grit` outperform `fan_hammer` and `desperado` in every Lv 15 isolated cell and in lethal-first progression (`ironclad_grit` 52 vs `desperado` 15 at Lv 25, −48.68 pp). Survival-first progression has heavy censoring (only 12–16 complete pairs). Per scope, **no card, enemy or economy values were retuned** in #29; these shifts are flagged for independent balance review.
+- The initial #29 ruleset cleared Level 25 more often than #28 with no rerolls (69 → 95). Hero casts per campaign rose from 73.04 to 142.27 as swaps rose from 330.35 to 515.92. The rate rose from 2.211 to 2.758 casts per ten swaps. The differences combine changes to both sides' powers, AI and draft choices, loadouts and time in combat. The effect of capture charge alone and balance through Level 100 remain open questions.
+- Selective rerolls raised the observed Tier III share from 77/378 to 203/389 in the initial #29 runs. Compared to never rerolling, the paired Level 25 clear difference was +1 percentage point with a conservative 95% interval from −9.51 to +11.39. These data leave room for a penalty or benefit. Capped gold measures gold denied by the cap.
+- Both sustain alternatives led in the isolated Level 15 packs for these particular starting trays. In initial #29 lethal-first progression, Ironclad Grit led Desperado (52 vs 15 clears in 76 complete pairs), while Bulwark Tonic had 20 clears to Fan Hammer's 23 in 79 complete pairs. Same-slot matching only approximates equal partners. Later rewards and replacements depend on policy. Survival-first prioritizes defensive casts and had only 12–16 complete Level 25 pairs. Cast columns pool individually resolved arms and use a different denominator from paired clears.
 - **CI smoke batches (unseeded, cap 15):** local 25/100 runs cleared 24/25 and 99/100 (vs 22/25 and 84/100 at `e193bc3`); GitHub Actions on `d39c7b6` cleared 25/25 and 99/100 with zero truncations or errors.
+
+### Corrected #29 with Canyon Brute Barrier Tonic
+
+The Generalist rerun pairs the same 100 campaign indices per policy with `fe1e6d4`, seed 28028, cap 25, and 240 player swaps per encounter. The only gameplay difference is the Canyon Brute's Blue tier at levels 21–60. At this cap the affected waves are 21, 23 (two Brutes) and 24. All 400 corrected attempts resolved with no truncations or errors. Level 15 outcomes match index for index.
+
+| Policy | Clear 15 | Clear 25 | Deaths | Mean level | Casts / 10 swaps | Gold / 10 swaps | Useful HP / 10 swaps | Tier III / picks | Clear 25 vs initial #29 (corrected only / initial only, out of 100 pairs) |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| Never | 98 | 95 | 5 | 24.70 | 2.760 | 8.103 | 60.93 | 77/378 | 0 / 0 |
+| Once | 97 | 93 | 7 | 24.62 | 2.506 | 8.199 | 59.22 | 175/389 | 1 / 2 |
+| Always | 100 | 94 | 6 | 24.77 | 2.638 | 8.079 | 60.65 | 123/384 | 1 / 1 |
+| Selective | 98 | 97 | 3 | 24.79 | 2.461 | 8.211 | 59.61 | 203/389 | 2 / 1 |
+
+The Brute restoration moved observed clear rates by at most one percentage point per policy. By Level 25, selective had five index-matched clears where never did not and three losses where never cleared. The +2-point difference has a conservative 95% interval of −8.05 to +11.80 points. The four Tier III fractions are unchanged because all the counted drafts precede the first affected encounter. The new counts come from draft events and catalog tiers.
+
+In corrected lethal-first progression, Fan Hammer cleared 23 versus 20 for Bulwark Tonic in 79 complete pairs (six Fan-only, three Bulwark-only, zero same-slot pairs). Desperado cleared 13 versus 52 for Ironclad Grit in 76 complete pairs (zero Desperado-only, 39 Ironclad-only). The corresponding 32 same-slot pairs cleared 4 versus 23. The 95% intervals for A minus B were −9.39 to +16.47 and −64.48 to −32.41 percentage points, respectively. Both comparisons excluded 11 pre-draft deaths. Invalid choices in the two matchups were 6/4 and 7/6, and neither lethal-first matchup truncated.
+
+In survival-first progression, the corrected Fan Hammer and Bulwark Tonic arms truncated 73 and 81 times, up from 55 and 74 in the initial #29 rerun. Most corrected truncations in this comparison were at Level 23 (65 and 56). Only five complete Level 25 pairs remained (3 vs 3 clears), so they cannot characterize the 99 campaigns that reached the fork. Of eight early truncated indices sampled per pick, six Fan arms and four Bulwark arms were still fighting at swap 480. The other six sampled encounters cleared. In the corrected Bulwark arm at index 0, both sides lost zero HP during the 240-swap extension while the hero gained 840 shield and the enemies gained 1,960. That observation is bounded and describes one fight between sustain-heavy trays.
+
+The corrected Desperado and Ironclad Grit survival arms truncated 72 and 87 times, up from 65 and 78 in the initial #29 rerun. Invalid picks were 7/6. Three complete Level 25 pairs remained (0 vs 3 clears). Some fights had already truncated by Level 18, before the Brute change. Of 16 sampled Green-matchup encounters, seven cleared, one hero died, and eight were still in combat at swap 480. The extensions describe the sampled encounters only and leave the standard 240-swap results intact.
 
 ### Historical #28 isolated stress tests and progression (superseded rules)
 

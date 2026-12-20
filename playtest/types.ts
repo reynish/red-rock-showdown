@@ -154,9 +154,12 @@ export interface BatchSimReport {
   winRate: number | null;
   avgLevelReached: number;
   avgTurnsPerRun: number;
+  totalPlayerSwaps: number;
   deathsByLevel: Record<number, number>;
   survivalRateByLevel: Record<number, number | null>;
   powerPickCounts: Record<string, number>;
+  // Counts all selections, including reacquisitions and picks before truncation.
+  powerDraftPickCounts: Record<string, number>;
   powerWinCounts: Record<string, number>;
   totalGoldEarned: number;
   totalGoldCapped: number;

@@ -233,7 +233,7 @@ Both sides equip cards from the same 12-card catalog. Each card uses the same co
 | 6 | Dust Outlaw | 85 / 12 | Tonic Shield | Barrier Tonic (31) | Bulwark Tonic (71) |
 | 7 | Rattler Bandit | 92 / 11 | Dust Cloak | Take Cover (36) | Ironclad Grit (76) |
 | 8 | Dynamite Kid | 96 / 13 | Firecracker | Dynamite Toss (26) | Fan Hammer (66) |
-| 10 | Canyon Brute | 138 / 14 | Firecracker | Dynamite Toss and Tonic Shield (21) | Fan Hammer and Bulwark Tonic (61) |
+| 10 | Canyon Brute | 138 / 14 | Firecracker | Dynamite Toss and Barrier Tonic (21) | Fan Hammer and Bulwark Tonic (61) |
 | 11 | Bounty Hunter | 114 / 14 | Spur Jab and Tonic Shield | Quick Draw and Barrier Tonic (21) | Desperado and Bulwark Tonic (61) |
 | 15 | El Diablo | 265 / 18 | Firecracker and Spur Jab | Dynamite Toss and Quick Draw (20) | Fan Hammer and Desperado (60) |
 

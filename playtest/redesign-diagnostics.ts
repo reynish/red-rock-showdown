@@ -1,4 +1,4 @@
-import { createAbility } from '../src/data/abilities';
+import { createAbility, getAllAbilities } from '../src/data/abilities';
 import { runBatchSimulation } from './headless';
 import { scoreAbility } from './ability-score';
 import { comparePairedBossPicks } from './paired-diagnostics';
@@ -30,12 +30,16 @@ console.log(`\nHeuristic diagnostics, seed ${seed}, ${runs} attempted campaigns 
 
 if (section === 'all' || section === 'economy') {
   const reference = new Map<number, (boolean | null)[]>();
+  const tierById = new Map(getAllAbilities().map(card => [card.id, card.tier]));
   for (const rerollPolicy of ['never', 'once', 'always', 'selective'] as const) {
     const report = await runBatchSimulation({ runs, maxLevel: 25, seed, rerollPolicy, maxTurnsPerLevel: 240 });
     const { draftsReached, runsAffordingFirstReroll, totalRerolls, totalGoldSpentOnRerolls,
-      totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached, deathsByLevel,
-      turnLimitTruncations, powerPickCounts, totalCasts, totalGemsSpent, totalOverflowWasted } = report;
-    const totalPicks = Object.values(powerPickCounts).reduce((sum, n) => sum + n, 0);
+      totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached, totalPlayerSwaps, deathsByLevel,
+      turnLimitTruncations, powerDraftPickCounts, totalCasts, totalGemsSpent, totalOverflowWasted } = report;
+    const picks = Object.entries(powerDraftPickCounts);
+    const totalPicks = picks.reduce((sum, [, count]) => sum + count, 0);
+    const tier3Picks = picks.reduce((sum, [id, count]) => sum + (tierById.get(id) === 3 ? count : 0), 0);
+    const castsPer10Swaps = totalPlayerSwaps ? 10 * totalCasts / totalPlayerSwaps : 0;
     for (const level of [15, 25]) {
       const clears = report.runOutcomes.map(({ finalLevel, outcome }) =>
         finalLevel > level ? true : outcome === 'turnLimit' ? null : outcome === 'capClear');
@@ -44,10 +48,8 @@ if (section === 'all' || section === 'economy') {
     }
     console.log(JSON.stringify({ rerollPolicy, draftsReached, runsAffordingFirstReroll, totalRerolls,
       totalGoldSpentOnRerolls, totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached,
-      totalCasts, totalGemsSpent, totalOverflowWasted,
-      totalPicks, tier3Picks: ['fan_hammer', 'bulwark_tonic', 'ironclad_grit', 'desperado']
-        .reduce((sum, id) => sum + (powerPickCounts[id] ?? 0), 0),
-      powerPickCounts, deathsByLevel, turnLimitTruncations }));
+      totalCasts, castsPer10Swaps, totalGemsSpent, totalOverflowWasted,
+      totalPicks, tier3Picks, powerDraftPickCounts, deathsByLevel, turnLimitTruncations }));
   }
 }
 

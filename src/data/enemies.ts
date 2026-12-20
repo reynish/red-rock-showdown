@@ -29,7 +29,7 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
   },
   brute: {
     name: 'CANYON BRUTE', hp: 138, atk: 14,
-    loadouts: [[1, 'firecracker'], [21, 'dynamite_toss', 'tonic_shield'], [61, 'fan_hammer', 'bulwark_tonic']],
+    loadouts: [[1, 'firecracker'], [21, 'dynamite_toss', 'barrier_tonic'], [61, 'fan_hammer', 'bulwark_tonic']],
   },
   hunter: {
     name: 'BOUNTY HUNTER', hp: 114, atk: 14,
