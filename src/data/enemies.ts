@@ -16,26 +16,26 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
   brawler: { name: 'SALOON BRAWLER', hp: 112, atk: 13, loadouts: [] },
   outlaw: {
     name: 'DUST OUTLAW', hp: 85, atk: 12,
-    loadouts: [[1, 'sawed_off'], [31, 'buckshot_gold'], [71, 'gatling_volley_gold']],
+    loadouts: [[1, 'sawed_off'], [31, 'buckshot_star'], [71, 'gatling_volley_star']],
   },
   rattler: {
     name: 'RATTLER BANDIT', hp: 92, atk: 11,
-    loadouts: [[1, 'dust_cloak'], [36, 'cover_gold'], [76, 'ironclad_grit_gold']],
+    loadouts: [[1, 'dust_cloak'], [36, 'cover_dynamite'], [76, 'ironclad_grit_dynamite']],
   },
   dynakid: {
     name: 'DYNAMITE KID', hp: 96, atk: 13,
-    loadouts: [[1, 'firecracker'], [26, 'dynamite_toss_gold'], [66, 'fan_hammer_gold']],
+    loadouts: [[1, 'firecracker'], [26, 'dynamite_toss_tonic'], [66, 'fan_hammer_tonic']],
   },
   brute: {
     name: 'CANYON BRUTE', hp: 138, atk: 14,
-    loadouts: [[1, 'snap_shot'], [21, 'deadeye_tonic'], [61, 'high_noon_tonic']],
+    loadouts: [[1, 'firecracker'], [21, 'dynamite_toss', 'buckshot'], [61, 'fan_hammer', 'gatling_volley']],
   },
   hunter: {
     name: 'BOUNTY HUNTER', hp: 114, atk: 14,
     loadouts: [
-      [1, 'sawed_off', 'snap_shot_tonic'],
-      [21, 'buckshot_gold', 'deadeye_tonic'],
-      [61, 'gatling_volley_gold', 'high_noon_tonic'],
+      [1, 'spur_jab', 'sawed_off_star'],
+      [21, 'quickdraw', 'buckshot_star'],
+      [61, 'desperado', 'gatling_volley_star'],
     ],
   },
   boss: {
@@ -133,8 +133,6 @@ export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
   const scaledHp = Math.round(d.hp * scale.hp);
   const loadout = d.loadouts.filter(([from]) => level >= from).pop();
   const [, ...cards] = loadout ?? [1];
-  // The double-Kid wave has Dynamite instead of a Tonic partner.
-  const supportDynamite = key === 'brute' && !getEncounterWave(level).includes('hunter');
   return {
     id,
     ...enemyIdentity(key),
@@ -144,7 +142,6 @@ export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
     atk: Math.round(d.atk * scale.atk),
     shield: 0,
     ...createDuelStats(),
-    abilities: cards.map(card =>
-      createAbility(supportDynamite ? card.replace('_tonic', '_dynamite') : card)),
+    abilities: cards.map(card => createAbility(card)),
   };
 }

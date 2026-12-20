@@ -1,11 +1,13 @@
 import { gemBonus, personaDraft, weights, type Persona } from './personas';
 import { SoundFX } from '../src/audio/sound-fx';
-import { getAllAbilities, legalPowerSlots } from '../src/data/abilities';
+import { getAllAbilities, productivePowerSlots } from '../src/data/abilities';
 import {
   COLS,
   GAME_LEVEL_CAP,
+  GOLD_PER_ENCOUNTER_CAP,
   MAX_HERO_POWERS,
   POWER_UNLOCK_INTERVAL,
+  powerRerollPrice,
   ROWS,
   TILE_TYPES,
   type AbilityColor,
@@ -13,6 +15,7 @@ import {
   type GamePhase,
   type HeroAbility,
   type PowerBoost,
+  type StatusEffects,
   type TileType,
 } from '../src/types';
 import { calculateHitDamage, calculateSkullDamage } from '../src/engine/actions';
@@ -21,10 +24,12 @@ import {
   attemptSwap,
   chooseBounty,
   choosePower,
+  rerollPowerDraft,
   selectTargetEnemy,
   startNewGame,
 } from '../src/engine/combat';
 import { getTargetEnemy, state } from '../src/engine/state';
+import { RealizedEffectTracker } from './ability-score';
 import type {
   BaselinePolicyName,
   BatchSimReport,
@@ -71,22 +76,36 @@ const TILE_CHAR: Record<TileType, string> = {
 };
 
 const COMPACT_POWER_DESC: Record<string, string> = {
-  snap_shot: '1.65xATK',
-  spur_jab: '0.9xATK +TURN',
-  dust_cloak: '+12%HP +18SHD',
-  sawed_off: '0.95xATK ALL',
-  firecracker: '1.2xATK +2x2blast',
-  deadeye: '2.6xATK',
-  quickdraw: '1.45xATK +TURN',
-  cover: '+22%HP +35SHD',
-  buckshot: '1.5xATK ALL',
-  dynamite_toss: '1.95xATK +3x3blast',
-  high_noon: '3.8xATK(1.5xspill)',
-  desperado: '2.2xATK +TURN +3chg',
-  ironclad_grit: '+38%HP +65SHD',
-  gatling_volley: '2.35xATK ALL',
-  fan_hammer: '2.9xATK +3x3blast',
+  firecracker: '2x2 random,4/gem ALL',
+  dynamite_toss: '3x3 skull,3/gem ALL',
+  fan_hammer: '4x4 skull,2.5/gem ALL',
+  sawed_off: '+18SHD +50%Guard',
+  buckshot: '+35SHD +60%Guard',
+  gatling_volley: '+60SHD +70%Guard',
+  dust_cloak: '+12%HP heal',
+  cover: '+22%HP heal',
+  ironclad_grit: '+38%HP heal',
+  spur_jab: '+8dmg next atk',
+  quickdraw: 'repeat next atk dmg',
+  desperado: 'Bleed+5(3hits) Weak-5(2T)',
 };
+
+function compactPowerDesc(id: string, fallback: string): string {
+  if (COMPACT_POWER_DESC[id]) return COMPACT_POWER_DESC[id];
+  const focus = id.match(/^(dynamite_toss|fan_hammer)_(gold|cactus)_focus$/);
+  if (focus) return `${focus[1] === 'dynamite_toss' ? '3x3' : '4x4'} ${focus[2]},${focus[1] === 'dynamite_toss' ? 3 : 2.5}/gem ALL`;
+  return fallback.replace(/×/g, 'x');
+}
+
+function formatStatuses(status: StatusEffects): string {
+  return [
+    status.strength > 0 && `STR+${status.strength}`,
+    status.repeat && 'REPEAT',
+    status.bleedAttacks > 0 && `BLEED+${status.bleedDamage}(${status.bleedAttacks})`,
+    status.weakTurns > 0 && `WEAK-${status.weakAmount}(${status.weakTurns}T)`,
+    status.guard > 0 && `GUARD${Math.round(status.guard * 100)}%`,
+  ].filter(Boolean).join(',');
+}
 
 const COMPACT_BOUNTY_DESC: Record<string, string> = {
   iron_sights: '+4ATK',
@@ -120,6 +139,8 @@ function silenceHeadlessAudio(): void {
   SoundFX.gunshot = noop;
   SoundFX.boom = noop;
   SoundFX.heal = noop;
+  SoundFX.shield = noop;
+  SoundFX.status = noop;
   SoundFX.extraTurn = noop;
   SoundFX.victory = noop;
   SoundFX.defeat = noop;
@@ -187,6 +208,12 @@ function createEmptyTelemetry(maxLevel: number | null): RunTelemetry {
     bountiesPicked: [],
     hpByLevelStart: {},
     turnsPerLevel: {},
+    goldWallet: 0,
+    goldEarned: 0,
+    goldCapped: 0,
+    rerolls: 0,
+    goldSpentOnRerolls: 0,
+    realized: RealizedEffectTracker.empty(),
   };
 }
 
@@ -201,6 +228,7 @@ export class HeadlessPlaytestSession {
   private moveOrdering: MoveOrdering;
   private telemetry: RunTelemetry;
   private heuristicWeights: HeuristicWeights = {};
+  private readonly effects = new RealizedEffectTracker();
 
   constructor(opts?: ObservationOptions, private readonly persona: Persona = 'Generalist') {
     this.heuristicWeights = weights[persona];
@@ -211,6 +239,7 @@ export class HeadlessPlaytestSession {
     silenceHeadlessAudio();
     state.instantMode = true;
     this.telemetry = createEmptyTelemetry(this.maxLevel);
+    this.effects.start();
     this.reset();
   }
 
@@ -262,6 +291,7 @@ export class HeadlessPlaytestSession {
         defense: e.defense,
         provisionalHp: e.provisionalHp,
         abilityMult: e.abilityMult,
+        status: { ...e.status },
         abilities: e.abilities.map(card => snapshotPower(card, e.boostedCards)),
       };
     });
@@ -272,6 +302,10 @@ export class HeadlessPlaytestSession {
       stage: state.stage,
       phase: state.phase,
       turnNumber: this.getCurrentTurnNumber(),
+      gold: state.gold,
+      goldEarnedThisEncounter: state.goldEarnedThisEncounter,
+      powerDraftRerolls: state.powerDraftRerolls,
+      rerollPrice: powerRerollPrice(state.powerDraftRerolls),
       hero: {
         lv: state.hero.lv,
         hp: state.hero.hp,
@@ -282,6 +316,7 @@ export class HeadlessPlaytestSession {
         provisionalHp: state.hero.provisionalHp,
         bountyHealPct: state.hero.bountyHealPct,
         abilityMult: state.hero.abilityMult,
+        status: { ...state.hero.status },
         powerBonuses: { ...state.hero.powerBonuses },
         powers: state.hero.abilities.map((card, slot) => ({ slot, ...snapshotPower(card, state.hero.boostedCards) })),
       },
@@ -323,6 +358,7 @@ export class HeadlessPlaytestSession {
     state.maxLevelCap = this.maxLevel;
     startNewGame();
     state.maxLevelCap = this.maxLevel;
+    this.effects.reset();
 
     this.telemetry = {
       outcome: 'in_progress',
@@ -341,6 +377,12 @@ export class HeadlessPlaytestSession {
       bountiesPicked: [],
       hpByLevelStart: { [state.encounter]: state.hero.hp },
       turnsPerLevel: { [state.encounter]: 0 },
+      goldWallet: 0,
+      goldEarned: 0,
+      goldCapped: 0,
+      rerolls: 0,
+      goldSpentOnRerolls: 0,
+      realized: RealizedEffectTracker.empty(),
     };
 
     const capStr = this.maxLevel !== null ? `${state.encounter}/${this.maxLevel}` : `${state.encounter}/${GAME_LEVEL_CAP}`;
@@ -355,6 +397,8 @@ export class HeadlessPlaytestSession {
       bountiesPicked: [...this.telemetry.bountiesPicked],
       hpByLevelStart: { ...this.telemetry.hpByLevelStart },
       turnsPerLevel: { ...this.telemetry.turnsPerLevel },
+      goldWallet: state.gold,
+      realized: this.effects.getSummary(),
     };
   }
 
@@ -385,6 +429,13 @@ export class HeadlessPlaytestSession {
 
       const tags: string[] = [];
       if (m.res.hasExtraTurn) tags.push('+TURN');
+      if (state.goldEarnedThisEncounter < GOLD_PER_ENCOUNTER_CAP) {
+        const goldGain = countsByType.gold ?? 0;
+        if (goldGain > 0) {
+          const room = GOLD_PER_ENCOUNTER_CAP - state.goldEarnedThisEncounter;
+          tags.push(`+${Math.min(room, goldGain)}GOLD`);
+        }
+      }
       for (const ab of state.hero.abilities) {
         const gain = countsByType[ab.color] ?? 0;
         if (gain > 0) {
@@ -418,11 +469,17 @@ export class HeadlessPlaytestSession {
           const needed = Math.max(1, ab.max - ab.current);
           score += Math.min(gain, needed + 1) * 24;
           if (ab.current + gain >= ab.max) {
-            if (ab.hasDirectEffect && ab.color === 'star') score += 680;
-            else if (ab.hasDirectEffect && ab.color === 'cactus') {
-              score += hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : state.hero.shield === 0 ? 95 : 35;
-            } else if (ab.hasDirectEffect && ab.color === 'tonic') score += 95 * livingEnemies.length;
-            else score += ab.hasDirectEffect ? 145 : ab.boost && !state.hero.boostedCards.has(ab.id) ? 125 : 55;
+            if (ab.hasDirectEffect && ab.color === 'star') {
+              score += target && target.hp > 40 ? 420 : 220;
+            } else if (ab.hasDirectEffect && ab.color === 'cactus') {
+              score += hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : 30;
+            } else if (ab.hasDirectEffect && ab.color === 'tonic') {
+              score += (state.hero.shield === 0 && state.hero.status.guard === 0 ? 150 : 55) * (this.heuristicWeights.defense ?? 1);
+            } else if (ab.hasDirectEffect && ab.color === 'dynamite') {
+              score += 110 + 45 * livingEnemies.length;
+            } else {
+              score += ab.boost && !state.hero.boostedCards.has(ab.id) ? 125 : 55;
+            }
           }
         }
       }
@@ -512,8 +569,9 @@ export class HeadlessPlaytestSession {
       : `${+h.abilityMult.toFixed(2)}x`;
     const apStr = state.phase === 'combat' && state.ap > 1 ? ` AP:${state.ap}` : '';
 
+    const heroStatus = formatStatuses(h.status);
     lines.push(
-      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Heal:${h.bountyHealPct}% Mult:${multStr} DR:${Math.round(h.defense * 100)}% TempHP:${h.provisionalHp}`,
+      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Heal:${h.bountyHealPct}% Mult:${multStr} DR:${Math.round(h.defense * 100)}% TempHP:${h.provisionalHp} GOLD:${state.gold} (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} this lv)${heroStatus ? ` [${heroStatus}]` : ''}`,
     );
 
     const bonuses = formatPowerBonuses(h.powerBonuses);
@@ -543,7 +601,8 @@ export class HeadlessPlaytestSession {
           return `${slug(card.name)} T${card.tier}${TILE_CHAR[card.color]}:${card.current}/${card.max}${support}${formatBoost(card, e.boostedCards)}`;
         });
         const pwr = powers.length ? ` (${powers.join(',')})` : '';
-        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp${e.shield ? ` ${e.shield}shd` : ''} ${e.atk}atk DR:${Math.round(e.defense * 100)}% TempHP:${e.provisionalHp} Mult:${e.abilityMult}x${pwr}`;
+        const eStatus = formatStatuses(e.status);
+        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp${e.shield ? ` ${e.shield}shd` : ''} ${e.atk}atk DR:${Math.round(e.defense * 100)}% TempHP:${e.provisionalHp} Mult:${e.abilityMult}x${eStatus ? ` [${eStatus}]` : ''}${pwr}`;
       });
       lines.push(`Outlaws: ${enemyStrs.join(' | ')}`);
       const enemyBonuses = formatPowerBonuses(state.enemyPowerBonuses);
@@ -560,19 +619,23 @@ export class HeadlessPlaytestSession {
       lines.push(`Moves(${shown.length}/${moves.length}): ${moveStrs.join(' | ')}`);
     } else if (state.phase === 'power_draft') {
       const optsStrs = this.getDraftOptions().map((opt) => {
-        const shortDesc = COMPACT_POWER_DESC[opt.id] ?? opt.desc.replace(/×/g, 'x');
-        const slots = legalPowerSlots(h.abilities, state.pendingPowers[opt.index].color);
-        const restriction = slots.length === 1 && slots[0] < h.abilities.length ? ` r:${slots[0]} only` : '';
+        const shortDesc = compactPowerDesc(opt.id, opt.desc);
+        const slots = productivePowerSlots(h.abilities, state.pendingPowers[opt.index]);
+        const restriction = slots.length > 0 && slots.every(s => s < h.abilities.length)
+          ? ` r:${slots.join('|')}`
+          : '';
         return `${opt.index}:${slug(opt.title)}${restriction}(T${opt.tier} ${opt.color} ${opt.maxGems}g: ${shortDesc})`;
       });
+      const rerollPrice = powerRerollPrice(state.powerDraftRerolls);
+      const rerollInfo = `reroll:${rerollPrice}g (${state.gold >= rerollPrice ? 'affordable' : 'need ' + (rerollPrice - state.gold) + 'g'})`;
       if (h.abilities.length >= MAX_HERO_POWERS) {
         lines.push(
-          `PowerDraft(4/4 FULL -> p:0..2 + r:0..3 [+20%HP] or -1:KEEP[+35%HP,+3ATK]): ${optsStrs.join(' | ')}`,
+          `PowerDraft(${MAX_HERO_POWERS}/${MAX_HERO_POWERS} FULL -> p:0..2 + r:0..${MAX_HERO_POWERS - 1} [+20%HP] or -1:KEEP[+35%HP,+3ATK] | ${rerollInfo}): ${optsStrs.join(' | ')}`,
         );
       } else {
         const nextSlot = h.abilities.length + 1;
         lines.push(
-          `PowerDraft(add to slot ${nextSlot}/${MAX_HERO_POWERS} or replace matching color, +20%HP): ${optsStrs.join(' | ')}`,
+          `PowerDraft(add to slot ${nextSlot}/${MAX_HERO_POWERS} or replace matching color, +20%HP | ${rerollInfo}): ${optsStrs.join(' | ')}`,
         );
       }
     } else if (state.phase === 'bounty_draft') {
@@ -760,6 +823,7 @@ export class HeadlessPlaytestSession {
 
     try {
       await attemptSwap(r1, c1, r2, c2);
+      this.effects.recordPlayerSwap();
     } finally {
       Object.defineProperty(state.hero, 'hp', {
         value: heroHpVal,
@@ -867,7 +931,17 @@ export class HeadlessPlaytestSession {
       events.push(`Enemy healed ${enemyHealed} HP`);
     }
 
+    const realizedSoFar = this.effects.getSummary();
+    this.telemetry.goldEarned = realizedSoFar.goldFromTiles;
+    this.telemetry.goldCapped = realizedSoFar.goldCapped;
+    const heroStatusAfter = formatStatuses(state.hero.status);
+    if (heroStatusAfter) events.push(`Hero status: ${heroStatusAfter}`);
+    if (state.goldEarnedThisEncounter > 0) {
+      events.push(`Gold wallet: ${state.gold} (+${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} this lv)`);
+    }
+
     if (phaseAfter === 'bounty_draft' || phaseAfter === 'power_draft') {
+      if (phaseAfter === 'power_draft') this.effects.recordPowerScreen(state.pendingPowers);
       events.push(`Cleared Lv ${encounterBefore} -> ${phaseAfter}`);
     } else if (phaseAfter === 'victory') {
       events.push(`Cleared Lv ${encounterBefore} -> VICTORY!`);
@@ -1027,7 +1101,7 @@ export class HeadlessPlaytestSession {
     if (state.phase === 'power_draft') {
       if (choiceIndex === -1) {
         if (state.hero.abilities.length < MAX_HERO_POWERS) {
-          return this.makeResult(false, 'pick -1', [], 'Keeping the tray requires four equipped powers.');
+          return this.makeResult(false, 'pick -1', [], `Keeping the tray requires ${MAX_HERO_POWERS} equipped powers.`);
         }
         const hpBefore = state.hero.hp;
         const atkBefore = state.hero.atk;
@@ -1057,11 +1131,15 @@ export class HeadlessPlaytestSession {
       }
 
       const cards = state.hero.abilities;
-      const slots = legalPowerSlots(cards, picked.color);
+      const slots = productivePowerSlots(cards, picked);
+      if (slots.length === 0) {
+        return this.makeResult(false, `pick ${choiceIndex}`, [],
+          `${picked.name} would have no productive slot in the current loadout.`);
+      }
       if (replaceSlotIndex !== undefined && !slots.includes(replaceSlotIndex)) {
         return this.makeResult(false, `pick ${choiceIndex}`, [],
           slots[0] === cards.length ? 'New colors fill the next open slot.' :
-            `Invalid replacement for ${picked.color}. Choose slot ${slots.join(' or ')}.`);
+            `Invalid or unproductive replacement for ${picked.color}. Choose slot ${slots.join(' or ')}.`);
       }
       const previous = [...cards];
       const hpBefore = state.hero.hp;
@@ -1118,6 +1196,27 @@ export class HeadlessPlaytestSession {
       [],
       `Cannot pick draft choice during phase '${state.phase}'.`,
     );
+  }
+
+  public stepReroll(): TurnActionResult {
+    if (state.phase !== 'power_draft') {
+      return this.makeResult(false, 'reroll', [], `Cannot reroll during phase '${state.phase}'.`);
+    }
+    const price = powerRerollPrice(state.powerDraftRerolls);
+    if (state.gold < price) {
+      return this.makeResult(false, 'reroll', [], `Reroll costs ${price} gold; wallet has ${state.gold}.`);
+    }
+    const previousIds = state.pendingPowers.map((card) => card.id);
+    const ok = rerollPowerDraft();
+    if (!ok) {
+      return this.makeResult(false, 'reroll', [], 'Reroll did not produce a valid changed offer screen; no gold spent.');
+    }
+    this.telemetry.rerolls += 1;
+    this.telemetry.goldSpentOnRerolls += price;
+    const nextIds = state.pendingPowers.map((card) => card.id).join(', ');
+    return this.makeResult(true, `Rerolled offers for ${price}g`, [
+      `Reroll #${state.powerDraftRerolls}: -${price}g (was ${previousIds.join(', ')} -> ${nextIds})`,
+    ]);
   }
 
   private pickPolicyTargetIndex(
@@ -1201,6 +1300,14 @@ export class HeadlessPlaytestSession {
         score += 360;
       }
 
+      if (state.goldEarnedThisEncounter < GOLD_PER_ENCOUNTER_CAP) {
+        const goldGain = m.countsByType.gold ?? 0;
+        if (goldGain > 0) {
+          const room = GOLD_PER_ENCOUNTER_CAP - state.goldEarnedThisEncounter;
+          score += Math.min(room, goldGain) * 14;
+        }
+      }
+
       for (const ab of state.hero.abilities) {
         const gain = m.countsByType[ab.color] ?? 0;
         if (gain <= 0 || !usefulCharge(ab, state.hero.boostedCards)) continue;
@@ -1211,14 +1318,15 @@ export class HeadlessPlaytestSession {
 
         if (ab.current + gain >= ab.max) {
           if (ab.hasDirectEffect && ab.color === 'star') {
-            score += 680 * offW;
+            score += (target && target.hp > 40 ? 420 : 220) * offW;
           } else if (ab.hasDirectEffect && ab.color === 'cactus') {
-            score +=
-              (hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : state.hero.shield === 0 ? 95 : 35) * defW;
+            score += (hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : 30) * defW;
           } else if (ab.hasDirectEffect && ab.color === 'tonic') {
-            score += 95 * livingEnemies.length * offW;
+            score += (state.hero.shield === 0 && state.hero.status.guard === 0 ? 150 : 55) * defW;
+          } else if (ab.hasDirectEffect && ab.color === 'dynamite') {
+            score += (110 + 45 * livingEnemies.length) * offW;
           } else {
-            score += ab.hasDirectEffect ? 145 : ab.boost && !state.hero.boostedCards.has(ab.id) ? 125 : 55;
+            score += ab.boost && !state.hero.boostedCards.has(ab.id) ? 125 : 55;
           }
         }
       }
@@ -1295,8 +1403,8 @@ export class HeadlessPlaytestSession {
 
     const full = state.hero.abilities.length >= MAX_HERO_POWERS;
     const randomSlot = (card: typeof options[number]) => {
-      const slots = legalPowerSlots(state.hero.abilities, card.color);
-      return slots[0] === state.hero.abilities.length ? undefined : slots[Math.floor(Math.random() * slots.length)];
+      const slots = productivePowerSlots(state.hero.abilities, card);
+      return slots.length === 0 || slots[0] === state.hero.abilities.length ? undefined : slots[Math.floor(Math.random() * slots.length)];
     };
     if (policy === 'random' && tierPreference === 'any') {
       const choiceIndex = Math.floor(Math.random() * (options.length + Number(full))) - Number(full);
@@ -1334,6 +1442,7 @@ export class HeadlessPlaytestSession {
     steps = 1,
     policy: BaselinePolicyName = 'heuristic',
     tierPreference: TierPreference = 'any',
+    rerollPolicy: 'never' | 'once' | 'always' = 'never',
   ): Promise<TurnActionResult> {
     const maxSteps = Math.max(1, Math.floor(steps));
     if (state.phase === 'victory' || state.phase === 'defeat') {
@@ -1378,6 +1487,17 @@ export class HeadlessPlaytestSession {
           }
         }
       } else if (ph === 'power_draft') {
+        const wantReroll = rerollPolicy === 'always'
+          || (rerollPolicy === 'once' && state.powerDraftRerolls === 0);
+        if (wantReroll && state.gold >= powerRerollPrice(state.powerDraftRerolls)) {
+          const rerolled = this.stepReroll();
+          if (rerolled.ok) {
+            stepsTaken++;
+            lastSummary = rerolled.actionSummary;
+            collectedEvents.push(rerolled.actionSummary);
+            continue;
+          }
+        }
         const decision = this.pickPolicyPowerDecision(policy, tierPreference);
         const res = this.stepDraftChoice(decision.choiceIndex, decision.replaceSlotIndex);
         stepsTaken++;
@@ -1417,6 +1537,7 @@ interface BatchSimOptions {
   tierPreference?: TierPreference;
   maxTurnsPerLevel?: number;
   seed?: number;
+  rerollPolicy?: 'never' | 'once' | 'always';
 }
 
 /** The harness drives shared game state, so run batches sequentially. */
@@ -1442,6 +1563,7 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
   const maxLevel = normalizeMaxLevel(opts?.maxLevel, DEFAULT_MAX_LEVEL);
   const policy: BaselinePolicyName = opts?.policy ?? 'heuristic';
   const tierPreference: TierPreference = opts?.tierPreference ?? 'any';
+  const rerollPolicy = opts?.rerollPolicy ?? 'never';
   const maxTurnsPerLevel = Math.max(10, Math.floor(opts?.maxTurnsPerLevel ?? 120));
 
   const powerPickCounts: Record<string, number> = {};
@@ -1457,6 +1579,12 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
   let totalLevelsReached = 0;
   let totalTurnsAllRuns = 0;
   let maxObservedLevel = 0;
+  let totalGoldEarned = 0;
+  let totalGoldCapped = 0;
+  let totalRerolls = 0;
+  let totalGoldSpentOnRerolls = 0;
+  let runsAffordingFirstReroll = 0;
+  let totalUsefulPer10Swaps = 0;
 
   const session = new HeadlessPlaytestSession({
     includeBoard: false,
@@ -1476,10 +1604,16 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
         stalled = true;
         break;
       }
-      await session.stepAuto(1, policy, tierPreference);
+      await session.stepAuto(1, policy, tierPreference, rerollPolicy);
     }
 
     const tel = session.getTelemetry();
+    totalGoldEarned += tel.goldEarned;
+    totalGoldCapped += tel.goldCapped;
+    totalRerolls += tel.rerolls;
+    totalGoldSpentOnRerolls += tel.goldSpentOnRerolls;
+    if (tel.rerolls > 0 || tel.goldWallet >= 30) runsAffordingFirstReroll++;
+    totalUsefulPer10Swaps += tel.realized.usefulPer10Swaps;
     const won = !stalled && tel.outcome === 'victory';
     const finalLevel = tel.levelReached;
 
@@ -1553,10 +1687,13 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
   const md: string[] = [];
   md.push(`## Red Rock Redemption Batch Simulation (${runs} runs, cap: ${capLabel})`);
   md.push(
-    `- **Policy:** \`${policy}\` | **Tier Preference:** \`${tierPreference}\` | **Max Level:** \`${capLabel}\` | **Max Turns/Lv:** \`${maxTurnsPerLevel}\` | **Seed:** \`${seed ?? 'unseeded'}\``,
+    `- **Policy:** \`${policy}\` | **Tier Preference:** \`${tierPreference}\` | **Reroll Policy:** \`${rerollPolicy}\` | **Max Level:** \`${capLabel}\` | **Max Turns/Lv:** \`${maxTurnsPerLevel}\` | **Seed:** \`${seed ?? 'unseeded'}\``,
   );
   md.push(
     `- **Win Rate:** **${(winRate * 100).toFixed(1)}%** (${wins}/${runs}) | **Cap Clears:** **${capClears}** | **Turn Limit Truncations:** **${turnLimitTruncations}** | **Avg Level Reached:** **${avgLevelReached.toFixed(2)}**${maxLevel !== null ? ` / ${maxLevel}` : ''} | **Median:** **${medianLevelReached}** | **Max Reached:** **${maxObservedLevel}** | **Avg Swaps/Run:** **${avgTurnsPerRun.toFixed(1)}**`,
+  );
+  md.push(
+    `- **Gold:** avg earned **${(totalGoldEarned / runs).toFixed(1)}**, avg capped **${(totalGoldCapped / runs).toFixed(1)}**, runs affording 30g roll **${runsAffordingFirstReroll}/${runs}** | **Rerolls:** **${totalRerolls}** (${(totalGoldSpentOnRerolls / runs).toFixed(1)}g/run) | **Realized useful HP / 10 swaps:** **${(totalUsefulPer10Swaps / runs).toFixed(2)}**`,
   );
   md.push('');
   md.push('### Level-by-Level Survival & Death Distribution');
@@ -1619,6 +1756,12 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
     survivalRateByLevel,
     powerPickCounts,
     powerWinCounts,
+    totalGoldEarned,
+    totalGoldCapped,
+    totalRerolls,
+    totalGoldSpentOnRerolls,
+    runsAffordingFirstReroll,
+    avgUsefulPer10Swaps: +(totalUsefulPer10Swaps / runs).toFixed(2),
     summaryText: md.join('\n'),
   };
 }

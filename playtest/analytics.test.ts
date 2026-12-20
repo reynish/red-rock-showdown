@@ -56,7 +56,7 @@ test('one score per terminal run, including separate deaths and wins at 100', as
     startEncounter(level);
     state.hero.hp = lost ? 0 : 180;
     state.enemies.forEach(enemy => enemy.hp = 1);
-    state.hero.abilities[0].current = 6;
+    state.hero.abilities[0].current = state.hero.abilities[0].max;
     state.hero.abilities[0].execute = async () => { state.enemies.forEach(enemy => enemy.hp = 0); };
     const before = queue.length;
     await fireReadyAbilities();

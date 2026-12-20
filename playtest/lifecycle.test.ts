@@ -145,9 +145,9 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.notDeepEqual(state.board, afterBountyBoard, 'turn authority resets to player_ready after bounty pick');
 
   state.turn = 'player';
-  state.hero.powerBonuses.gold = 0.22;
+  state.hero.powerBonuses.dynamite = 0.22;
   applyDuelBoost(createAbility('dust_cloak_boost_maxHp'));
-  state.hero.abilities = ['snap_shot', 'dust_cloak'].map(createAbility);
+  state.hero.abilities = ['firecracker', 'dust_cloak'].map(createAbility);
   state.hero.abilities[0].current = state.hero.abilities[0].max;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   await fireReadyAbilities();
@@ -155,7 +155,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.deepEqual(state.hero.powerBonuses, createPowerBonuses());
   assert.equal(state.hero.provisionalHp, 0);
 
-  state.pendingPowers = [createAbility('snap_shot_star'), createAbility('sawed_off'), createAbility('spur_jab')];
+  state.pendingPowers = [createAbility('dynamite_toss_tonic'), createAbility('sawed_off'), createAbility('spur_jab')];
   const offers = state.pendingPowers.map(card => card.id);
   choosePower(0, 1);
   assert.equal(state.phase, 'power_draft');
@@ -163,7 +163,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   choosePower(0);
   assert.equal(state.encounter, 6);
   assert.equal(state.stage, 2);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot_star', 'dust_cloak']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss_tonic', 'dust_cloak']);
   const afterPowerBoard = structuredClone(state.board);
   const afterPowerSwap = findFirstLegalSwap();
   assert.ok(afterPowerSwap);
@@ -186,7 +186,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.equal(state.phase, 'combat');
   assert.equal(state.maxLevelCap, 6);
   assert.equal(state.bestEncounter, best);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['firecracker']);
 });
 
 test('uncapped defeat records one score and settings confirmation resets without scoring', async () => {
@@ -196,7 +196,7 @@ test('uncapped defeat records one score and settings confirmation resets without
   state.speedMult = 2;
   state.enemies.forEach(enemy => { enemy.hp = 500; });
   state.hero.hp = 1;
-  const enemyShot = createAbility('snap_shot');
+  const enemyShot = createAbility('firecracker');
   enemyShot.current = enemyShot.max;
   state.enemies[0].abilities = [enemyShot];
   state.turn = 'enemy';
@@ -381,8 +381,8 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   state.phase = 'power_draft';
   state.isBusy = true;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
-  state.hero.abilities = ['snap_shot', 'dust_cloak'].map(createAbility);
-  state.pendingPowers = [createAbility('snap_shot_star'), createAbility('sawed_off'), createAbility('spur_jab')];
+  state.hero.abilities = ['firecracker', 'dust_cloak'].map(createAbility);
+  state.pendingPowers = [createAbility('dynamite_toss_tonic'), createAbility('sawed_off'), createAbility('spur_jab')];
 
   const dialog = Object.assign(new EventTarget(), {
     returnValue: '', setAttribute() {}, showModal() {}, remove() {},
@@ -426,7 +426,7 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   dialog.dispatchEvent(new Event('close'));
   assert.equal(picked, -1);
   assert.equal(state.phase, 'power_draft');
-  assert.deepEqual(state.pendingPowers.map(card => card.id), ['snap_shot_star', 'sawed_off', 'spur_jab']);
+  assert.deepEqual(state.pendingPowers.map(card => card.id), ['dynamite_toss_tonic', 'sawed_off', 'spur_jab']);
 });
 
 function installControlledTimers(t: test.TestContext) {

@@ -4,8 +4,18 @@ import { SoundFX } from '../audio/sound-fx';
 import { transitionMatch } from '../engine/match';
 import { getTargetEnemy, state } from '../engine/state';
 import { enemySprite } from '../graphics/enemy-sprites';
-import { GAME_LEVEL_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type Hero, type Enemy, type HeroAbility } from '../types';
+import { GAME_LEVEL_CAP, GOLD_PER_ENCOUNTER_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type Hero, type Enemy, type HeroAbility, type StatusEffects } from '../types';
 import { summarizeHero } from './hero-display';
+
+export function formatStatusBadges(status: StatusEffects): string {
+  return [
+    status.strength > 0 && `STR +${status.strength}`,
+    status.repeat && 'REPEAT',
+    status.bleedAttacks > 0 && `BLEED +${status.bleedDamage} (${status.bleedAttacks})`,
+    status.weakTurns > 0 && `WEAK −${status.weakAmount} (${status.weakTurns}T)`,
+    status.guard > 0 && `GUARD ${Math.round(status.guard * 100)}%`,
+  ].filter(Boolean).join(' · ');
+}
 
 const TIER_ROMAN: Record<AbilityTier, string> = {
   1: 'TIER I',
@@ -60,6 +70,13 @@ export function renderTopHUD(): void {
   if (banner) {
     banner.textContent = `STAGE ${state.stage}`;
     banner.title = `Level ${state.encounter} • Best ${state.bestEncounter}`;
+  }
+
+  const wallet = document.getElementById('gold-wallet-val');
+  if (wallet) wallet.textContent = String(state.gold);
+  const walletWrap = document.getElementById('gold-wallet');
+  if (walletWrap) {
+    walletWrap.title = `Gold rerolls power-draft offers (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} earned this encounter)`;
   }
 
   const pips = document.getElementById('encounter-pips');
@@ -128,24 +145,31 @@ function powerScaling(card: HeroAbility, actor: Hero | Enemy, bonus: number): st
   const line = (label: string, amount: number, formula: string) =>
     `<span class="block mt-1 text-xs text-cyan-200"><strong>${label.replace('%s', String(powerAmount(amount, actor.abilityMult, bonus)))}</strong>
       <span class="block">${[formula, ...factors].join(' · ')}</span></span>`;
-  if (base.healFraction && base.shield !== undefined) {
-    return line('Restores up to %s HP', actor.maxHp * base.healFraction, `Max HP ${actor.maxHp} × ${base.healFraction}`) +
-      line('Grants %s shield', base.shield, `Base shield ${base.shield}`);
+  if (base.healFraction !== undefined) {
+    return line('Restores up to %s HP', actor.maxHp * base.healFraction, `Max HP ${actor.maxHp} × ${base.healFraction}`);
   }
-  if (base.damage === undefined) return '';
-  const hero = actor === state.hero;
-  const damage = line(hero && card.color === 'tonic' ? 'Deals %s damage to each outlaw before defenses' : 'Deals %s damage before defenses',
-    actor.atk * base.damage, `ATK ${actor.atk} × ${base.damage}`);
-  const spill = base.spillDamage && hero
-    ? line('If lethal, deals %s damage to the next outlaw before defenses',
-      actor.atk * base.spillDamage, `ATK ${actor.atk} × ${base.spillDamage}`)
-    : '';
-  const otherEffects = [
-    card.color === 'star' && 'Grants an extra turn.',
-    base.allyCharge && `Adds +${base.allyCharge} charge to other allied powers.`,
-    base.blastSize && `Blasts a ${base.blastSize}×${base.blastSize} area.`,
-  ].filter(Boolean).join(' ');
-  return damage + spill + (otherEffects ? `<span class="block mt-1 text-xs">${otherEffects}</span>` : '');
+  if (base.shield !== undefined) {
+    const guard = `<span class="block mt-1 text-xs">Guard reduces the next incoming hit by ${Math.round((base.guard ?? 0) * 100)}% before shield.</span>`;
+    return line('Grants %s shield', base.shield, `Base shield ${base.shield}`) + guard;
+  }
+  if (base.damagePerGem !== undefined && base.blastSize) {
+    const total = base.damagePerGem * base.blastSize * base.blastSize;
+    const focus = base.blastFocus && base.blastFocus !== 'random' ? ` Favors most ${base.blastFocus} tiles.` : ' Random placement.';
+    const note = `<span class="block mt-1 text-xs">Blasts a ${base.blastSize}×${base.blastSize} area.${focus} Captures grant no charge or extra turns.</span>`;
+    return line('Deals %s damage per captured gem to each outlaw', base.damagePerGem, `Base ${base.damagePerGem} × gems`) +
+      line('Full blast deals %s per outlaw before defenses', total, `${base.blastSize * base.blastSize} gems × ${base.damagePerGem}`) + note;
+  }
+  if (base.strength !== undefined) {
+    return line('Next attack deals +%s damage', base.strength, `Base +${base.strength}`);
+  }
+  if (base.repeat) {
+    return '<span class="block mt-1 text-xs">Repeats the next attack’s damage once. Never repeats heals, shields, blasts or charge.</span>';
+  }
+  if (base.bleedDamage !== undefined && base.bleedAttacks) {
+    const weak = `<span class="block mt-1 text-xs">Weak reduces target damage by ${powerAmount(base.weakAmount ?? 0, actor.abilityMult, bonus)} for ${base.weakTurns} turns.</span>`;
+    return line('Bleed: +%s damage per attack received', base.bleedDamage, `Next ${base.bleedAttacks} attacks received`) + weak;
+  }
+  return '';
 }
 
 function formatBonus(bonus: number): string {
@@ -172,9 +196,11 @@ export function renderHeroHUD(): void {
   if (hpFill) hpFill.style.width = `${hpPercent}%`;
   if (hpText) hpText.textContent = `${hp} / ${maxHp}`;
   if (atkVal) atkVal.textContent = String(run.atk);
+  const statusText = formatStatusBadges(state.hero.status);
   renderHeroBadge('hero-atk-bonus', match.atk ? `+${match.atk}` : '');
   renderHeroBadge('hero-shield-badge', shield > 0 ? `Shield ${shield}` : '');
   renderHeroBadge('hero-mitigation-badge', defense > 0 ? `DMG −${mitigation}%` : '');
+  renderHeroBadge('hero-status-badges', statusText);
 
   if (trigger) {
     const stats = [
@@ -183,6 +209,7 @@ export function renderHeroHUD(): void {
       match.atk ? `Attack ${atk}, including ${match.atk} this match` : `Attack ${atk}`,
       shield > 0 && `Shield ${shield}`,
       defense > 0 && `${mitigation}% damage reduction`,
+      statusText,
     ];
     trigger.setAttribute('aria-label', stats.filter(Boolean).join('. '));
   }
@@ -260,6 +287,12 @@ export function renderEnemies(): void {
     shieldBadge.hidden = shield === 0;
     shieldBadge.textContent = shield ? `◆ ${shield}` : '';
     shieldBadge.setAttribute('aria-label', `${shield} shield`);
+  }
+  const enemyStatus = document.getElementById('enemy-status-badge');
+  if (enemyStatus) {
+    const text = target ? formatStatusBadges(target.status) : '';
+    enemyStatus.hidden = !text;
+    enemyStatus.textContent = text;
   }
 
   stage.innerHTML = state.enemies

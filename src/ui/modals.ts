@@ -1,16 +1,19 @@
 import { summarizeHero } from './hero-display';
-import { legalPowerSlots, POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
+import { productivePowerSlots, POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
 import { loadHighScores } from '../engine/scores';
 import { transitionStage } from '../engine/stage';
 import { state } from '../engine/state';
 import {
   GAME_LEVEL_CAP,
+  GOLD_PER_ENCOUNTER_CAP,
   MAX_HERO_POWERS,
   POWER_UNLOCK_INTERVAL,
+  powerRerollPrice,
   type AbilityTier,
   type BountyReward,
   type HeroAbility,
 } from '../types';
+import { formatStatusBadges } from './hud';
 
 const DRAFT_TIER_META: Record<AbilityTier, { label: string; shortLabel: string; badgeCls: string }> = {
   1: {
@@ -93,6 +96,8 @@ export function showHeroStats(): void {
       ${section('Stats', [
         ['HP', `${hp} / ${maxHp}`], ['Attack', atk], ['Power', `×${abilityMult.toFixed(2)}`],
         ['Shield', shield], ['Damage reduction', `${Math.round(defense * 100)}%`],
+        ['Statuses', formatStatusBadges(state.hero.status) || 'None'],
+        ['Gold wallet', `${state.gold} (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} this encounter)`],
         ['After bounty pick', `Heal ${run.bountyHealPct}%`],
       ])}
     </div>
@@ -159,24 +164,30 @@ export function showBountyModal(
 export function showPowerDraftModal(
   choices: HeroAbility[],
   onPick: (choiceIndex: number, replaceSlotIndex?: number) => void,
+  onReroll?: () => boolean,
 ): void {
   if (typeof document === 'undefined') return;
 
   const cards = state.hero.abilities;
   const full = cards.length === MAX_HERO_POWERS;
+  const rerollPrice = powerRerollPrice(state.powerDraftRerolls);
+  const canAfford = state.gold >= rerollPrice;
   const content = openModal(`
-    <h2 class="font-western text-xl text-amber-100">Choose a power</h2>
-    <p class="my-2 text-sm text-amber-100">Take a power · Heal 20%</p>
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="font-western text-xl text-amber-100">Choose a power</h2>
+      <span class="text-sm font-bold text-yellow-300">GOLD ${state.gold}</span>
+    </div>
+    <p class="my-2 text-sm text-amber-100">Take a power · Heal 20% · ${cards.length}/${MAX_HERO_POWERS} slots</p>
     ${full ? `<button type="button" id="btn-keep-loadout"
       class="wood-btn mb-3 min-h-11 w-full rounded-lg px-3 py-2 text-sm font-bold text-emerald-200">
       Keep your powers · Heal 35% and gain 3 ATK
     </button>` : ''}
     <div class="grid gap-2">
       ${choices.map((ab, index) => {
-        const [slot] = legalPowerSlots(cards, ab.color);
-        const matching = cards[slot]?.color === ab.color ? cards[slot] : null;
+        const slots = productivePowerSlots(cards, ab);
+        const matching = slots.length > 0 && slots[0] < cards.length ? cards[slots[0]] : null;
         return `
-          <button type="button" data-draft="${index}" class="power-draft-pick wood-btn rounded-lg p-2 text-left flex items-center gap-2">
+          <button type="button" data-draft="${index}" class="power-draft-pick wood-btn rounded-lg p-2 text-left flex items-center gap-2" ${slots.length === 0 ? 'disabled' : ''}>
             <span class="size-9 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} grid place-items-center" aria-hidden="true">${ab.icon}</span>
             <span class="grid min-w-0 gap-0.5">
               <span class="font-western text-xs text-amber-100">${ab.name}</span>
@@ -186,7 +197,12 @@ export function showPowerDraftModal(
             </span>
           </button>`;
       }).join('')}
-    </div>`);
+    </div>
+    ${onReroll ? `<button type="button" id="btn-reroll-powers"
+      class="wood-btn mt-3 min-h-11 w-full rounded-lg px-3 py-2 text-sm font-bold ${canAfford ? 'text-yellow-200' : 'text-amber-100/50'}"
+      ${canAfford ? '' : 'disabled'}>
+      Reroll all three offers · ${rerollPrice} gold${canAfford ? '' : ' (not enough gold)'}
+    </button>` : ''}`);
   if (!content) return;
 
   const pick = (index: number, slot?: number) => {
@@ -195,11 +211,15 @@ export function showPowerDraftModal(
     else onPick(index, slot);
   };
   content.querySelector<HTMLButtonElement>('#btn-keep-loadout')?.addEventListener('click', () => pick(-1));
+  content.querySelector<HTMLButtonElement>('#btn-reroll-powers')?.addEventListener('click', () => {
+    onReroll?.();
+  });
 
   content.querySelectorAll<HTMLButtonElement>('.power-draft-pick').forEach((btn, index) => {
     btn.addEventListener('click', () => {
       const next = choices[index];
-      const slots = legalPowerSlots(cards, next.color);
+      const slots = productivePowerSlots(cards, next);
+      if (slots.length === 0) return;
       const [slot] = slots;
       const current = cards[slot];
       if (!current) {
@@ -234,6 +254,70 @@ export function showPowerDraftModal(
       dialog.showModal();
     });
   });
+}
+
+export function showLoadoutMigrationModal(
+  cards: HeroAbility[],
+  onConfirm: (retireSlot: number) => boolean,
+): void {
+  if (typeof document === 'undefined') return;
+
+  const kept = new Set(cards.map((_, index) => index));
+  const content = openModal(`
+    <h2 class="font-western text-xl text-amber-100">Choose three powers to keep</h2>
+    <p class="my-2 text-sm text-amber-100">
+      The new rules equip up to ${MAX_HERO_POWERS} powers (one per color). Your saved run is safe and will resume once you retire one power.
+    </p>
+    <div class="grid gap-2">
+      ${cards.map((ab, index) => `
+        <button type="button" data-keep-slot="${index}" aria-pressed="true"
+          class="migration-keep wood-btn rounded-lg p-2 text-left flex items-center gap-2">
+          <span class="size-9 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} grid place-items-center" aria-hidden="true">${ab.icon}</span>
+          <span class="grid min-w-0 gap-0.5">
+            <span class="font-western text-xs text-amber-100">${ab.name}</span>
+            <span class="text-xs text-amber-200">${DRAFT_TIER_META[ab.tier].shortLabel} · ${ab.color}</span>
+            <span class="font-sans text-xs leading-snug text-amber-100">${ab.desc}</span>
+            <span class="migration-state text-xs font-bold text-emerald-300">KEEPING</span>
+          </span>
+        </button>`).join('')}
+    </div>
+    <button type="button" id="btn-confirm-migration" disabled
+      class="wood-btn mt-3 min-h-11 w-full rounded-lg px-3 py-2 text-sm font-bold text-emerald-200 disabled:opacity-50">
+      Retire 1 more power to continue
+    </button>`);
+  if (!content) return;
+
+  const confirm = content.querySelector<HTMLButtonElement>('#btn-confirm-migration')!;
+  const refresh = () => {
+    content.querySelectorAll<HTMLButtonElement>('.migration-keep').forEach((btn, index) => {
+      const isKept = kept.has(index);
+      btn.setAttribute('aria-pressed', String(isKept));
+      const label = btn.querySelector('.migration-state');
+      if (label) {
+        label.textContent = isKept ? 'KEEPING' : 'RETIRING';
+        label.className = `migration-state text-xs font-bold ${isKept ? 'text-emerald-300' : 'text-rose-300'}`;
+      }
+    });
+    const remaining = cards.length - kept.size;
+    confirm.disabled = kept.size !== MAX_HERO_POWERS;
+    confirm.textContent = kept.size === MAX_HERO_POWERS
+      ? 'Confirm three powers and resume run'
+      : `Retire ${remaining > 0 ? remaining : 1} more power${remaining === 1 ? '' : 's'} to continue`;
+  };
+
+  content.querySelectorAll<HTMLButtonElement>('.migration-keep').forEach((btn, index) => {
+    btn.addEventListener('click', () => {
+      if (kept.has(index)) kept.delete(index);
+      else kept.add(index);
+      refresh();
+    });
+  });
+  confirm.addEventListener('click', () => {
+    if (kept.size !== MAX_HERO_POWERS) return;
+    const retireSlot = cards.findIndex((_, index) => !kept.has(index));
+    if (retireSlot >= 0) onConfirm(retireSlot);
+  });
+  refresh();
 }
 
 export function showEndModal(victory: boolean, onRestart: () => void): void {
@@ -304,13 +388,15 @@ export function showFieldGuide(): void {
     </div>
     <div class="space-y-2.5 text-xs sm:text-sm font-sans text-amber-100/95 leading-relaxed">
       <p><strong>Board and extra turns</strong> Click or drag adjacent tiles to swap. Match at least 3 Skulls to fire a shot scaled by ATK. A match of 4 or more, or an L or T intersection, gives an extra turn.</p>
-      <p><strong>Automatic powers</strong> Gold, Star, Cactus, Tonic and Dynamite charge equipped powers of the same color. Both sides use the same powers. Each power fires at full charge and retains any excess gems.</p>
+      <p><strong class="text-yellow-200">Gold wallet &amp; rerolls</strong> Matching Gold tiles earns 1 gold each (including cascades and your Red-blast captures), up to ${GOLD_PER_ENCOUNTER_CAP} gold per encounter. Enemies never earn you gold. At a power draft, spend gold to reroll all three offers: the price rises 30 → 50 → 70 → 90 gold within that draft, then resets at the next draft.</p>
+      <p><strong>Automatic powers</strong> Dynamite (Red), Tonic (Blue), Cactus (Green) and Star (Purple) charge equipped powers of the same color. Unowned colors and Gold never charge your powers. Both sides use the same powers. Each power fires at full charge and retains excess gems up to one below full.</p>
+      <p><strong class="text-cyan-200">Four roles</strong> <strong>Red</strong> blasts 2×2, 3×3 or 4×4 board areas; captured gems deal damage once to every living outlaw without granting charge or extra turns. <strong>Blue</strong> grants Shield plus Guard (damage reduction on the next incoming hit before shield). <strong>Green</strong> restores max-HP healing. <strong>Purple</strong> applies Strength (+damage on your next attack), Repeat (next attack’s damage plays twice, never heals/shields/blasts), Bleed (+damage on the next attacks received) and Weak (−outgoing damage for turns).</p>
       <p><strong class="text-cyan-200">Stage support</strong> Each cast adds a bonus to the target color’s direct effects. Bonuses stack across fights in the same ${POWER_UNLOCK_INTERVAL}-level stage and reset when you clear the stage.</p>
-      <p><strong>Three offers per draft</strong> Every offer rolls its tier first at ${tierOdds} throughout the run. Cards have one property at Tier I, two at Tier II or all three at Tier III. Direct effects and color support repeat. Duel boosts apply on the first cast only.</p>
-      <p><strong>Four power slots</strong> Equip one power per color. Start with Snap Shot and draft every five levels. A matching color replaces its current power after confirmation, even with open slots. A new color fills an open slot. With four powers, replace one or keep your loadout for +35% HP and +3 ATK. Taking a power heals 20%.</p>
-      <p><strong class="text-amber-200">Run upgrades</strong> Bounties and the +3 ATK from keeping your loadout last for the rest of the run. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales ability damage, healing and shields.</p>
-      <p><strong class="text-purple-200">Duel boosts</strong> ATK adds 4 attack, DEF reduces hits by 10% before shield, PWR adds 0.20× power and HP adds 30 temporary current and maximum HP. The caster loses these boosts after the fight. Boost-only cards give no further benefit in that duel.</p>
-      <p><strong>Outlaw powers</strong> Enemies have no powers on Levels 1–5. Powered enemies carry one on Levels 6–10 and up to two from Level 11. Select an outlaw to inspect its powers. Enemy attacks target you, Cactus heals and shields its caster, and Desperado charges other living allies’ powers as well as the caster’s other powers. Outlaws share support bonuses for the current encounter.</p>
+      <p><strong>Three distinct offers</strong> Every draft offers three cards of three distinct colors, each rolling its tier first at ${tierOdds} throughout the run. Support-only and boost-only cards are offered only in slots where your post-pick loadout benefits from them.</p>
+      <p><strong>Three power slots</strong> Equip up to ${MAX_HERO_POWERS} powers, one per color. Start with Firecracker (Red 2×2) and draft every five levels. A matching color replaces its current power after confirmation, even with open slots. A new color fills an open slot. With three powers, replace one or keep your loadout for +35% HP and +3 ATK. Taking a power heals 20%.</p>
+      <p><strong class="text-amber-200">Run upgrades</strong> Bounties and the +3 ATK from keeping your loadout last for the rest of the run. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales blast damage, healing, shields and status potency.</p>
+      <p><strong class="text-purple-200">Duel boosts</strong> ATK adds 4 attack, DEF reduces hits by 10% before shield, PWR adds 0.20× power and HP adds 30 temporary current and maximum HP. The caster loses these boosts and any leftover shield or statuses after the fight.</p>
+      <p><strong>Outlaw powers</strong> Enemies have no powers on Levels 1–5. Powered enemies carry one on Levels 6–10 and up to two from Level 11. Select an outlaw to inspect its powers. Outlaws share support bonuses for the current encounter.</p>
       <p><strong>Win the run</strong> Clear Level ${GAME_LEVEL_CAP} for game victory.</p>
     </div>
   `, true);

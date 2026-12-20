@@ -93,6 +93,14 @@ export const SoundFX = {
     tone(523, 'sine', 0.14, 0.1, 659);
     setTimeout(() => tone(784, 'sine', 0.2, 0.1), 85);
   },
+  shield: () => {
+    tone(440, 'triangle', 0.16, 0.1, 660);
+    setTimeout(() => tone(880, 'sine', 0.18, 0.07), 60);
+  },
+  status: () => {
+    tone(220, 'sawtooth', 0.18, 0.09, 165);
+    setTimeout(() => tone(277, 'triangle', 0.2, 0.08), 70);
+  },
   extraTurn: () => {
     [330, 440, 554, 659].forEach((f, i) => {
       setTimeout(() => tone(f, 'triangle', 0.18, 0.12, f * 1.03), i * 65);

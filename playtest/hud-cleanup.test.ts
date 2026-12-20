@@ -118,13 +118,13 @@ test('hero display summary preserves run upgrades, stage support and match boost
     for (const reward of BOUNTY_REWARDS) reward.apply();
     startEncounter(19);
     const h = state.hero;
-    h.abilities = ['snap_shot_boost_atk', 'sawed_off_gold'].map(createAbility);
+    h.abilities = ['firecracker_boost_atk', 'sawed_off_dynamite'].map(createAbility);
     for (const card of h.abilities) card.current = card.max;
     await fireReadyAbilities();
 
     const summary = summarizeHero(h);
     assert.deepEqual(summary.run, { atk: 22, maxHp: 210, abilityMult: 1.25, bountyHealPct: 20 });
-    assert.equal(summary.stageSupport.gold, 0.1);
+    assert.equal(summary.stageSupport.dynamite, 0.1);
     assert.equal(summary.match.atk, 4);
     assert.equal(el['hero-atk-val'].textContent, '22');
     assert.equal(el['hero-atk-bonus'].textContent, '+4');
@@ -136,9 +136,9 @@ test('hero display summary preserves run upgrades, stage support and match boost
 
     startEncounter(20);
     assert.ok(el['hero-atk-bonus'].hidden);
-    assert.equal(summarizeHero(h).stageSupport.gold, 0.1);
+    assert.equal(summarizeHero(h).stageSupport.dynamite, 0.1);
     startEncounter(21);
-    assert.equal(summarizeHero(h).stageSupport.gold, 0);
+    assert.equal(summarizeHero(h).stageSupport.dynamite, 0);
     assert.deepEqual(summarizeHero(h).run, summary.run);
     startNewGame();
     assert.equal(el['hero-atk-val'].textContent, '18');
@@ -150,7 +150,7 @@ test('compact HUD sums match ATK and updates shield, mitigation and provisional 
     state.instantMode = true;
     startNewGame();
     const h = state.hero;
-    for (const id of ['snap_shot_boost_atk', 'sawed_off_boost_atk', 'snap_shot_boost_maxHp', 'snap_shot_boost_defense']) {
+    for (const id of ['firecracker_boost_atk', 'sawed_off_boost_atk', 'firecracker_boost_maxHp', 'firecracker_boost_defense']) {
       applyDuelBoost(createAbility(id));
     }
     h.shield = 35;
@@ -185,20 +185,21 @@ test('reward screen repaints hero HUD and ability tray with unboosted stats matc
     h.abilityMult = 1;
     h.defense = 0;
 
-    // All 4 duel boost stats (ATK, HP, DEF, PWR) plus a lethal direct hit in the same wave.
+    // Three duel boosts plus a lethal Red blast in the same wave.
     h.abilities = [
-      createAbility('snap_shot_boost_atk'),
-      createAbility('snap_shot_boost_maxHp'),
-      createAbility('snap_shot_boost_defense'),
-      createAbility('high_noon_tonic'),
+      createAbility('firecracker_boost_atk'),
+      createAbility('firecracker_boost_maxHp'),
+      createAbility('firecracker'),
     ];
 
     const lastEnemy = state.enemies[0];
     lastEnemy.hp = 10;
     state.enemies = [lastEnemy];
     state.targetEnemyId = lastEnemy.id;
+    state.board = Array.from({ length: 7 }, (_, r) =>
+      Array.from({ length: 8 }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
 
-    chargeMatchedCards({ gold: 15 });
+    chargeMatchedCards({ dynamite: 21 });
     await fireReadyAbilities();
 
     assert.equal(state.phase, 'bounty_draft');
@@ -231,10 +232,9 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
     h.abilityMult = 1;
     h.defense = 0;
     h.abilities = [
-      createAbility('snap_shot_boost_atk'),
-      createAbility('snap_shot_boost_maxHp'),
-      createAbility('snap_shot_boost_defense'),
-      createAbility('snap_shot_boost_abilityMult'),
+      createAbility('firecracker_boost_atk'),
+      createAbility('firecracker_boost_maxHp'),
+      createAbility('firecracker_boost_defense'),
     ];
 
     const killer = state.enemies[0];
@@ -247,16 +247,18 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
     killer.abilityMult = 1;
     killer.defense = 0;
     killer.abilities = [
-      createAbility('snap_shot_boost_atk'),
-      createAbility('snap_shot_boost_maxHp'),
-      createAbility('high_noon_tonic'),
+      createAbility('spur_jab_boost_atk'),
+      createAbility('spur_jab_boost_maxHp'),
+      createAbility('fan_hammer_tonic'),
     ];
     state.enemies = [killer];
     state.targetEnemyId = killer.id;
+    state.board = Array.from({ length: 7 }, (_, r) =>
+      Array.from({ length: 8 }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
 
     // Activate hero boosts first and confirm boosted HUD/tray rendering before defeat.
     state.turn = 'player';
-    chargeMatchedCards({ gold: 6 });
+    chargeMatchedCards({ dynamite: 21 });
     await fireReadyAbilities();
     assert.equal(el['hero-atk-val'].textContent, '18');
     assert.equal(el['hero-atk-bonus'].textContent, '+4');
@@ -268,7 +270,7 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
     h.hp = 5;
     h.provisionalHp = 0;
     state.turn = 'enemy';
-    chargeMatchedCards({ gold: 15 });
+    chargeMatchedCards({ star: 14, dynamite: 16 });
     await fireReadyAbilities();
 
     assert.equal(state.phase, 'defeat');
@@ -290,9 +292,9 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
   });
 });
 
-test('Gold replacement waits for confirmation and cancellation keeps the draft open', async () => {
+test('Red replacement waits for confirmation and cancellation keeps the draft open', async () => {
   await withMockHudDom(async (el) => {
-    state.hero.abilities = [createAbility('snap_shot')];
+    state.hero.abilities = [createAbility('firecracker')];
     const content = el['modal-content'];
     const pick = new EventTarget();
     const dialog = Object.assign(new EventTarget(), {
@@ -301,12 +303,12 @@ test('Gold replacement waits for confirmation and cancellation keeps the draft o
     Object.assign(document, { createElement: () => dialog });
     Object.assign(content, { append() {}, querySelectorAll: () => [pick] });
     const picks: unknown[][] = [];
-    const offer = createAbility('snap_shot_star');
+    const offer = createAbility('dynamite_toss_tonic');
     showPowerDraftModal([offer], (...args) => picks.push(args));
-    assert.match(content.innerHTML, /REPLACE SNAP SHOT/);
+    assert.match(content.innerHTML, /REPLACE FIRECRACKER/);
     pick.dispatchEvent(new Event('click'));
     assert.ok(dialog.innerHTML.includes(offer.name));
-    assert.match(dialog.innerHTML, /SNAP SHOT/);
+    assert.match(dialog.innerHTML, /FIRECRACKER/);
     assert.equal(picks.length, 0);
     dialog.returnValue = 'cancel';
     dialog.dispatchEvent(new Event('close'));
@@ -321,7 +323,7 @@ test('Gold replacement waits for confirmation and cancellation keeps the draft o
 
 test('a full draft shows Keep up front and asks for a slot after selecting a new color', async () => {
   await withMockHudDom(async (el) => {
-    state.hero.abilities = ['snap_shot', 'spur_jab', 'dust_cloak', 'sawed_off'].map(createAbility);
+    state.hero.abilities = ['firecracker', 'spur_jab', 'dust_cloak'].map(createAbility);
     const content = el['modal-content'];
     const offer = new EventTarget();
     const keep = new EventTarget();
@@ -331,7 +333,7 @@ test('a full draft shows Keep up front and asks for a slot after selecting a new
     Object.assign(document, { createElement: () => dialog });
     Object.assign(content, { append() {}, querySelector: (selector: string) => selector === '#btn-keep-loadout' ? keep : null, querySelectorAll: () => [offer] });
     const picks: unknown[][] = [];
-    const show = () => showPowerDraftModal([createAbility('firecracker')], (...args) => picks.push(args));
+    const show = () => showPowerDraftModal([createAbility('sawed_off')], (...args) => picks.push(args));
 
     show();
     assert.match(content.innerHTML, /Keep your powers · Heal 35% and gain 3 ATK/);
@@ -411,60 +413,55 @@ test('stats are read-only during player input and never replace a draft or inter
     assert.equal(modal.innerHTML, 'Offers');
     state.isBusy = false;
     const h = state.hero;
-    h.abilities = ['snap_shot_boost_atk', 'dust_cloak_boost_maxHp', 'spur_jab_boost_defense',
-      'sawed_off_boost_abilityMult'].map(createAbility);
+    h.abilities = ['firecracker_boost_atk', 'dust_cloak_boost_maxHp', 'spur_jab_boost_defense'].map(createAbility);
     for (const card of h.abilities) applyDuelBoost(card);
-    h.powerBonuses.gold = 0.22;
+    h.powerBonuses.dynamite = 0.22;
     h.bountyHealPct = 30;
     dealDamageToHero(10);
     const before = encodeCheckpoint(state);
     showHeroStats();
     assert.deepEqual(encodeCheckpoint(state), before);
     const text = modal.innerHTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    assert.match(text, /Stats HP 201 \/ 210 Attack 22 Power ×1.20 Shield 0 Damage reduction 10% After bounty pick Heal 30%/);
+    assert.match(text, /Stats HP 201 \/ 210 Attack 22 Power ×1.00 Shield 0 Damage reduction 10% Statuses None Gold wallet 0 \(0\/25 this encounter\) After bounty pick Heal 30%/);
     assert.doesNotMatch(text, /This run/i);
     assert.doesNotMatch(text, /Color support/i);
     assert.doesNotMatch(text, /Boosts this match|Provisional HP/);
   });
 });
 
-test('equipped powers show only their current direct scaling, including hero-only spillover', async () => {
+test('equipped powers show only their current direct scaling across the four roles', async () => {
   await withMockHudDom(async (el) => {
     startNewGame();
     const h = state.hero;
     const tray = el['ability-tray'];
-    h.abilities = [createAbility('snap_shot')];
+    h.abilities = [createAbility('firecracker')];
     h.abilities[0].current = 3;
     renderAbilityTray();
     assert.equal(el['next-power'].textContent, 'Next power after Lv 5');
     assert.doesNotMatch(tray.innerHTML, /locked-ability/);
-    assert.match(tray.innerHTML, /3\/6/);
-    assert.match(tray.innerHTML, /Fires automatically at 6 gold gems/);
-    assert.match(tray.innerHTML, /Deals 30 damage before defenses/);
-    assert.match(tray.innerHTML, /ATK 18 × 1.65/);
-    assert.equal(tray.innerHTML.match(/1\.65/g)?.length, 1);
-    assert.doesNotMatch(tray.innerHTML, /Power ×|GOLD ×/);
+    assert.match(tray.innerHTML, /3\/7/);
+    assert.match(tray.innerHTML, /Fires automatically at 7 dynamite gems/);
+    assert.match(tray.innerHTML, /Deals 4 damage per captured gem to each outlaw/);
+    assert.match(tray.innerHTML, /Full blast deals 16 per outlaw before defenses/);
+    assert.doesNotMatch(tray.innerHTML, /Power ×|DYNAMITE ×/);
     h.abilityMult = 1.25;
-    h.powerBonuses.gold = 0.1;
+    h.powerBonuses.dynamite = 0.1;
     h.powerBonuses.cactus = 0.22;
-    h.abilities = ['high_noon_star', 'dust_cloak', 'spur_jab_gold', 'sawed_off_boost_atk'].map(createAbility);
+    h.abilities = ['fan_hammer_tonic', 'dust_cloak', 'spur_jab', 'sawed_off_dynamite'].map(createAbility);
     renderAbilityTray();
-    assert.match(tray.innerHTML, /ATK 18 × 3.8 · Power ×1.25 · GOLD ×1.10/);
     assert.ok(el['next-power'].hidden);
-    assert.match(tray.innerHTML, /Deals 94 damage before defenses/);
-    assert.match(tray.innerHTML, /If lethal, deals 37 damage to the next outlaw before defenses/);
-    assert.match(tray.innerHTML, /ATK 18 × 1.5 · Power ×1.25 · GOLD ×1.10/);
+    assert.match(tray.innerHTML, /Deals 3 damage per captured gem to each outlaw/);
+    assert.match(tray.innerHTML, /Full blast deals 55 per outlaw before defenses/);
     assert.match(tray.innerHTML, /Max HP 180 × 0.12 · Power ×1.25 · CACTUS ×1.22/);
     assert.match(tray.innerHTML, /Restores up to 33 HP/);
-    assert.match(tray.innerHTML, /Grants 27 shield/);
-    assert.match(tray.innerHTML, /Base shield 18 · Power ×1.25 · CACTUS ×1.22/);
+    assert.match(tray.innerHTML, /Next attack deals \+10 damage/);
     assert.equal(tray.innerHTML.match(/Power ×/g)?.length, 4);
     const enemy = state.enemies[0];
-    enemy.abilities = [createAbility('high_noon_star')];
-    state.enemyPowerBonuses.gold = 0.15;
+    enemy.abilities = [createAbility('fan_hammer_tonic')];
+    state.enemyPowerBonuses.dynamite = 0.15;
     renderEnemies();
-    assert.ok(el['enemy-ability-row'].innerHTML.includes(`ATK ${enemy.atk} × 3.8 · GOLD ×1.15`));
-    assert.doesNotMatch(el['enemy-ability-row'].innerHTML, /If lethal|Power ×/);
+    assert.ok(el['enemy-ability-row'].innerHTML.includes('DYNAMITE ×1.15'));
+    assert.doesNotMatch(el['enemy-ability-row'].innerHTML, /Power ×/);
   });
 });
 

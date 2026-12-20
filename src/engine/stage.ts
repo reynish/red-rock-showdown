@@ -2,13 +2,14 @@ import {
   GAME_LEVEL_CAP,
   MAX_HERO_POWERS,
   POWER_UNLOCK_INTERVAL,
-  type AbilityColor,
+  powerRerollPrice,
   type BountyReward,
   type GamePhase,
   type GameState,
   type Hero,
   type HeroAbility,
 } from '../types';
+import { isValidDraftScreen, sameDraftScreen } from '../data/abilities';
 import { transitionMatch, type MatchOutcome, type MatchWrite } from './match';
 
 export type { MatchOutcome } from './match';
@@ -43,7 +44,8 @@ export function computeFractionHeal(
   return Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * fraction));
 }
 
-export type PowerSlotResolver = (cards: HeroAbility[], color: AbilityColor) => readonly number[];
+export type PowerSlotResolver = (cards: readonly HeroAbility[], card: HeroAbility) => readonly number[];
+export type PowerOfferRoller = (owned: HeroAbility[], excludeIds: readonly string[]) => HeroAbility[];
 
 export function defaultPowerSlot(
   cards: readonly Pick<HeroAbility, 'tier'>[],
@@ -90,6 +92,9 @@ export type StageOwnWrite =
   | { type: 'HEAL_FROM_BOUNTY' }
   | { type: 'HEAL_FRACTION'; fraction: number }
   | { type: 'EQUIP_POWER'; slot: number; card: HeroAbility }
+  | { type: 'SPEND_GOLD'; amount: number }
+  | { type: 'SET_POWER_REROLLS'; count: number }
+  | { type: 'SET_POWER_OFFERS'; offers: HeroAbility[] }
   | { type: 'ADD_ATK'; amount: number }
   | { type: 'INCREMENT_LV' }
   | { type: 'SET_ENCOUNTER'; encounter: number; stage: number }
@@ -109,6 +114,7 @@ export type StageEvent =
       replaceSlotIndex?: number;
       legalPowerSlots: PowerSlotResolver;
     }
+  | { type: 'REROLL_POWER'; rollOffers: PowerOfferRoller }
   | { type: 'CANCEL_REPLACEMENT' };
 
 export type StageIgnoreReason =
@@ -118,6 +124,8 @@ export type StageIgnoreReason =
   | 'invalid_choice'
   | 'keep_requires_full_loadout'
   | 'invalid_slot'
+  | 'insufficient_gold'
+  | 'unchanged_offers'
   | 'cancelled';
 
 export type StageTransition =
@@ -164,6 +172,15 @@ export type StageTransition =
       nextStage: number;
       crossedStage: boolean;
       resetStageSupport: boolean;
+      writes: readonly StageWrite[];
+    }
+  | {
+      kind: 'rerolled';
+      view: StageView;
+      price: number;
+      rerollIndex: number;
+      previousIds: string[];
+      offerIds: string[];
       writes: readonly StageWrite[];
     };
 
@@ -353,7 +370,7 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
             ? game.pendingPowers[event.choiceIndex]
             : undefined;
         if (!picked) return ignored(view, 'invalid_choice');
-        const slots = event.legalPowerSlots(cards, picked.color);
+        const slots = event.legalPowerSlots(cards, picked);
         slot = event.replaceSlotIndex ?? defaultPowerSlot(cards, slots);
         if (slot === null || !slots.includes(slot)) return ignored(view, 'invalid_slot');
       }
@@ -384,6 +401,34 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
         crossedStage: entry.crossedStage,
         resetStageSupport: entry.crossedStage,
         writes,
+      };
+    }
+
+    case 'REROLL_POWER': {
+      if (game.phase !== 'power_draft') return ignored(view, 'wrong_phase');
+      if (game.encounter >= GAME_LEVEL_CAP) return ignored(view, 'invalid_encounter');
+      const price = powerRerollPrice(game.powerDraftRerolls);
+      if (game.gold < price) return ignored(view, 'insufficient_gold');
+      const previousIds = game.pendingPowers.map((card) => card.id);
+      const offers = event.rollOffers(game.hero.abilities, previousIds);
+      if (!isValidDraftScreen(offers, game.hero.abilities) || sameDraftScreen(offers, game.pendingPowers)) {
+        return ignored(view, 'unchanged_offers');
+      }
+      const rerollIndex = game.powerDraftRerolls + 1;
+      return {
+        kind: 'rerolled',
+        view,
+        price,
+        rerollIndex,
+        previousIds,
+        offerIds: offers.map((card) => card.id),
+        writes: [
+          { type: 'SPEND_GOLD', amount: price },
+          { type: 'SET_POWER_REROLLS', count: rerollIndex },
+          { type: 'SET_POWER_OFFERS', offers },
+          { type: 'SAVE_RUN' },
+          { type: 'SHOW_REWARD' },
+        ],
       };
     }
 

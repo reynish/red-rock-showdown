@@ -378,13 +378,13 @@ test('MATCH_ENDED and planRunEnd route terminal outcomes, cap clears and score s
   }
 });
 
-test('fixed v1 combat and draft fixtures resume without rerolls, double boosts or extra saves and round-trip', () => {
+test('fixed v1 combat and draft fixtures migrate deterministically without double boosts and round-trip as v2', () => {
   for (const [raw, phase, resumeAt] of [
     [V1_COMBAT, 'combat', 'player_ready'],
     [V1_BOUNTY, 'bounty_draft', 'await_bounty'],
     [V1_POWER, 'power_draft', 'await_power'],
   ] as const) {
-    state.bestEncounter = 3;
+    state.bestEncounter = 12;
     state.maxLevelCap = 15;
     state.instantMode = true;
     state.speedMult = 1;
@@ -399,13 +399,15 @@ test('fixed v1 combat and draft fixtures resume without rerolls, double boosts o
     assert.equal(state.phase, phase);
     assert.equal(state.maxLevelCap, 15, 'runtime cap stays external');
     assert.equal(state.instantMode, true, 'instant mode stays external');
-    assert.equal(state.bestEncounter, JSON.parse(raw).encounter);
+    assert.equal(state.bestEncounter, 12, 'BEST 12 is preserved');
     assert.equal(state.isBusy, phase !== 'combat');
     assert.equal(state.turn, 'player');
     assert.equal(state.pendingExtraTurn, false);
     assert.equal(state.selected, null);
+    assert.equal(state.pendingMigration, null);
     assert.equal(readSave(RUN_KEY), raw, 'resume does not rewrite or reroll the checkpoint');
     assert.equal(trace.filter(t => t === `save:${RUN_KEY}`).length, 0);
+    assert.deepEqual(state.hero.abilities.map(c => c.id), ['firecracker', ...(phase === 'combat' ? ['dust_cloak_boost_maxHp'] : [])]);
 
     if (phase === 'combat') {
       const saved = JSON.parse(raw);
@@ -413,6 +415,9 @@ test('fixed v1 combat and draft fixtures resume without rerolls, double boosts o
       assert.equal(state.hero.hp, 210);
       assert.equal(state.hero.provisionalHp, 30);
       assert.deepEqual([...state.hero.boostedCards.keys()], ['dust_cloak_boost_maxHp']);
+      assert.equal(state.hero.powerBonuses.dynamite, 0.10, 'Gold stage support transfers to migrated Red card');
+      assert.deepEqual(state.enemies[0].abilities.map(c => c.id), ['firecracker_boost_atk']);
+      assert.deepEqual([...state.enemies[0].boostedCards.keys()], ['firecracker_boost_atk']);
       assert.equal(state.enemies[0].atk, 12, 'enemy ATK boost already included once');
       assert.equal(state.targetEnemyId, saved.targetEnemyId);
       assert.ok(state.enemies.some(e => e.id === state.targetEnemyId && e.hp > 0));
@@ -420,13 +425,17 @@ test('fixed v1 combat and draft fixtures resume without rerolls, double boosts o
       assert.ok(state.enemies.every(e => e.hp === 0));
       assert.equal(state.targetEnemyId, null);
       assert.ok(trace.includes(`reward:${phase}`));
+      if (phase === 'power_draft') {
+        assert.deepEqual(state.pendingPowers.map(c => c.id), ['dust_cloak', 'sawed_off_dynamite', 'spur_jab']);
+      }
     }
 
-    // Round-trip the resumed state through encode -> decode -> encode with identical v1 data.
+    // Round-trip the migrated state through encode -> decode -> encode with identical v2 data.
     const encoded = encodeCheckpoint(state);
+    assert.equal(JSON.parse(encoded).version, 2);
     const decodedAgain = decodeCheckpoint(encoded);
     assert.ok(decodedAgain);
-    assert.deepEqual(JSON.parse(encodeCheckpoint({ ...state, ...decodedAgain })), JSON.parse(raw));
+    assert.equal(encodeCheckpoint({ ...state, ...decodedAgain }), encoded);
   }
 });
 
@@ -509,7 +518,7 @@ test('live resetGame and playAgain enforce phase and busy guards and abandon wit
   assert.equal(state.hero.atk, 18);
   assert.equal(state.hero.bountyHealPct, 15);
   assert.equal(state.hero.abilityMult, 1);
-  assert.deepEqual(state.hero.abilities.map(c => c.id), ['snap_shot']);
+  assert.deepEqual(state.hero.abilities.map(c => c.id), ['firecracker']);
   assert.equal(state.bestEncounter, 12);
   assert.equal(state.maxLevelCap, 15);
   assert.equal(state.speedMult, 2);
@@ -526,7 +535,7 @@ test('live resetGame and playAgain enforce phase and busy guards and abandon wit
     playAgain();
     assert.equal(state.encounter, 1);
     assert.equal(state.phase, 'combat');
-    assert.deepEqual(state.hero.abilities.map(c => c.id), ['snap_shot']);
+    assert.deepEqual(state.hero.abilities.map(c => c.id), ['firecracker']);
     assert.equal(state.bestEncounter, 100);
     assert.equal(readSave(SCORES_KEY), scoresBefore);
   }
@@ -632,7 +641,7 @@ test('real end modal PLAY AGAIN button restarts via run machine with one score a
     startEncounter(8);
     state.enemies.forEach((e, i) => { e.hp = i === 0 ? 1 : 0; });
     state.hero.abilities[0].execute = async () => { state.hero.hp = 0; };
-    state.hero.abilities[0].current = 6;
+    state.hero.abilities[0].current = state.hero.abilities[0].max;
     await fireReadyAbilities();
     assert.equal(state.phase, 'defeat');
     assert.equal(queue.length, baseEvents + 1);
@@ -690,7 +699,7 @@ test('real terminal runs record scores and analytics once for uncapped endings a
       if (lost) state.hero.hp = 0;
       else state.enemies.forEach(e => { e.hp = 0; });
     };
-    state.hero.abilities[0].current = 6;
+    state.hero.abilities[0].current = state.hero.abilities[0].max;
     const beforeEvents = queue.length;
     await fireReadyAbilities();
     const terminal = level === 100 || lost;

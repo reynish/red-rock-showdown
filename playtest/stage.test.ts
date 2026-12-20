@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SoundFX } from '../src/audio/sound-fx';
-import { createAbility, legalPowerSlots } from '../src/data/abilities';
+import { createAbility, productivePowerSlots } from '../src/data/abilities';
 import { BOUNTY_REWARDS } from '../src/data/bounties';
 import {
   attemptSwap,
@@ -270,11 +270,11 @@ test('bounty picks guard phase and index and order apply before heal and progres
 });
 
 test('power picks guard keep, matching colors, open slots, full-tray defaults and cancel', () => {
-  const snap = createAbility('snap_shot');
+  const snap = createAbility('firecracker');
   const cloak = createAbility('dust_cloak');
   const jab = createAbility('spur_jab');
   const off = createAbility('sawed_off');
-  const offers = [createAbility('sawed_off_gold'), createAbility('cover_gold'), createAbility('deadeye_star')];
+  const offers = [createAbility('sawed_off_dynamite'), createAbility('cover_dynamite'), createAbility('dynamite_toss_star')];
   const base = {
     ...state,
     encounter: 5,
@@ -283,9 +283,9 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
     pendingPowers: offers,
   };
   const resolverCalls: string[] = [];
-  const countingResolver = (cards: Parameters<typeof legalPowerSlots>[0], color: Parameters<typeof legalPowerSlots>[1]) => {
-    resolverCalls.push(color);
-    return legalPowerSlots(cards, color);
+  const countingResolver = (cards: Parameters<typeof productivePowerSlots>[0], card: Parameters<typeof productivePowerSlots>[1]) => {
+    resolverCalls.push(card.color);
+    return productivePowerSlots(cards, card);
   };
 
   for (const bad of [-2, 3, 99, NaN, 1.5]) {
@@ -297,18 +297,18 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
   }
   assert.deepEqual(resolverCalls, [], 'invalid choice indices never consult slot rules');
 
-  for (const count of [1, 2, 3]) {
-    const cards = [snap, cloak, jab, off].slice(0, count);
+  for (const count of [1, 2]) {
+    const cards = [snap, cloak, jab].slice(0, count);
     const step = transitionStage({ ...base, hero: { ...state.hero, abilities: cards } }, {
-      type: 'PICK_POWER', choiceIndex: -1, legalPowerSlots,
+      type: 'PICK_POWER', choiceIndex: -1, legalPowerSlots: productivePowerSlots,
     });
     assert.equal(step.kind, 'ignored');
     if (step.kind === 'ignored') assert.equal(step.reason, 'keep_requires_full_loadout');
   }
 
-  const full = [snap, cloak, jab, off];
+  const full = [snap, cloak, jab];
   const keep = transitionStage({ ...base, hero: { ...state.hero, abilities: full } }, {
-    type: 'PICK_POWER', choiceIndex: -1, replaceSlotIndex: 2, legalPowerSlots,
+    type: 'PICK_POWER', choiceIndex: -1, replaceSlotIndex: 2, legalPowerSlots: productivePowerSlots,
   });
   assert.equal(keep.kind, 'advanced');
   if (keep.kind === 'advanced') {
@@ -321,15 +321,15 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
   }
 
   // Matching color forces the matching slot even with open slots or a full tray.
-  const matchingOffers = [createAbility('snap_shot_star'), createAbility('cover_gold'), createAbility('deadeye_star')];
+  const matchingOffers = [createAbility('dynamite_toss_tonic'), createAbility('cover_dynamite'), createAbility('dynamite_toss_star')];
   for (const cards of [[snap, cloak], full]) {
     const game = { ...base, hero: { ...state.hero, abilities: cards }, pendingPowers: matchingOffers };
-    const auto = transitionStage(game, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots });
+    const auto = transitionStage(game, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots: productivePowerSlots });
     assert.equal(auto.kind, 'advanced');
     if (auto.kind === 'advanced') assert.equal(auto.slot, 0);
     for (const badSlot of [1, 2, 3, -1, NaN, 0.5]) {
       const step = transitionStage(game, {
-        type: 'PICK_POWER', choiceIndex: 0, replaceSlotIndex: badSlot, legalPowerSlots,
+        type: 'PICK_POWER', choiceIndex: 0, replaceSlotIndex: badSlot, legalPowerSlots: productivePowerSlots,
       });
       assert.equal(step.kind, 'ignored', `matching slot ${badSlot}`);
       if (step.kind === 'ignored') assert.equal(step.reason, 'invalid_slot');
@@ -338,11 +338,11 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
 
   // New color fills the next open slot and rejects replacing an occupied slot while space remains.
   const openGame = { ...base, hero: { ...state.hero, abilities: [snap, cloak] } };
-  const append = transitionStage(openGame, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots });
+  const append = transitionStage(openGame, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots: productivePowerSlots });
   assert.equal(append.kind, 'advanced');
   if (append.kind === 'advanced') assert.equal(append.slot, 2);
   const badAppend = transitionStage(openGame, {
-    type: 'PICK_POWER', choiceIndex: 0, replaceSlotIndex: 0, legalPowerSlots,
+    type: 'PICK_POWER', choiceIndex: 0, replaceSlotIndex: 0, legalPowerSlots: productivePowerSlots,
   });
   assert.equal(badAppend.kind, 'ignored');
   if (badAppend.kind === 'ignored') assert.equal(badAppend.reason, 'invalid_slot');
@@ -352,10 +352,10 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
     ...base,
     hero: {
       ...state.hero,
-      abilities: [createAbility('deadeye_star'), jab, off, createAbility('firecracker')],
+      abilities: [createAbility('dynamite_toss_tonic'), jab, off],
     },
   };
-  const defaultPick = transitionStage(fullNewColor, { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots });
+  const defaultPick = transitionStage(fullNewColor, { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots: productivePowerSlots });
   assert.equal(defaultPick.kind, 'advanced');
   if (defaultPick.kind === 'advanced') assert.equal(defaultPick.slot, 1);
   const tiePick = transitionStage(
@@ -363,21 +363,21 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
       ...fullNewColor,
       hero: {
         ...state.hero,
-        abilities: [createAbility('deadeye_star'), off, createAbility('firecracker'), snap],
+        abilities: [createAbility('dynamite_toss_tonic'), off, jab],
       },
     },
-    { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots },
+    { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots: productivePowerSlots },
   );
   assert.equal(tiePick.kind, 'advanced');
   if (tiePick.kind === 'advanced') assert.equal(tiePick.slot, 1);
   const explicit = transitionStage(fullNewColor, {
-    type: 'PICK_POWER', choiceIndex: 1, replaceSlotIndex: 3, legalPowerSlots,
+    type: 'PICK_POWER', choiceIndex: 1, replaceSlotIndex: 2, legalPowerSlots: productivePowerSlots,
   });
   assert.equal(explicit.kind, 'advanced');
-  if (explicit.kind === 'advanced') assert.equal(explicit.slot, 3);
-  for (const badSlot of [-1, 4, NaN, 2.5]) {
+  if (explicit.kind === 'advanced') assert.equal(explicit.slot, 2);
+  for (const badSlot of [-1, 3, NaN, 2.5]) {
     const step = transitionStage(fullNewColor, {
-      type: 'PICK_POWER', choiceIndex: 1, replaceSlotIndex: badSlot, legalPowerSlots,
+      type: 'PICK_POWER', choiceIndex: 1, replaceSlotIndex: badSlot, legalPowerSlots: productivePowerSlots,
     });
     assert.equal(step.kind, 'ignored');
   }
@@ -420,9 +420,9 @@ test('live combat entry points cover 4->5->6 bounty and power progression, suppo
   startEncounter(5);
   state.hero.lv = 5;
   state.hero.abilities = [
-    createAbility('snap_shot'),
-    createAbility('snap_shot_boost_maxHp'),
-    createAbility('sawed_off_gold'),
+    createAbility('firecracker'),
+    createAbility('firecracker_boost_maxHp'),
+    createAbility('sawed_off_dynamite'),
   ];
   state.hero.powerBonuses.cactus = 0.2;
   applyDuelBoost(state.hero.abilities[1]);
@@ -439,8 +439,8 @@ test('live combat entry points cover 4->5->6 bounty and power progression, suppo
   assert.equal(state.hero.provisionalHp, 0);
   assert.equal(trace.filter(t => t === `save:${RUN_KEY}`).length, 1, 'power draft saves offers exactly once');
 
-  const goldIdx = state.pendingPowers.findIndex(p => p.color === 'gold');
-  const pickIdx = goldIdx >= 0 ? goldIdx : 0;
+  const redIdx = state.pendingPowers.findIndex(p => p.color === 'dynamite');
+  const pickIdx = redIdx >= 0 ? redIdx : 0;
   const pickedColor = state.pendingPowers[pickIdx].color;
   const offersBefore = state.pendingPowers.map(p => p.id);
   const saveBefore = readSave(RUN_KEY);
@@ -476,16 +476,16 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
 
   // 99 -> 100: bounty draft then level 100 campaign victory.
   startEncounter(99);
-  state.hero.abilities = [createAbility('snap_shot')];
+  state.hero.abilities = [createAbility('firecracker')];
   await winCurrentEncounter();
   assert.equal(state.phase, 'bounty_draft');
   chooseBounty(0);
   assert.equal(state.encounter, 100);
   assert.equal(state.stage, 20);
-  state.hero.powerBonuses.gold = 0.1;
+  state.hero.powerBonuses.dynamite = 0.1;
   await winCurrentEncounter();
   assert.equal(state.phase, 'victory');
-  assert.equal(state.hero.powerBonuses.gold, 0, 'level 100 win resets stage 20 support even at cap');
+  assert.equal(state.hero.powerBonuses.dynamite, 0, 'level 100 win resets stage 20 support even at cap');
   assert.equal(readSave(RUN_KEY), null);
   assert.deepEqual(loadHighScores().map(s => s.level), [100]);
 
@@ -494,10 +494,10 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   startNewGame();
   state.maxLevelCap = 3;
   startEncounter(3);
-  state.hero.powerBonuses.gold = 0.2;
+  state.hero.powerBonuses.dynamite = 0.2;
   await winCurrentEncounter();
   assert.equal(state.phase, 'victory');
-  assert.equal(state.hero.powerBonuses.gold, 0.2);
+  assert.equal(state.hero.powerBonuses.dynamite, 0.2);
   assert.equal(state.pendingBounties.length, 0);
   assert.equal(readSave(RUN_KEY), null);
   assert.deepEqual(loadHighScores(), []);
@@ -507,7 +507,7 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   startNewGame();
   state.maxLevelCap = 5;
   startEncounter(5);
-  state.hero.powerBonuses.gold = 0.3;
+  state.hero.powerBonuses.dynamite = 0.3;
   await winCurrentEncounter();
   assert.equal(state.phase, 'victory');
   assert.deepEqual(state.hero.powerBonuses, createPowerBonuses());
@@ -522,9 +522,11 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   state.hero.powerBonuses.star = 0.15;
   state.hero.hp = 1;
   state.turn = 'enemy';
-  const enemyShot = createAbility('snap_shot');
+  const enemyShot = createAbility('firecracker');
   enemyShot.current = enemyShot.max;
   state.enemies[0].abilities = [enemyShot];
+  state.board = Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r * 3 + c * 2) % TILE_TYPES.length]));
   await fireReadyAbilities();
   assert.equal(state.phase, 'defeat');
   assert.equal(state.hero.powerBonuses.star, 0.15);
@@ -549,20 +551,20 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
 });
 
 test('live fireReadyAbilities expires support at the 19->20 stage boundary', async () => {
-  for (const [level, expectedPhase, expectedGold] of [
+  for (const [level, expectedPhase, expectedRed] of [
     [19, 'bounty_draft', 0.2],
     [20, 'power_draft', 0],
   ] as const) {
     resetHarness();
     startNewGame();
-    state.hero.abilities = [createAbility('snap_shot'), createAbility('sawed_off_gold')];
+    state.hero.abilities = [createAbility('firecracker'), createAbility('sawed_off_dynamite')];
     startEncounter(level);
-    state.hero.powerBonuses.gold = 0.1;
+    state.hero.powerBonuses.dynamite = 0.1;
     state.enemies.forEach((e, i) => { e.hp = i === 0 ? 1 : 0; });
-    state.hero.abilities[0].current = 6;
+    state.hero.abilities[0].current = 7;
     state.hero.abilities[1].current = 7;
     await fireReadyAbilities();
     assert.equal(state.phase, expectedPhase);
-    assert.equal(state.hero.powerBonuses.gold, expectedGold, `level ${level}`);
+    assert.equal(state.hero.powerBonuses.dynamite, expectedRed, `level ${level}`);
   }
 });

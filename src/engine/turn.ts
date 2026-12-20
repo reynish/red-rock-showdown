@@ -59,7 +59,8 @@ export type TurnWrite =
   | { type: 'clearSelection' }
   | { type: 'turn'; value: TurnSide }
   | { type: 'ap'; value: number }
-  | { type: 'pendingExtraTurn'; value: boolean };
+  | { type: 'pendingExtraTurn'; value: boolean }
+  | { type: 'tickWeak'; side: TurnSide };
 
 export type TurnEffect =
   | ({ type: 'swap' | 'invalidSwap' | 'reverseSwap' } & SwapCoords)
@@ -205,6 +206,7 @@ export function transitionTurn(current: TurnState, event: TurnEvent): TurnTransi
         accepted: true,
         next: { step: 'handoff', side, combo: 0, earnedExtraTurn: false, swap: null },
         operations: [
+          write({ type: 'tickWeak', side: event.side }),
           write({ type: 'turn', value: side }),
           write({ type: 'ap', value: 1 }),
           effect({ type: 'switchTurn' }),

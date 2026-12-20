@@ -30,16 +30,17 @@ test('restored powers retain charge, execute against the saved target and apply 
   state.hero.lv = 66;
   state.hero.abilities.push(createAbility('dust_cloak_boost_maxHp'));
   state.hero.abilities[0].current = 4;
-  state.hero.powerBonuses.gold = 0.25;
+  state.hero.powerBonuses.dynamite = 0.25;
   state.hero.bountyHealPct = 35;
   state.hero.shield = 80;
+  state.gold = 65;
+  state.goldEarnedThisEncounter = 12;
   applyDuelBoost(state.hero.abilities[1]);
   const hunter = state.enemies[1];
-  const baseAtk = hunter.atk;
+  hunter.abilities = [createAbility('gatling_volley_star')];
   hunter.abilities[0].current = 3;
   applyDuelBoost(hunter.abilities[0], hunter);
-  const boostedAtk = hunter.atk;
-  state.enemyPowerBonuses.gold = 0.22;
+  state.enemyPowerBonuses.dynamite = 0.22;
   state.targetEnemyId = hunter.id;
   state.ap = 2;
   state.speedMult = 2;
@@ -51,23 +52,29 @@ test('restored powers retain charge, execute against the saved target and apply 
   assert.equal(state.speedMult, 2);
   assert.equal(state.hero.bountyHealPct, 35);
   assert.equal(state.hero.shield, 80);
+  assert.equal(state.gold, 65);
+  assert.equal(state.goldEarnedThisEncounter, 12);
   assert.equal(state.targetEnemyId, hunter.id);
   assert.equal(state.hero.abilities[0].current, 4);
   const restored = state.enemies[1];
   assert.equal(restored.abilities[0].current, 3);
-  assert.equal(state.enemyPowerBonuses.gold, 0.22);
+  assert.equal(state.enemyPowerBonuses.dynamite, 0.22);
+  restored.hp = restored.maxHp = 500;
+  state.board = Array.from({ length: 7 }, (_, r) =>
+    Array.from({ length: 8 }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
   await state.hero.abilities[0].execute();
-  assert.equal(restored.hp, hunter.hp - Math.round(18 * 1.65 * 1.25));
+  assert.equal(restored.hp, 500 - Math.round(4 * 4 * 1.25));
   await state.hero.abilities[1].execute();
   await restored.abilities[0].execute({ caster: restored });
-  assert.equal(restored.atk, boostedAtk);
-  assert.equal(state.hero.shield, 80 - Math.round(boostedAtk * 2.35));
+  assert.equal(restored.shield, Math.round(60 * hunter.abilityMult));
   assert.equal(state.hero.maxHp, 210);
   assert.equal(state.hero.provisionalHp, 30);
   clearDuelBoosts();
   assert.equal(state.hero.maxHp, 180);
   assert.equal(state.hero.hp, 180);
-  assert.equal(restored.atk, baseAtk);
+  assert.equal(restored.shield, Math.round(60 * hunter.abilityMult), 'shield persists until next encounter entry');
+  startEncounter(67);
+  assert.equal(state.hero.shield, 0);
 });
 
 test('bounty drafts preserve the exact offer order and working reward effects', () => {
@@ -92,13 +99,17 @@ test('power drafts preserve the exact offer order and working card effects', asy
   state.isBusy = true;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   state.targetEnemyId = null;
-  const ids = ['dust_cloak', 'sawed_off_gold', 'spur_jab'];
+  const ids = ['dust_cloak', 'sawed_off_dynamite', 'spur_jab'];
   state.pendingPowers = ids.map(createAbility);
+  state.gold = 80;
+  state.powerDraftRerolls = 1;
   reload();
   assert.equal(state.phase, 'power_draft');
   assert.deepEqual(state.pendingPowers.map(p => p.id), ids);
+  assert.equal(state.gold, 80);
+  assert.equal(state.powerDraftRerolls, 1);
   await state.pendingPowers[1].execute();
-  assert.equal(state.hero.powerBonuses.gold, 0.10);
+  assert.equal(state.hero.powerBonuses.dynamite, 0.10);
 });
 
 test('corrupt, incompatible or incomplete checkpoints are rejected without changing the game', () => {

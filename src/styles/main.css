@@ -426,6 +426,17 @@ body {
 }
 #encounter-pips { grid-row: 2; justify-content: center; }
 #next-power { grid-area: 3 / 1; font: 12px/1.15 Oswald, sans-serif; color: #ffe296; }
+#gold-wallet {
+  grid-area: 3 / 2;
+  justify-self: end;
+  font: bold 11px/1.15 Oswald, sans-serif;
+  color: #fde047;
+  background: #3b2508;
+  border: 1px solid #ca8a04;
+  border-radius: 4px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
 #hero-turn-tag {
   grid-area: 1 / 2 / 4;
   color: #baf4ff;

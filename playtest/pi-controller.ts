@@ -11,7 +11,7 @@ import type {
   TurnActionResult,
 } from './types';
 
-export type PlaytestAction = 'move' | 'tmove' | 'target' | 'pick' | 'swap' | 'state';
+export type PlaytestAction = 'move' | 'tmove' | 'target' | 'pick' | 'reroll' | 'swap' | 'state';
 
 export interface NewRunParams {
   includeBoard?: boolean;
@@ -156,6 +156,10 @@ export function createPlaytestToolController(
         case 'pick': {
           const idx = params.index ?? 0;
           res = active.stepDraftChoice(idx, params.replaceSlot);
+          break;
+        }
+        case 'reroll': {
+          res = active.stepReroll();
           break;
         }
         case 'swap': {
