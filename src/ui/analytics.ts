@@ -1,3 +1,5 @@
+import { GAME_VERSION } from '../version';
+import { loadHighScores } from '../engine/scores';
 import { GAME_LEVEL_CAP, type GameState } from '../types';
 
 const container = 'GTM-TRRKX62P';
@@ -42,19 +44,32 @@ export function initWebAnalytics(browser: WebPage, production: boolean): void {
   }
 }
 
+// Only send the top completed level and its validated release, never the
+// score history, dates, board, player identifiers or other saved data.
+function report(event: 'game_open' | 'post_score', params: Record<string, string | number>): void {
+  try {
+    const best = loadHighScores()[0];
+    page?.gtag?.('event', event, {
+      send_to: 'G-80ZRS73GD6',
+      game_version: GAME_VERSION,
+      ...params,
+      ...(best && { high_score: best.level, high_score_game_version: best.gameVersion }),
+    });
+  } catch {
+    // Analytics must never interrupt gameplay.
+  }
+}
+
+export function reportGameOpen(run: GameState, resumed: boolean): void {
+  if (!page || run.instantMode || run.maxLevelCap !== null) return;
+  report('game_open', { run_start: resumed ? 'resumed' : 'fresh' });
+}
+
 export function reportRunEnd(run: GameState): void {
   if (!page || run.instantMode || run.maxLevelCap !== null || reportedHero === run.hero) return;
   if (run.phase !== 'defeat' && !(run.phase === 'victory' && run.encounter === GAME_LEVEL_CAP)) return;
 
   // startNewGame creates a fresh hero, including after a same-score replay.
   reportedHero = run.hero;
-  try {
-    page.gtag?.('event', 'post_score', {
-      send_to: 'G-80ZRS73GD6',
-      score: run.encounter,
-      run_outcome: run.phase,
-    });
-  } catch {
-    // A failed analytics callback must not interfere with the end modal.
-  }
+  report('post_score', { score: run.encounter, run_outcome: run.phase });
 }

@@ -105,6 +105,7 @@ test('ENTER emits ordered match-entry resets without owning stage derivation or 
     { type: 'CLEAR_OFFERS' },
     { type: 'RESET_ENEMY_SUPPORT' },
     { type: 'RESET_HERO_SHIELD_AND_CHARGE' },
+    { type: 'RESET_ENCOUNTER_GOLD' },
     { type: 'SPAWN_WAVE', encounter: 6 },
     { type: 'FOCUS_FIRST_ENEMY' },
     { type: 'INIT_BOARD' },
@@ -198,8 +199,8 @@ test('match ENTER writes combined with stage entry match live startEncounter res
   state.hero.bountyHealPct = 25;
   state.hero.hp = 95;
   state.hero.shield = 40;
-  state.hero.powerBonuses.gold = 0.15;
-  state.hero.abilities = ['snap_shot', 'dust_cloak', 'sawed_off', 'spur_jab'].map(createAbility);
+  state.hero.powerBonuses.dynamite = 0.15;
+  state.hero.abilities = ['firecracker', 'dust_cloak', 'sawed_off'].map(createAbility);
   state.hero.abilities[0].current = 4;
   state.hero.abilities[1].current = 6;
   applyDuelBoost(createAbility('dust_cloak_boost_maxHp'));
@@ -223,8 +224,8 @@ test('match ENTER writes combined with stage entry match live startEncounter res
   assert.equal(state.hero.provisionalHp, 0);
   assert.deepEqual(state.hero.powerBonuses, createPowerBonuses());
   assert.deepEqual(state.enemyPowerBonuses, createPowerBonuses());
-  assert.deepEqual(state.hero.abilities.map(card => card.current), [0, 0, 0, 0]);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot', 'dust_cloak', 'sawed_off', 'spur_jab']);
+  assert.deepEqual(state.hero.abilities.map(card => card.current), [0, 0, 0]);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['firecracker', 'dust_cloak', 'sawed_off']);
 
   clearDuelBoosts();
   applyDuelBoost(createAbility('dust_cloak_boost_maxHp'));
@@ -245,7 +246,7 @@ test('match ENTER writes combined with stage entry match live startEncounter res
   assert.equal(state.selected, null);
   assert.equal(state.hero.shield, 0);
   assert.equal(state.hero.provisionalHp, 0);
-  assert.deepEqual(state.hero.abilities.map(card => card.current), [0, 0, 0, 0]);
+  assert.deepEqual(state.hero.abilities.map(card => card.current), [0, 0, 0]);
 });
 
 test('live stage boundaries 4->5->6, 95->96, and 99->100 reset stage support only when the stage changes', () => {
@@ -256,10 +257,10 @@ test('live stage boundaries 4->5->6, 95->96, and 99->100 reset stage support onl
     [99, 100, false],
   ] as const) {
     startEncounter(from);
-    state.hero.powerBonuses.gold = 0.22;
+    state.hero.powerBonuses.dynamite = 0.22;
     startEncounter(to);
     assert.equal(state.stage, stageForEncounter(to), `${from}->${to} stage`);
-    assert.equal(state.hero.powerBonuses.gold, resets ? 0 : 0.22, `${from}->${to} support`);
+    assert.equal(state.hero.powerBonuses.dynamite, resets ? 0 : 0.22, `${from}->${to} support`);
     assert.ok(findMatches().matchedList.length === 0 && findAllValidMoves().length > 0);
   }
 });
@@ -292,6 +293,7 @@ test('standalone fireReadyAbilities ends combat on a win, stripping provisional 
   startEncounter(1);
   const writes = test.mock.method(window.localStorage, 'setItem');
   applyDuelBoost(createAbility('dust_cloak_boost_maxHp'));
+  state.hero.shield = 18;
   assert.equal(state.hero.provisionalHp, 30);
   state.enemies[0].hp = 1;
   state.hero.abilities[0].current = state.hero.abilities[0].max;
@@ -302,6 +304,7 @@ test('standalone fireReadyAbilities ends combat on a win, stripping provisional 
   assert.equal(state.hero.provisionalHp, 0);
   assert.equal(state.hero.maxHp, 180);
   assert.equal(state.hero.boostedCards.size, 0);
+  assert.equal(state.hero.shield, 0);
   assert.equal(state.pendingBounties.length, 3);
   const runWrites = () => writes.mock.calls.filter(call => call.arguments[0] === RUN_KEY).length;
   assert.equal(runWrites(), 1);
@@ -315,12 +318,14 @@ test('standalone fireReadyAbilities ends combat on a win, stripping provisional 
 
 test('standalone fireReadyAbilities ends combat on a loss, including simultaneous KO and fifth-level defeat', async () => {
   startEncounter(5);
-  state.hero.powerBonuses.gold = 0.15;
-  const enemyCard = createAbility('snap_shot');
+  state.hero.powerBonuses.dynamite = 0.15;
+  const enemyCard = createAbility('firecracker');
   state.enemies[0].abilities = [enemyCard];
   enemyCard.current = enemyCard.max;
   state.turn = 'enemy';
   state.hero.hp = 1;
+  state.board = Array.from({ length: 7 }, (_, r) =>
+    Array.from({ length: 8 }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
 
   await fireReadyAbilities();
   assert.equal(state.phase, 'defeat');
@@ -345,15 +350,15 @@ test('fifth-level win resets stage support before draft while permanent upgrades
   state.hero.lv = 5;
   state.hero.atk = 30;
   state.hero.hp = 80;
-  state.hero.powerBonuses.gold = 0.22;
-  applyDuelBoost(createAbility('snap_shot_boost_atk'));
+  state.hero.powerBonuses.dynamite = 0.22;
+  applyDuelBoost(createAbility('firecracker_boost_atk'));
   assert.equal(state.hero.atk, 34);
   state.enemies.forEach((enemy, index) => { enemy.hp = index === 0 ? 1 : 0; });
   state.hero.abilities[0].current = state.hero.abilities[0].max;
 
   await fireReadyAbilities();
   assert.equal(state.phase, 'power_draft');
-  assert.equal(state.hero.powerBonuses.gold, 0, 'stage support cleared on fifth win');
+  assert.equal(state.hero.powerBonuses.dynamite, 0, 'stage support cleared on fifth win');
   assert.equal(state.hero.atk, 30, 'duel ATK boost removed');
   assert.equal(state.hero.hp, 80);
   assert.equal(state.pendingPowers.length, 3);
@@ -373,14 +378,15 @@ test('fifth-level win resets stage support before draft while permanent upgrades
   assert.equal(state.encounter, 6);
   assert.equal(state.hero.lv, 6);
   assert.equal(state.hero.atk, 30);
-  assert.equal(state.hero.powerBonuses.gold, 0);
+  assert.equal(state.hero.powerBonuses.dynamite, 0);
 });
 
-test('pre-change v1 combat and draft checkpoints round-trip with derived stage and authoritative player side', () => {
+test('v2 combat and draft checkpoints round-trip with derived stage and authoritative player side', () => {
   startEncounter(6);
   state.hero.lv = 6;
   state.hero.hp = 120;
-  state.hero.powerBonuses.gold = 0.10;
+  state.hero.powerBonuses.dynamite = 0.10;
+  state.gold = 45;
   state.ap = 2;
   const combatRaw = encodeCheckpoint(state);
   const combat = decodeCheckpoint(combatRaw);
@@ -411,14 +417,17 @@ test('pre-change v1 combat and draft checkpoints round-trip with derived stage a
   state.targetEnemyId = null;
   state.phase = 'power_draft';
   state.isBusy = true;
-  state.pendingPowers = ['dust_cloak', 'sawed_off_gold', 'spur_jab'].map(createAbility);
+  state.pendingPowers = ['dust_cloak', 'sawed_off_dynamite', 'spur_jab'].map(createAbility);
+  state.powerDraftRerolls = 1;
   const powerRaw = encodeCheckpoint(state);
   const power = decodeCheckpoint(powerRaw);
   assert.ok(power);
   assert.equal(power.stage, 1);
   assert.equal(power.phase, 'power_draft');
   assert.equal(power.isBusy, true);
-  assert.deepEqual(power.pendingPowers.map(card => card.id), ['dust_cloak', 'sawed_off_gold', 'spur_jab']);
+  assert.equal(power.gold, 45);
+  assert.equal(power.powerDraftRerolls, 1);
+  assert.deepEqual(power.pendingPowers.map(card => card.id), ['dust_cloak', 'sawed_off_dynamite', 'spur_jab']);
   assert.equal(encodeCheckpoint({ ...state, ...power }), powerRaw);
 });
 

@@ -40,7 +40,7 @@ test('capped healing leaves three distinct usable choices', () => {
   state.hero.bountyHealPct = 95;
   pick('saloon_tonic');
   assert.equal(state.hero.bountyHealPct, 100);
-  assert.equal(state.hero.abilities[0].max, 6);
+  assert.equal(state.hero.abilities[0].max, 7);
   assert.deepEqual(rollBountyChoices().map((r) => r.id).sort(),
     ['hollow_points', 'iron_constitution', 'iron_sights']);
 });

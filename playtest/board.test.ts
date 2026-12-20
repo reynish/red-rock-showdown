@@ -62,7 +62,7 @@ test('clearing level five offers three powers and advances after selection', asy
   assert.equal(state.phase, 'power_draft');
   assert.equal(new Set(state.pendingPowers.map(a => a.id)).size, 3);
   const selected = state.pendingPowers[0];
-  const slot = selected.color === 'gold' ? 0 : 1;
+  const slot = selected.color === 'dynamite' ? 0 : 1;
   choosePower(0);
   assert.equal(state.hero.abilities[slot], selected);
   assert.equal(state.encounter, 6);

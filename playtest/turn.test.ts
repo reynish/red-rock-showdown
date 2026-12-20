@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createAbility } from '../src/data/abilities';
 import { findAllValidMoves, findMatches } from '../src/engine/board';
 import { attemptSwap, startNewGame } from '../src/engine/combat';
+import { onCombatEffect } from '../src/engine/effects';
 import { state } from '../src/engine/state';
 import { readSave } from '../src/engine/storage';
 import {
@@ -188,6 +189,7 @@ test('SETTLED without extras switches sides and assigns AP 1', () => {
     assert.equal(decision.next.step, 'handoff');
     assert.equal(decision.next.side, expected);
     assert.deepEqual(decision.operations, [
+      { kind: 'write', type: 'tickWeak', side },
       { kind: 'write', type: 'turn', value: expected },
       { kind: 'write', type: 'ap', value: 1 },
       { kind: 'effect', type: 'switchTurn' },
@@ -410,7 +412,20 @@ test('live attemptSwap covers invalid reversal, awaited enemy turn, single save,
   const shot = state.hero.abilities[0];
   shot.current = shot.max;
   scenario();
-  await attemptSwap(0, 2, 0, 3);
+  state.hero.shield = 18;
+  state.hero.status.shieldSource = 'sawed_off';
+  const expired: unknown[] = [];
+  const unsubscribe = onCombatEffect(event => {
+    if (event.type === 'shieldExpired') expired.push(event);
+  });
+  try {
+    await attemptSwap(0, 2, 0, 3);
+  } finally {
+    unsubscribe();
+  }
+  assert.deepEqual(expired, [
+    { type: 'shieldExpired', side: 'player', casterId: 'hero', cardId: 'sawed_off', amount: 18 },
+  ]);
   assert.equal(state.phase, 'bounty_draft');
   assert.equal(shot.current, shot.max, 'lethal skull ends combat before ready cards fire');
 });
@@ -484,7 +499,6 @@ test('both player and enemy chain extra turns through AP 4 and saturate while st
   state.ap = 1;
   state.hero.hp = state.hero.maxHp = 50000;
   const spur = createAbility('spur_jab');
-  spur.max = 3;
   state.enemies[0].abilities = [spur];
   const offsets = [0, 2, 1, 0, 2, 1, 0];
   const fillers: TileType[] = ['tonic', 'gold', 'dynamite', 'cactus'];
@@ -504,7 +518,12 @@ test('both player and enemy chain extra turns through AP 4 and saturate while st
   state.board[5][7] = 'skull';
   state.board[6].splice(4, 4, 'skull', 'skull', 'gold', 'skull');
   assert.equal(findMatches().matchedList.length, 0);
-  Math.random = safeRefillRandom();
+  const fallback = safeRefillRandom();
+  let starRefill = 0;
+  const starCycle: TileType[] = ['star', 'tonic', 'gold', 'cactus'];
+  Math.random = () => state.turn === 'enemy'
+    ? TILE_TYPES.indexOf(starCycle[starRefill++ % starCycle.length]) / TILE_TYPES.length
+    : fallback();
   const result = await session.stepSwap(6, 6, 6, 7);
   assert.equal(result.ok, true);
   assert.ok(

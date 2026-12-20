@@ -1,6 +1,8 @@
+import { GAME_VERSION } from '../src/version';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createStarterAbilities } from '../src/data/abilities';
+import { BOUNTY_REWARDS } from '../src/data/bounties';
+import { createAbility, createStarterAbilities } from '../src/data/abilities';
 import { bootGame, fireReadyAbilities, playAgain, resetGame, startEncounter, startNewGame } from '../src/engine/combat';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
 import { loadHighScores, recordHighScore } from '../src/engine/scores';
@@ -26,10 +28,18 @@ const SCORES_KEY = 'deadeye_high_scores';
 const storage = new Map<string, string>();
 const trace: string[] = [];
 
-// Frozen pre-change version-1 checkpoints produced by encodeCheckpoint on main.
-const V1_COMBAT = '{"version":1,"encounter":7,"phase":"combat","ap":2,"speedMult":2,"board":[["gold","tonic","dynamite","tonic","tonic","skull","skull","star"],["gold","dynamite","star","star","skull","cactus","gold","tonic"],["dynamite","star","cactus","gold","gold","cactus","gold","cactus"],["dynamite","tonic","cactus","tonic","star","tonic","star","dynamite"],["gold","dynamite","gold","star","star","skull","gold","gold"],["skull","tonic","gold","gold","cactus","skull","gold","dynamite"],["gold","dynamite","tonic","cactus","skull","gold","tonic","star"]],"enemyPowerBonuses":{"gold":0,"star":0,"cactus":0,"tonic":0.1,"dynamite":0},"targetEnemyId":"enemy-7-omsy","hero":{"lv":7,"hp":210,"maxHp":210,"atk":18,"shield":12,"abilityMult":1,"defense":0,"provisionalHp":30,"abilities":[{"id":"snap_shot","current":4},{"id":"dust_cloak_boost_maxHp","current":0}],"boostedCards":["dust_cloak_boost_maxHp"],"bountyHealPct":20,"powerBonuses":{"gold":0.1,"star":0,"cactus":0,"tonic":0,"dynamite":0}},"enemies":[{"lv":7,"hp":75,"maxHp":75,"atk":12,"shield":0,"abilityMult":1,"defense":0,"provisionalHp":0,"abilities":[{"id":"snap_shot_boost_atk","current":3}],"boostedCards":["snap_shot_boost_atk"],"id":"enemy-7-omsy"},{"lv":7,"hp":69,"maxHp":69,"atk":8,"shield":0,"abilityMult":1,"defense":0,"provisionalHp":0,"abilities":[{"id":"sawed_off","current":0}],"boostedCards":[],"id":"enemy-7-edlm"}],"pendingBounties":[],"pendingPowers":[]}';
-const V1_BOUNTY = '{"version":1,"encounter":4,"phase":"bounty_draft","ap":1,"speedMult":2,"board":[["tonic","dynamite","dynamite","gold","tonic","gold","cactus","star"],["gold","star","cactus","gold","gold","skull","tonic","skull"],["star","star","gold","dynamite","tonic","gold","star","star"],["skull","tonic","skull","tonic","dynamite","skull","gold","tonic"],["cactus","star","skull","star","gold","gold","cactus","cactus"],["cactus","star","tonic","dynamite","star","skull","gold","star"],["gold","cactus","cactus","gold","gold","cactus","skull","skull"]],"enemyPowerBonuses":{"gold":0,"star":0,"cactus":0,"tonic":0,"dynamite":0},"targetEnemyId":null,"hero":{"lv":4,"hp":180,"maxHp":180,"atk":18,"shield":0,"abilityMult":1,"defense":0,"provisionalHp":0,"abilities":[{"id":"snap_shot","current":0}],"boostedCards":[],"bountyHealPct":15,"powerBonuses":{"gold":0,"star":0,"cactus":0,"tonic":0,"dynamite":0}},"enemies":[{"lv":4,"hp":0,"maxHp":64,"atk":7,"shield":0,"abilityMult":1,"defense":0,"provisionalHp":0,"abilities":[],"boostedCards":[],"id":"enemy-4-i6u3"},{"lv":4,"hp":0,"maxHp":53,"atk":7,"shield":0,"abilityMult":1,"defense":0,"provisionalHp":0,"abilities":[],"boostedCards":[],"id":"enemy-4-5mbm"}],"pendingBounties":["saloon_tonic","iron_sights","iron_constitution"],"pendingPowers":[]}';
-const V1_POWER = '{"version":1,"encounter":5,"phase":"power_draft","ap":1,"speedMult":2,"board":[["cactus","star","skull","tonic","gold","skull","skull","gold"],["skull","dynamite","tonic","dynamite","skull","tonic","tonic","skull"],["cactus","star","star","tonic","cactus","dynamite","tonic","dynamite"],["star","star","dynamite","gold","star","star","dynamite","tonic"],["gold","gold","star","gold","tonic","tonic","cactus","gold"],["gold","dynamite","skull","tonic","cactus","tonic","star","star"],["skull","cactus","star","dynamite","tonic","gold","gold","skull"]],"enemyPowerBonuses":{"gold":0,"star":0,"cactus":0,"tonic":0,"dynamite":0},"targetEnemyId":null,"hero":{"lv":5,"hp":180,"maxHp":180,"atk":18,"shield":0,"abilityMult":1,"defense":0,"provisionalHp":0,"abilities":[{"id":"snap_shot","current":0}],"boostedCards":[],"bountyHealPct":15,"powerBonuses":{"gold":0,"star":0,"cactus":0,"tonic":0,"dynamite":0}},"enemies":[{"lv":5,"hp":0,"maxHp":89,"atk":9,"shield":0,"abilityMult":1,"defense":0,"provisionalHp":0,"abilities":[],"boostedCards":[],"id":"enemy-5-9ii3"},{"lv":5,"hp":0,"maxHp":65,"atk":7,"shield":0,"abilityMult":1,"defense":0,"provisionalHp":0,"abilities":[],"boostedCards":[],"id":"enemy-5-p1eu"}],"pendingBounties":[],"pendingPowers":["dust_cloak","sawed_off_gold","spur_jab"]}';
+function currentFixtures() {
+  startEncounter(7);
+  const combat = encodeCheckpoint(state);
+  startEncounter(4);
+  state.enemies.forEach(enemy => { enemy.hp = 0; });
+  const bounty = encodeCheckpoint({ ...state, phase: 'bounty_draft', pendingBounties: BOUNTY_REWARDS.slice(0, 3) });
+  startEncounter(5);
+  state.enemies.forEach(enemy => { enemy.hp = 0; });
+  const power = encodeCheckpoint({ ...state, phase: 'power_draft', gold: 51, powerDraftRerolls: 1,
+    pendingPowers: ['dust_cloak', 'sawed_off_dynamite', 'spur_jab'].map(createAbility) });
+  return { combat, bounty, power };
+}
 
 function resetHarness(seed = 42): void {
   let s = seed;
@@ -240,10 +250,11 @@ test('BOOT resumes valid checkpoints and starts fresh on missing save or NEW/REP
     assert.ok(!effectTypes.includes('RECORD_HIGH_SCORE') && !effectTypes.includes('REPORT_RUN_END'));
   }
 
+  const { combat, bounty, power } = currentFixtures();
   for (const [raw, resumeAt, showReward] of [
-    [V1_COMBAT, 'player_ready', false],
-    [V1_BOUNTY, 'await_bounty', true],
-    [V1_POWER, 'await_power', true],
+    [combat, 'player_ready', false],
+    [bounty, 'await_bounty', true],
+    [power, 'await_power', true],
   ] as const) {
     const restored = decodeCheckpoint(raw);
     assert.ok(restored);
@@ -378,65 +389,33 @@ test('MATCH_ENDED and planRunEnd route terminal outcomes, cap clears and score s
   }
 });
 
-test('fixed v1 combat and draft fixtures resume without rerolls, double boosts or extra saves and round-trip', () => {
-  for (const [raw, phase, resumeAt] of [
-    [V1_COMBAT, 'combat', 'player_ready'],
-    [V1_BOUNTY, 'bounty_draft', 'await_bounty'],
-    [V1_POWER, 'power_draft', 'await_power'],
-  ] as const) {
-    state.bestEncounter = 3;
-    state.maxLevelCap = 15;
-    state.instantMode = true;
-    state.speedMult = 1;
-    storage.set(RUN_KEY, raw);
-    trace.length = 0;
-
-    const step = machineBoot();
-    assert.equal(step.kind, 'resumed');
-    if (step.kind !== 'resumed') continue;
-    assert.equal(step.resumeAt, resumeAt);
-    assert.equal(state.encounter, JSON.parse(raw).encounter);
-    assert.equal(state.phase, phase);
-    assert.equal(state.maxLevelCap, 15, 'runtime cap stays external');
-    assert.equal(state.instantMode, true, 'instant mode stays external');
-    assert.equal(state.bestEncounter, JSON.parse(raw).encounter);
-    assert.equal(state.isBusy, phase !== 'combat');
-    assert.equal(state.turn, 'player');
-    assert.equal(state.pendingExtraTurn, false);
-    assert.equal(state.selected, null);
-    assert.equal(readSave(RUN_KEY), raw, 'resume does not rewrite or reroll the checkpoint');
-    assert.equal(trace.filter(t => t === `save:${RUN_KEY}`).length, 0);
-
-    if (phase === 'combat') {
-      const saved = JSON.parse(raw);
-      assert.equal(state.hero.maxHp, 210);
-      assert.equal(state.hero.hp, 210);
-      assert.equal(state.hero.provisionalHp, 30);
-      assert.deepEqual([...state.hero.boostedCards.keys()], ['dust_cloak_boost_maxHp']);
-      assert.equal(state.enemies[0].atk, 12, 'enemy ATK boost already included once');
-      assert.equal(state.targetEnemyId, saved.targetEnemyId);
-      assert.ok(state.enemies.some(e => e.id === state.targetEnemyId && e.hp > 0));
-    } else {
-      assert.ok(state.enemies.every(e => e.hp === 0));
-      assert.equal(state.targetEnemyId, null);
-      assert.ok(trace.includes(`reward:${phase}`));
-    }
-
-    // Round-trip the resumed state through encode -> decode -> encode with identical v1 data.
-    const encoded = encodeCheckpoint(state);
-    const decodedAgain = decodeCheckpoint(encoded);
-    assert.ok(decodedAgain);
-    assert.deepEqual(JSON.parse(encodeCheckpoint({ ...state, ...decodedAgain })), JSON.parse(raw));
+test('a different release, missing game version or obsolete schema starts fresh and preserves records', () => {
+  const saved = JSON.parse(currentFixtures().power);
+  storage.set(SCORES_KEY, JSON.stringify([{ level: 17, date: '2026-01-01' }]));
+  state.bestEncounter = 30;
+  for (const patch of [{ gameVersion: '0.0.1' }, { gameVersion: undefined }, { version: 1 }]) {
+    storage.set(RUN_KEY, JSON.stringify({ ...saved, ...patch }));
+    assert.equal(bootGame(), false);
+    assert.equal(state.encounter, 1);
+    assert.equal(state.gold, 0);
+    assert.deepEqual(state.hero.abilities.map(card => card.id), ['firecracker']);
+    assert.equal(state.pendingPowers.length, 0);
+    assert.equal(state.bestEncounter, 30);
+    assert.equal(loadHighScores()[0].gameVersion, 'unknown');
+    assert.equal(JSON.parse(storage.get(RUN_KEY)!).gameVersion, GAME_VERSION);
   }
 });
 
 test('machine boot matches real bootGame across saves, corrupt data and blocked storage', () => {
-  for (const raw of [V1_COMBAT, V1_BOUNTY, V1_POWER]) {
+  for (const raw of Object.values(currentFixtures())) {
+    assert.equal(JSON.parse(raw).gameVersion, GAME_VERSION);
     startNewGame();
     storage.set(RUN_KEY, raw);
     state.bestEncounter = 2;
     const realOk = bootGame();
     assert.equal(realOk, true);
+    assert.equal(readSave(RUN_KEY), raw);
+    assert.equal(encodeCheckpoint(state), raw);
     const realSnap = snapshotRun();
 
     resetHarness();
@@ -509,7 +488,7 @@ test('live resetGame and playAgain enforce phase and busy guards and abandon wit
   assert.equal(state.hero.atk, 18);
   assert.equal(state.hero.bountyHealPct, 15);
   assert.equal(state.hero.abilityMult, 1);
-  assert.deepEqual(state.hero.abilities.map(c => c.id), ['snap_shot']);
+  assert.deepEqual(state.hero.abilities.map(c => c.id), ['firecracker']);
   assert.equal(state.bestEncounter, 12);
   assert.equal(state.maxLevelCap, 15);
   assert.equal(state.speedMult, 2);
@@ -526,7 +505,7 @@ test('live resetGame and playAgain enforce phase and busy guards and abandon wit
     playAgain();
     assert.equal(state.encounter, 1);
     assert.equal(state.phase, 'combat');
-    assert.deepEqual(state.hero.abilities.map(c => c.id), ['snap_shot']);
+    assert.deepEqual(state.hero.abilities.map(c => c.id), ['firecracker']);
     assert.equal(state.bestEncounter, 100);
     assert.equal(readSave(SCORES_KEY), scoresBefore);
   }
@@ -632,7 +611,7 @@ test('real end modal PLAY AGAIN button restarts via run machine with one score a
     startEncounter(8);
     state.enemies.forEach((e, i) => { e.hp = i === 0 ? 1 : 0; });
     state.hero.abilities[0].execute = async () => { state.hero.hp = 0; };
-    state.hero.abilities[0].current = 6;
+    state.hero.abilities[0].current = state.hero.abilities[0].max;
     await fireReadyAbilities();
     assert.equal(state.phase, 'defeat');
     assert.equal(queue.length, baseEvents + 1);
@@ -690,7 +669,7 @@ test('real terminal runs record scores and analytics once for uncapped endings a
       if (lost) state.hero.hp = 0;
       else state.enemies.forEach(e => { e.hp = 0; });
     };
-    state.hero.abilities[0].current = 6;
+    state.hero.abilities[0].current = state.hero.abilities[0].max;
     const beforeEvents = queue.length;
     await fireReadyAbilities();
     const terminal = level === 100 || lost;

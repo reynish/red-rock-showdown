@@ -1,3 +1,4 @@
+import { draw } from '../engine/random';
 import { powerIcon } from '../graphics/powers';
 import { TILE_SVG } from '../graphics/tiles';
 import { state } from '../engine/state';
@@ -47,7 +48,7 @@ export function rollBountyChoices(count = 3): BountyReward[] {
     ({ id }) => id !== 'saloon_tonic' || state.hero.bountyHealPct < 100,
   );
   for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(draw('bounty') * (i + 1));
     const tmp = pool[i];
     pool[i] = pool[j];
     pool[j] = tmp;

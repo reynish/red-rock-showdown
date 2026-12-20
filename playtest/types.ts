@@ -1,4 +1,5 @@
-import type { AbilityColor, AbilityTier, GamePhase, HeroAbility } from '../src/types';
+import type { AbilityColor, AbilityTier, GamePhase, HeroAbility, StatusEffects } from '../src/types';
+import type { RealizedSummary } from './ability-score';
 
 export type BaselinePolicyName = 'heuristic' | 'random';
 export type TierPreference = 'any' | 'tier1' | 'tier2' | 'tier3';
@@ -59,6 +60,10 @@ export interface StateSnapshot {
   stage: number;
   phase: GamePhase;
   turnNumber: number;
+  gold: number;
+  goldEarnedThisEncounter: number;
+  powerDraftRerolls: number;
+  rerollPrice: number;
   hero: {
     lv: number;
     hp: number;
@@ -69,6 +74,7 @@ export interface StateSnapshot {
     provisionalHp: number;
     bountyHealPct: number;
     abilityMult: number;
+    status: StatusEffects;
     powerBonuses: Record<AbilityColor, number>;
     powers: (PowerSnapshot & { slot: number })[];
   };
@@ -84,6 +90,7 @@ export interface StateSnapshot {
     defense: number;
     provisionalHp: number;
     abilityMult: number;
+    status: StatusEffects;
     isTarget: boolean;
     abilities: PowerSnapshot[];
   }[];
@@ -124,6 +131,12 @@ export interface RunTelemetry {
   bountiesPicked: string[];
   hpByLevelStart: Record<number, number>;
   turnsPerLevel: Record<number, number>;
+  goldWallet: number;
+  goldEarned: number;
+  goldCapped: number;
+  rerolls: number;
+  goldSpentOnRerolls: number;
+  realized: RealizedSummary;
 }
 
 export interface BatchSimReport {
@@ -133,7 +146,7 @@ export interface BatchSimReport {
   tierPreference: TierPreference;
   wins: number;
   capClears: number;
-  capClearRate: number;
+  capClearRate: number | null;
   turnLimitTruncations: number;
   seed: number | null;
   maxTurnsPerLevel: number;
@@ -145,12 +158,20 @@ export interface BatchSimReport {
     capClears: number;
     turnLimitTruncations: number;
   }>;
-  winRate: number;
+  winRate: number | null;
   avgLevelReached: number;
   avgTurnsPerRun: number;
   deathsByLevel: Record<number, number>;
-  survivalRateByLevel: Record<number, number>;
+  survivalRateByLevel: Record<number, number | null>;
   powerPickCounts: Record<string, number>;
   powerWinCounts: Record<string, number>;
+  totalGoldEarned: number;
+  totalGoldCapped: number;
+  totalRerolls: number;
+  totalGoldSpentOnRerolls: number;
+  draftsReached: number;
+  runOutcomes: { outcome: 'win' | 'death' | 'capClear' | 'turnLimit'; finalLevel: number }[];
+  runsAffordingFirstReroll: number;
+  avgUsefulPer10Swaps: number;
   summaryText: string;
 }

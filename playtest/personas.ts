@@ -1,4 +1,4 @@
-import { legalPowerSlots } from '../src/data/abilities';
+import { productivePowerSlots } from '../src/data/abilities';
 import { MAX_HERO_POWERS, type AbilityColor, type HeroAbility } from '../src/types';
 import type { HeuristicWeights } from './types';
 
@@ -27,9 +27,9 @@ export function gemBonus(persona: Persona, color: AbilityColor, enemies: number)
   switch (persona) {
     case 'Generalist': return 0;
     case 'Synergy Hunter': return ['star', 'tonic', 'dynamite'].includes(color) ? 18 : 0;
-    case 'Time Bomb': return color === 'star' ? 26 : color === 'dynamite' ? 20 : 0;
-    case 'Echo Chamber': return color === 'tonic' ? 12 * enemies : color === 'star' ? 18 : 0;
-    case 'Survivalist': return color === 'cactus' ? 24 : 0;
+    case 'Time Bomb': return color === 'dynamite' ? 26 : color === 'star' ? 18 : 0;
+    case 'Echo Chamber': return color === 'dynamite' ? 8 * enemies : color === 'star' ? 18 : 0;
+    case 'Survivalist': return color === 'cactus' || color === 'tonic' ? 24 : 0;
   }
 }
 
@@ -41,27 +41,29 @@ interface DraftPreferences {
 }
 
 // Score each possible loadout, retaining the tray when no offer improves it.
+// Independent heuristic: does not read diagnostic ability scores.
 function value(persona: Persona, cards: HeroAbility[], preferences: DraftPreferences) {
   const directColors = new Set(cards.filter(a => a.hasDirectEffect).map(a => a.color));
   const sourceColors = new Set(cards.map(a => a.color));
+  const hasSustain = cards.some(a => a.hasDirectEffect && (a.color === 'cactus' || a.color === 'tonic'));
   const preferredColor = persona === 'Time Bomb' ? 'dynamite'
-    : persona === 'Echo Chamber' ? 'tonic'
+    : persona === 'Echo Chamber' ? 'star'
     : persona === 'Survivalist' ? 'cactus' : undefined;
-  let score = sourceColors.size * 10;
+  let score = sourceColors.size * 10 + (hasSustain ? 18 : 0);
   for (const card of cards) {
-    const weight = card.color === 'cactus' ? preferences.defense ?? 1 : preferences.offense ?? 1;
+    const defensive = card.color === 'cactus' || card.color === 'tonic';
+    const weight = defensive ? preferences.defense ?? 1 : preferences.offense ?? 1;
     if (card.hasDirectEffect) {
-      const direct = { gold: 20, star: 42, cactus: 36, tonic: 37, dynamite: 33 }[card.color];
+      const direct = { star: 38, cactus: 34, tonic: 31, dynamite: 33 }[card.color];
       score += (direct + card.tier * 8) * weight;
       score += 12 * Math.log1p(preferences.bonuses?.[card.color] ?? 0);
       if (card.color === preferredColor) score += 24;
     }
     if (card.boost) {
-      const defensive = card.boost.stat === 'maxHp' || card.boost.stat === 'defense';
-      const boostWeight = defensive ? preferences.defense ?? 1 : preferences.offense ?? 1;
-      // A multiplier cannot help a tray with no direct effects.
+      const isDefensiveBoost = card.boost.stat === 'maxHp' || card.boost.stat === 'defense';
+      const boostWeight = isDefensiveBoost ? preferences.defense ?? 1 : preferences.offense ?? 1;
       if (card.boost.stat !== 'abilityMult' || directColors.size) {
-        score += (defensive && persona === 'Survivalist' ? 38 : 24) * boostWeight;
+        score += (isDefensiveBoost && persona === 'Survivalist' ? 38 : 24) * boostWeight;
       }
     }
     if (card.support) {
@@ -86,7 +88,7 @@ export function personaDraft(
   let highest = full ? value(persona, cards, preferences) : -Infinity;
   offers.forEach((card, choiceIndex) => {
     if (preferences.accept && !preferences.accept(card)) return;
-    const slots = legalPowerSlots(cards, card.color);
+    const slots = productivePowerSlots(cards, card);
     for (const slot of slots) {
       const next = [...cards];
       next[slot] = card;

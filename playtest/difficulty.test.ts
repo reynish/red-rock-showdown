@@ -8,7 +8,7 @@ test('introductory enemies use reduced stats and standard power costs', () => {
   const brawler = makeEnemy('brawler', 5);
   assert.deepEqual([brawler.hp, brawler.atk], [89, 9]);
   const brute = makeEnemy('brute', 10);
-  assert.deepEqual([brute.maxHp, brute.atk, brute.abilities[0].max], [117, 10, 6]);
+  assert.deepEqual([brute.maxHp, brute.atk, brute.abilities[0].max], [117, 10, 7]);
 });
 
 test('boss stats interpolate before rounding and accelerate in the second half', () => {

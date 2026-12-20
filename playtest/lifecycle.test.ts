@@ -127,11 +127,13 @@ test('boot, swap validation, awaited enemy turn and mid-resolution checkpoint bo
 test('draft routing, constrained power replacement, stage crossing and cap clear replay through real entry points', async () => {
   startNewGame();
   startEncounter(4);
+  state.hero.shield = 18;
   state.hero.hp = 1;
   state.enemies.forEach((enemy, index) => { enemy.hp = index === 0 ? 1 : 0; });
   state.hero.abilities[0].current = state.hero.abilities[0].max;
   await fireReadyAbilities();
   assert.equal(state.phase, 'bounty_draft');
+  assert.equal(JSON.parse(storage.get(RUN_KEY)!).hero.shield, 0);
 
   state.pendingBounties = [BOUNTY_REWARDS[1], BOUNTY_REWARDS[0], BOUNTY_REWARDS[2]];
   chooseBounty(0);
@@ -145,9 +147,9 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.notDeepEqual(state.board, afterBountyBoard, 'turn authority resets to player_ready after bounty pick');
 
   state.turn = 'player';
-  state.hero.powerBonuses.gold = 0.22;
+  state.hero.powerBonuses.dynamite = 0.22;
   applyDuelBoost(createAbility('dust_cloak_boost_maxHp'));
-  state.hero.abilities = ['snap_shot', 'dust_cloak'].map(createAbility);
+  state.hero.abilities = ['firecracker', 'dust_cloak'].map(createAbility);
   state.hero.abilities[0].current = state.hero.abilities[0].max;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   await fireReadyAbilities();
@@ -155,7 +157,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.deepEqual(state.hero.powerBonuses, createPowerBonuses());
   assert.equal(state.hero.provisionalHp, 0);
 
-  state.pendingPowers = [createAbility('snap_shot_star'), createAbility('sawed_off'), createAbility('spur_jab')];
+  state.pendingPowers = [createAbility('dynamite_toss_tonic'), createAbility('sawed_off'), createAbility('spur_jab')];
   const offers = state.pendingPowers.map(card => card.id);
   choosePower(0, 1);
   assert.equal(state.phase, 'power_draft');
@@ -163,7 +165,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   choosePower(0);
   assert.equal(state.encounter, 6);
   assert.equal(state.stage, 2);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot_star', 'dust_cloak']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss_tonic', 'dust_cloak']);
   const afterPowerBoard = structuredClone(state.board);
   const afterPowerSwap = findFirstLegalSwap();
   assert.ok(afterPowerSwap);
@@ -186,7 +188,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.equal(state.phase, 'combat');
   assert.equal(state.maxLevelCap, 6);
   assert.equal(state.bestEncounter, best);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['firecracker']);
 });
 
 test('uncapped defeat records one score and settings confirmation resets without scoring', async () => {
@@ -196,7 +198,7 @@ test('uncapped defeat records one score and settings confirmation resets without
   state.speedMult = 2;
   state.enemies.forEach(enemy => { enemy.hp = 500; });
   state.hero.hp = 1;
-  const enemyShot = createAbility('snap_shot');
+  const enemyShot = createAbility('firecracker');
   enemyShot.current = enemyShot.max;
   state.enemies[0].abilities = [enemyShot];
   state.turn = 'enemy';
@@ -381,18 +383,18 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   state.phase = 'power_draft';
   state.isBusy = true;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
-  state.hero.abilities = ['snap_shot', 'dust_cloak'].map(createAbility);
-  state.pendingPowers = [createAbility('snap_shot_star'), createAbility('sawed_off'), createAbility('spur_jab')];
+  state.hero.abilities = ['firecracker', 'dust_cloak'].map(createAbility);
+  state.pendingPowers = [createAbility('dynamite_toss_tonic'), createAbility('sawed_off'), createAbility('spur_jab')];
 
   const dialog = Object.assign(new EventTarget(), {
     returnValue: '', setAttribute() {}, showModal() {}, remove() {},
   });
-  let pickListener: (() => void) | undefined;
+  let pickListener: ((event: Pick<MouseEvent, 'detail'>) => void) | undefined;
   const pickButton = {
     dataset: { replaceSlot: '0' },
     classList: { add() {}, remove() {}, toggle() {} },
     setAttribute() {},
-    addEventListener: (_: string, fn: () => void) => { pickListener = fn; },
+    addEventListener: (_: string, fn: NonNullable<typeof pickListener>) => { pickListener = fn; },
   };
   const content = {
     innerHTML: '',
@@ -421,12 +423,12 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   let picked = -1;
   showPowerDraftModal(state.pendingPowers, (index) => { picked = index; });
   assert.ok(pickListener);
-  pickListener!();
+  pickListener({ detail: 0 });
   dialog.returnValue = 'cancel';
   dialog.dispatchEvent(new Event('close'));
   assert.equal(picked, -1);
   assert.equal(state.phase, 'power_draft');
-  assert.deepEqual(state.pendingPowers.map(card => card.id), ['snap_shot_star', 'sawed_off', 'spur_jab']);
+  assert.deepEqual(state.pendingPowers.map(card => card.id), ['dynamite_toss_tonic', 'sawed_off', 'spur_jab']);
 });
 
 function installControlledTimers(t: test.TestContext) {

@@ -128,7 +128,7 @@ test('heuristic target selection ignores false 40 HP lethal under 10% defense an
       provisionalHp: 0,
       abilityMult: 1,
       boostedCards: new Map(),
-      abilities: [createAbility('snap_shot'), createAbility('snap_shot')],
+      abilities: [createAbility('spur_jab'), createAbility('firecracker')],
     };
     threat.abilities.forEach((ab) => {
       ab.current = 5;
@@ -168,25 +168,25 @@ test('heuristic target selection ignores false 40 HP lethal under 10% defense an
 
 test('a full draft rejects the wrong slot and defaults to replacing the matching color', () => {
   const session = new HeadlessPlaytestSession({ maxLevel: 100 });
-  state.hero.abilities = ['spur_jab', 'snap_shot', 'dust_cloak', 'sawed_off'].map(createAbility);
+  state.hero.abilities = ['spur_jab', 'firecracker', 'dust_cloak'].map(createAbility);
   state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('snap_shot_star')];
+  state.pendingPowers = [createAbility('dynamite_toss_tonic')];
   assert.equal(session.stepDraftChoice(0, 0).ok, false);
   assert.equal(state.phase, 'power_draft');
   assert.equal(session.stepDraftChoice(0).ok, true);
   assert.deepEqual(state.hero.abilities.map(card => card.id),
-    ['spur_jab', 'snap_shot_star', 'dust_cloak', 'sawed_off']);
+    ['spur_jab', 'dynamite_toss_tonic', 'dust_cloak']);
 });
 
 test('a matching color replaces its slot before the tray is full and leaves room for another color', () => {
   const session = new HeadlessPlaytestSession({ maxLevel: 100 });
   state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('snap_shot_star')];
+  state.pendingPowers = [createAbility('dynamite_toss_tonic')];
   assert.equal(session.stepDraftChoice(0, 1).ok, false);
   assert.equal(session.stepDraftChoice(0, 0).ok, true);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot_star']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss_tonic']);
   state.phase = 'power_draft';
   state.pendingPowers = [createAbility('spur_jab')];
   assert.equal(session.stepDraftChoice(0).ok, true);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['snap_shot_star', 'spur_jab']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss_tonic', 'spur_jab']);
 });

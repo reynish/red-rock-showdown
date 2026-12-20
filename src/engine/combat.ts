@@ -1,9 +1,9 @@
 import { SoundFX } from '../audio/sound-fx';
 import {
-  applyPowerSupport,
   createStarterAbilities,
-  legalPowerSlots,
+  productivePowerSlots,
   rollPowerDraftChoices,
+  applyPowerSupport,
 } from '../data/abilities';
 import { rollBountyChoices } from '../data/bounties';
 import { getEncounterWave, makeEnemy } from '../data/enemies';
@@ -19,9 +19,20 @@ import {
   renderTopHUD,
   updateTurnBadges,
 } from '../ui/hud';
-import { hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
-import { calculateSkullHit, dealDamageToEnemy, dealDamageToHero } from './actions';
+import {
+  hideModal,
+  showBountyModal,
+  showEndModal,
+  showPowerDraftModal,
+} from '../ui/modals';
+import {
+  awardGoldForPlayerTiles,
+  calculateSkullHit,
+  dealDamageToEnemy,
+  dealDamageToHero,
+} from './actions';
 import { decodeCheckpoint, encodeCheckpoint } from './checkpoint';
+import { emitCombatEffect } from './effects';
 import { findLivingEnemy, transitionMatch, type MatchWrite } from './match';
 import { recordHighScore } from './scores';
 import { readSave, writeSave } from './storage';
@@ -54,6 +65,7 @@ import {
 import {
   applyDuelBoost,
   clearDuelBoosts,
+  clearShieldWithEvent,
   createHero,
   createPowerBonuses,
   currentResolutionEpoch,
@@ -74,11 +86,12 @@ function resetTurnAuthority(): void {
 }
 
 function saveRun(): void {
-  if (typeof window !== 'undefined') writeSave(RUN_KEY, encodeCheckpoint(state));
+  if (typeof window === 'undefined') return;
+  writeSave(RUN_KEY, encodeCheckpoint(state));
 }
 
 function showReward(): void {
-  if (state.phase === 'power_draft') showPowerDraftModal(state.pendingPowers, choosePower);
+  if (state.phase === 'power_draft') showPowerDraftModal(state.pendingPowers, choosePower, rerollPowerDraft);
   if (state.phase === 'bounty_draft') showBountyModal(state.pendingBounties, chooseBounty);
 }
 
@@ -122,15 +135,19 @@ function applyMatchWrite(write: MatchWrite): void {
     case 'CLEAR_OFFERS':
       state.pendingBounties = [];
       state.pendingPowers = [];
+      state.powerDraftRerolls = 0;
       break;
     case 'RESET_ENEMY_SUPPORT':
       state.enemyPowerBonuses = createPowerBonuses();
       break;
     case 'RESET_HERO_SHIELD_AND_CHARGE':
-      state.hero.shield = 0;
+      clearShieldWithEvent(state.hero, 'hero', 'player');
       state.hero.abilities.forEach(ability => {
         ability.current = 0;
       });
+      break;
+    case 'RESET_ENCOUNTER_GOLD':
+      state.goldEarnedThisEncounter = 0;
       break;
     case 'SPAWN_WAVE':
       state.enemies = getEncounterWave(write.encounter).map(key => makeEnemy(key, write.encounter));
@@ -166,8 +183,21 @@ function applyStageWrites(writes: readonly StageWrite[]): void {
         saveBestEncounter(write.encounter);
         break;
       case 'ROLL_OFFERS':
-        if (write.draft === 'power') state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
-        else state.pendingBounties = rollBountyChoices(3);
+        if (write.draft === 'power') {
+          state.powerDraftRerolls = 0;
+          state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
+        } else {
+          state.pendingBounties = rollBountyChoices(3);
+        }
+        break;
+      case 'SPEND_GOLD':
+        state.gold -= write.amount;
+        break;
+      case 'SET_POWER_REROLLS':
+        state.powerDraftRerolls = write.count;
+        break;
+      case 'SET_POWER_OFFERS':
+        state.pendingPowers = write.offers;
         break;
       case 'APPLY_BOUNTY':
         write.bounty.apply();
@@ -245,10 +275,14 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
         break;
       case 'CREATE_FRESH_HERO':
         state.hero = createHero(createStarterAbilities());
+        state.gold = 0;
+        state.goldEarnedThisEncounter = 0;
+        state.powerDraftRerolls = 0;
         break;
       case 'CLEAR_OFFERS':
         state.pendingBounties = [];
         state.pendingPowers = [];
+        state.powerDraftRerolls = 0;
         break;
       case 'ENTER_ENCOUNTER':
         startEncounter(effect.encounter);
@@ -296,6 +330,8 @@ function activeCards(): { card: HeroAbility; caster?: Enemy }[] {
     .flatMap(caster => caster.abilities.map(card => ({ card, caster })));
 }
 
+// Only the active side charges, and only equipped colours gain charge. Gold tiles
+// and unowned colours never charge the player.
 export function chargeMatchedCards(counts: Partial<Record<TileType, number>>): void {
   for (const { card } of activeCards()) {
     card.current += counts[card.color] ?? 0;
@@ -303,15 +339,27 @@ export function chargeMatchedCards(counts: Partial<Record<TileType, number>>): v
 }
 
 export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Promise<void> {
-  // Each card fires once per pass. Desperado can ready earlier slots or allies.
+  // Each card fires once per pass; newly charged cards fire in the next pass.
   let pending = activeCards();
   while (pending.length && epoch === currentResolutionEpoch()) {
     const ready = pending.filter(({ card }) => card.current >= card.max);
     if (!ready.length) break;
     pending = pending.filter(({ card }) => card.current < card.max);
-    // Credit the entire side's simultaneous support and fresh duel boosts before any direct effect.
     for (const { card, caster } of ready) {
+      const overflowWasted = Math.max(0, card.current - (2 * card.max - 1));
       card.current = Math.min(card.max - 1, card.current - card.max);
+      emitCombatEffect({
+        type: 'cast',
+        side: caster ? 'enemy' : 'player',
+        casterId: caster ? caster.id : 'hero',
+        cardId: card.id,
+        baseId: card.baseId,
+        color: card.color,
+        tier: card.tier,
+        cost: card.max,
+        overflowWasted,
+        encounter: state.encounter,
+      });
       applyPowerSupport(card, caster);
       applyDuelBoost(card, caster);
     }
@@ -326,6 +374,21 @@ export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Prom
       if (epoch !== currentResolutionEpoch()) return;
       await wait(220);
       if (epoch !== currentResolutionEpoch() || checkEncounterEnd()) return;
+    }
+  }
+}
+
+function tickWeak(side: 'player' | 'enemy'): void {
+  const actors = side === 'player'
+    ? [{ actor: state.hero, casterId: 'hero' }]
+    : state.enemies.filter(enemy => enemy.hp > 0).map(enemy => ({ actor: enemy, casterId: enemy.id }));
+  for (const { actor, casterId } of actors) {
+    if (actor.status.weakTurns <= 0) continue;
+    actor.status.weakTurns -= 1;
+    if (actor.status.weakTurns === 0) {
+      emitCombatEffect({ type: 'statusExpired', side, casterId, cardId: actor.status.weakSource, status: 'weak' });
+      actor.status.weakAmount = 0;
+      actor.status.weakSource = null;
     }
   }
 }
@@ -352,6 +415,9 @@ async function applyTurnOperations(
           break;
         case 'pendingExtraTurn':
           state.pendingExtraTurn = op.value;
+          break;
+        case 'tickWeak':
+          tickWeak(op.side);
           break;
       }
       continue;
@@ -431,14 +497,27 @@ async function runTurnChain(epoch: number): Promise<void> {
       await wait(matchMs);
       if (epoch !== currentResolutionEpoch()) return;
 
+      if (state.turn === 'player' && counts.gold) {
+        const { gained, capped } = awardGoldForPlayerTiles(counts.gold);
+        emitCombatEffect({ type: 'gold', side: 'player', tilesCleared: counts.gold, goldGained: gained, capped });
+      }
+
       if (counts.skull) {
         SoundFX.gunshot();
         if (state.turn === 'player') {
-          dealDamageToEnemy(getTargetEnemy(), calculateSkullHit(state.hero.atk, counts.skull, activeTurn.combo));
+          dealDamageToEnemy(getTargetEnemy(), calculateSkullHit(state.hero.atk, counts.skull, activeTurn.combo), {
+            origin: 'skull',
+            caster: state.hero,
+            combo: activeTurn.combo,
+          });
         } else {
           const living = state.enemies.filter(enemy => enemy.hp > 0);
           const avgAtk = living.reduce((sum, enemy) => sum + enemy.atk, 0) / Math.max(1, living.length);
-          dealDamageToHero(calculateSkullHit(avgAtk, counts.skull, activeTurn.combo));
+          dealDamageToHero(calculateSkullHit(avgAtk, counts.skull, activeTurn.combo), {
+            origin: 'skull',
+            caster: living[0],
+            combo: activeTurn.combo,
+          });
         }
       }
 
@@ -565,12 +644,30 @@ export function choosePower(
     type: 'PICK_POWER',
     choiceIndex,
     replaceSlotIndex,
-    legalPowerSlots,
+    legalPowerSlots: productivePowerSlots,
   });
   if (step.kind === 'advanced') {
     resetTurnAuthority();
     applyStageWrites(step.writes);
   }
+}
+
+export function rerollPowerDraft(): boolean {
+  const step = transitionStage(state, {
+    type: 'REROLL_POWER',
+    rollOffers: (owned, excludeIds) => rollPowerDraftChoices(owned, { excludeIds }),
+  });
+  if (step.kind !== 'rerolled') return false;
+  emitCombatEffect({
+    type: 'reroll',
+    encounter: state.encounter,
+    price: step.price,
+    rerollIndex: step.rerollIndex,
+    previousIds: step.previousIds,
+    offerIds: step.offerIds,
+  });
+  applyStageWrites(step.writes);
+  return true;
 }
 
 export function chooseBounty(index: number): void {

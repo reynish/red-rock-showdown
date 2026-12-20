@@ -210,11 +210,8 @@ export function transitionRun(game: GameState, event: RunEvent): RunTransition {
       const { restored } = event;
       const saveBest = restored.encounter > game.bestEncounter ? restored.encounter : null;
       const resumeAt: ResumePoint =
-        restored.phase === 'bounty_draft'
-          ? 'await_bounty'
-          : restored.phase === 'power_draft'
-            ? 'await_power'
-            : 'player_ready';
+        restored.phase === 'bounty_draft' ? 'await_bounty' :
+        restored.phase === 'power_draft' ? 'await_power' : 'player_ready';
       const effects: ResumeEffect[] = [{ type: 'ASSIGN_RESTORED', restored }];
       if (saveBest !== null) effects.push({ type: 'SAVE_BEST', encounter: saveBest });
       effects.push({ type: 'RENDER_GAME' });

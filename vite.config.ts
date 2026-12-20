@@ -16,7 +16,10 @@ function gameVersion(): string {
   return [major, minor, git('rev-list', '--count', 'HEAD')].join('.');
 }
 
+const release = gameVersion();
+
 export default defineConfig({
+  define: { __GAME_VERSION__: JSON.stringify(release) },
   base: './',
   plugins: [tailwindcss(), {
     name: 'offline-game',
@@ -36,7 +39,7 @@ export default defineConfig({
   }, {
     name: 'game-version',
     transformIndexHtml() {
-      const content = gameVersion();
+      const content = release;
       console.log('Red Rock Redemption v' + content);
       return [{ tag: 'meta', attrs: { name: 'game-version', content } }];
     },

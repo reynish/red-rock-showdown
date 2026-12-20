@@ -34,6 +34,7 @@ export type MatchWrite =
   | { type: 'CLEAR_OFFERS' }
   | { type: 'RESET_ENEMY_SUPPORT' }
   | { type: 'RESET_HERO_SHIELD_AND_CHARGE' }
+  | { type: 'RESET_ENCOUNTER_GOLD' }
   | { type: 'SPAWN_WAVE'; encounter: number }
   | { type: 'FOCUS_FIRST_ENEMY' }
   | { type: 'INIT_BOARD' }
@@ -71,6 +72,7 @@ export function transitionMatch(game: MatchGameView, event: MatchEvent): MatchTr
           { type: 'CLEAR_OFFERS' },
           { type: 'RESET_ENEMY_SUPPORT' },
           { type: 'RESET_HERO_SHIELD_AND_CHARGE' },
+          { type: 'RESET_ENCOUNTER_GOLD' },
           { type: 'SPAWN_WAVE', encounter: event.encounter },
           { type: 'FOCUS_FIRST_ENEMY' },
           { type: 'INIT_BOARD' },

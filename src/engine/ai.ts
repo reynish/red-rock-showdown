@@ -1,9 +1,10 @@
+import { draw } from './random';
 import type { CandidateMove, TileType } from '../types';
 import { state } from './state';
 
 export function pickBestEnemyMove(moves: CandidateMove[]): CandidateMove {
-  const cards = state.enemies.filter(enemy => enemy.hp > 0)
-    .flatMap(enemy => enemy.abilities.map(card => ({ enemy, card })));
+  const living = state.enemies.filter(enemy => enemy.hp > 0);
+  const cards = living.flatMap(enemy => enemy.abilities.map(card => ({ enemy, card })));
   const directColors = new Set(cards.filter(({ card }) => card.hasDirectEffect)
     .map(({ card }) => card.color));
 
@@ -27,11 +28,17 @@ export function pickBestEnemyMove(moves: CandidateMove[]): CandidateMove {
       if (helpsAlly) score += 8;
       if (freshBoost) score += card.boost?.stat === 'maxHp' && enemy.hp < enemy.maxHp / 2 ? 45 : 25;
       if (!card.hasDirectEffect) continue;
-      if (card.color === 'star') score += 70;
-      else if (card.color === 'cactus') score += enemy.hp < enemy.maxHp * 0.7 ? 40 : 12;
-      else score += 30 * enemy.abilityMult * (1 + state.enemyPowerBonuses[card.color]);
+      if (card.color === 'star') {
+        score += 55;
+      } else if (card.color === 'cactus') {
+        score += enemy.hp < enemy.maxHp * 0.7 ? 45 : 8;
+      } else if (card.color === 'tonic') {
+        score += (enemy.shield === 0 ? 35 : 18) * (1 + state.enemyPowerBonuses[card.color]);
+      } else {
+        score += 22 * living.length * enemy.abilityMult * (1 + state.enemyPowerBonuses[card.color]);
+      }
     }
-    score += Math.random() * 2;
+    score += draw('enemy') * 2;
     if (score > bestScore) {
       bestScore = score;
       best = move;
