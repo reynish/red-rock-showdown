@@ -424,7 +424,7 @@ function sampleTargetTier(): AbilityTier {
   return 3;
 }
 
-export function legalPowerSlots(cards: HeroAbility[], color: AbilityColor): number[] {
+export function legalPowerSlots(cards: readonly Pick<HeroAbility, 'color'>[], color: AbilityColor): number[] {
   const matching = cards.findIndex(card => card.color === color);
   if (matching >= 0) return [matching];
   return cards.length < MAX_HERO_POWERS ? [cards.length] : cards.map((_, index) => index);
