@@ -1,9 +1,10 @@
+import { powerAmount } from '../engine/power-amount';
 import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
 import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea } from '../engine/actions';
 import { applyDuelBoost, currentResolutionEpoch, getTargetEnemy, state } from '../engine/state';
 import { MAX_HERO_POWERS } from '../types';
-import type { AbilityColor, AbilityTier, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
+import type { AbilityColor, AbilityTier, DirectScaling, Enemy, HeroAbility, PowerBoost, PowerSupport } from '../types';
 import { showCallout, spawnFloatText, triggerEnemyCast, triggerHeroCast } from '../ui/fx';
 import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
 
@@ -37,18 +38,13 @@ function powerBonuses(caster?: Enemy): Record<AbilityColor, number> {
   return caster ? state.enemyPowerBonuses : state.hero.powerBonuses;
 }
 
-interface DirectEffect {
+interface DirectEffect extends DirectScaling {
   id: string;
   name: string;
   color: AbilityColor;
   tier: AbilityTier;
   max: number;
   desc: string;
-  damage?: number;
-  healFraction?: number;
-  shield?: number;
-  spillDamage?: number;
-  allyCharge?: number;
   blastSize?: 2 | 3;
 }
 
@@ -287,13 +283,13 @@ async function executeDirectEffect(
   epoch = currentResolutionEpoch(),
 ): Promise<void> {
   const actor = caster ?? state.hero;
-  const multiplier = actor.abilityMult * (1 + powerBonuses(caster)[base.color]);
+  const bonus = powerBonuses(caster)[base.color];
 
   if (base.color === 'cactus') {
     SoundFX.heal();
-    const heal = Math.round(actor.maxHp * (base.healFraction ?? 0) * multiplier);
+    const heal = powerAmount(actor.maxHp * (base.healFraction ?? 0), actor.abilityMult, bonus);
     actor.hp = Math.min(actor.maxHp, actor.hp + heal);
-    actor.shield += Math.round((base.shield ?? 0) * multiplier);
+    actor.shield += powerAmount((base.shield ?? 0), actor.abilityMult, bonus);
     spawnFloatText(caster ? `enemy-wrap-${caster.id}` : 'hero-stage', `+${heal} HP`, 'text-emerald-300');
     if (caster) renderEnemies();
     else renderHeroHUD();
@@ -303,7 +299,7 @@ async function executeDirectEffect(
   if (base.color === 'dynamite') SoundFX.boom();
   else SoundFX.gunshot();
 
-  const damage = Math.round(actor.atk * (base.damage ?? 0) * multiplier);
+  const damage = powerAmount(actor.atk * (base.damage ?? 0), actor.abilityMult, bonus);
   if (caster) {
     dealDamageToHero(damage);
   } else if (base.color === 'tonic') {
@@ -312,7 +308,7 @@ async function executeDirectEffect(
     const target = getTargetEnemy();
     dealDamageToEnemy(target, damage);
     if (base.spillDamage && target && target.hp <= 0) {
-      dealDamageToEnemy(getTargetEnemy(), Math.round(actor.atk * base.spillDamage * multiplier));
+      dealDamageToEnemy(getTargetEnemy(), powerAmount(actor.atk * base.spillDamage, actor.abilityMult, bonus));
     }
   }
 
@@ -373,6 +369,9 @@ export function createAbility(id: string): HeroAbility {
   const card: HeroAbility = {
     id: cardId,
     name,
+    scaling: hasDirectEffect ? base : null,
+    heroEffectNotes: [describeSupport('stage'), boostDesc].filter(Boolean).join(' '),
+    enemyEffectNotes: [describeSupport('fight'), boostDesc].filter(Boolean).join(' '),
     directName: hasDirectEffect ? base.name : null,
     color: base.color,
     tier: base.tier,

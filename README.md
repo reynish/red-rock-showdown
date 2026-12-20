@@ -27,7 +27,7 @@ Saloon Tonic leaves the pool at 100%. Hollow Points scales direct power damage, 
 
 Equip **one power per color**. Every fifth level from **5 through 95**, all colors can appear. A matching color always replaces its current power, even when you have empty slots. For example, taking another Gold replaces Snap Shot and leaves the next slot open. Each replacement names the outgoing power and asks for confirmation. Cancel to return to the same offers.
 
-A new color fills the next open slot. With four powers, choose which slot a new color replaces or keep your loadout. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead.
+A new color fills the next open slot. With four powers, the draft shows the offers and the option to keep your loadout up front. Pick a new color to choose which equipped power it replaces. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead.
 
 Each of the three offers independently rolls a tier first, then picks uniformly from eligible cards in that tier excluding equipped and already offered IDs. Offers can share a color. These [odds](src/data/abilities.ts) stay fixed throughout the run.
 
@@ -41,7 +41,9 @@ Each of the three offers independently rolls a tier first, then picks uniformly 
 
 Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. Match four or more tiles or intersect lines for another turn. Clear level 100 to win.
 
-The hero panel groups active bonuses by duration. **Run** shows bounty upgrades and ATK from keeping a full tray. **Stage** shows support by color for the current five levels. **Duel** shows first-cast boosts for the current fight.
+The hero combat HUD shows current and maximum HP over a proportional health bar. ATK includes run upgrades, with any additive boost for the current match shown beside it. Active shield and incoming damage reduction use the same badge style. During your turn, tap **Stats** or focus the vitals and press Enter or Space. Stats shows effective HP, attack, power, shield, and damage reduction alongside the heal percentage after a bounty pick. Press Escape or Close to return.
+
+The tray shows each equipped power’s matching gem and charge count. A power fires automatically at full charge. The stage banner shows the next power draft while you have an open slot. Select an equipped power to see its calculated impact and the factors behind it. Damage totals are before enemy defenses, healing uses maximum HP and caps at missing HP, and shield starts from a flat amount. Power and matching color support multiply those amounts, including High Noon’s lethal spillover for the hero. Skull hits show size and combo multipliers beside the hit when they apply. Enemy skulls use the living outlaws’ average ATK.
 
 ### Settings and high scores
 

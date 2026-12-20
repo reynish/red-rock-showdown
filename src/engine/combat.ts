@@ -20,7 +20,7 @@ import {
   updateTurnBadges,
 } from '../ui/hud';
 import { hideModal, showBountyModal, showEndModal, showPowerDraftModal } from '../ui/modals';
-import { calculateSkullDamage, dealDamageToEnemy, dealDamageToHero } from './actions';
+import { calculateSkullHit, dealDamageToEnemy, dealDamageToHero } from './actions';
 import { decodeCheckpoint, encodeCheckpoint } from './checkpoint';
 import { findLivingEnemy, transitionMatch, type MatchWrite } from './match';
 import { recordHighScore } from './scores';
@@ -434,11 +434,11 @@ async function runTurnChain(epoch: number): Promise<void> {
       if (counts.skull) {
         SoundFX.gunshot();
         if (state.turn === 'player') {
-          dealDamageToEnemy(getTargetEnemy(), calculateSkullDamage(state.hero.atk, counts.skull, activeTurn.combo));
+          dealDamageToEnemy(getTargetEnemy(), calculateSkullHit(state.hero.atk, counts.skull, activeTurn.combo));
         } else {
           const living = state.enemies.filter(enemy => enemy.hp > 0);
           const avgAtk = living.reduce((sum, enemy) => sum + enemy.atk, 0) / Math.max(1, living.length);
-          dealDamageToHero(calculateSkullDamage(avgAtk, counts.skull, activeTurn.combo));
+          dealDamageToHero(calculateSkullHit(avgAtk, counts.skull, activeTurn.combo));
         }
       }
 

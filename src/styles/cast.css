@@ -96,3 +96,17 @@
   .char-recoil-left, .card-fire-glow { animation: none !important; }
   .hit-burst::before, #hero-muzzle-flash { display: none; }
 }
+
+.skull-factors {
+  position: absolute;
+  top: 90%;
+  margin-left: 50%;
+  transform: translateX(-50%);
+  background: #241209f5;
+  color: #fff0cc;
+  border-radius: 4px;
+  text-align: center;
+  font: bold 13px/1.25 'Oswald', sans-serif;
+  text-wrap: balance;
+  padding: 3px;
+}
