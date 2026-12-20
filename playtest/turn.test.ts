@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createAbility } from '../src/data/abilities';
 import { findAllValidMoves, findMatches } from '../src/engine/board';
 import { attemptSwap, startNewGame } from '../src/engine/combat';
+import { onCombatEffect } from '../src/engine/effects';
 import { state } from '../src/engine/state';
 import { readSave } from '../src/engine/storage';
 import {
@@ -411,7 +412,20 @@ test('live attemptSwap covers invalid reversal, awaited enemy turn, single save,
   const shot = state.hero.abilities[0];
   shot.current = shot.max;
   scenario();
-  await attemptSwap(0, 2, 0, 3);
+  state.hero.shield = 18;
+  state.hero.status.shieldSource = 'sawed_off';
+  const expired: unknown[] = [];
+  const unsubscribe = onCombatEffect(event => {
+    if (event.type === 'shieldExpired') expired.push(event);
+  });
+  try {
+    await attemptSwap(0, 2, 0, 3);
+  } finally {
+    unsubscribe();
+  }
+  assert.deepEqual(expired, [
+    { type: 'shieldExpired', side: 'player', casterId: 'hero', cardId: 'sawed_off', amount: 18 },
+  ]);
   assert.equal(state.phase, 'bounty_draft');
   assert.equal(shot.current, shot.max, 'lethal skull ends combat before ready cards fire');
 });

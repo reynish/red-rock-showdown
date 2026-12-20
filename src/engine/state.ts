@@ -1,3 +1,4 @@
+import { GAME_VERSION } from '../version';
 import { ABILITY_COLORS, type AbilityColor, type Enemy, type GameState, type Hero, type HeroAbility, type PowerBoost } from '../types';
 import { emitCombatEffect, createStatusEffects } from './effects';
 import { findLivingEnemy } from './match';
@@ -72,6 +73,7 @@ export function clearDuelBoosts(): void {
     ...state.enemies.map((enemy) => ({ actor: enemy, casterId: enemy.id, side: 'enemy' as const })),
   ];
   for (const { actor, casterId, side } of actors) {
+    clearShieldWithEvent(actor, casterId, side);
     expireUnusedStatuses(actor, casterId, side);
     if (!actor.boostedCards.size) continue;
     for (const { stat, amount } of actor.boostedCards.values()) {
@@ -119,7 +121,6 @@ export const state: GameState = {
   gold: 0,
   goldEarnedThisEncounter: 0,
   powerDraftRerolls: 0,
-  pendingMigration: null,
   pendingBounties: [],
   pendingPowers: [],
 };
@@ -127,6 +128,7 @@ export const state: GameState = {
 export function saveBestEncounter(lv: number): void {
   if (lv > state.bestEncounter) {
     state.bestEncounter = lv;
+    writeSave('deadeye_best_level_origin', JSON.stringify({ level: lv, gameVersion: GAME_VERSION }));
   }
   writeSave(BEST_LEVEL_STORAGE_KEY, String(state.bestEncounter));
 }

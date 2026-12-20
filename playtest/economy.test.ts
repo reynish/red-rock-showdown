@@ -1,3 +1,4 @@
+import { showPowerDraftModal } from '../src/ui/modals';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility, isValidDraftScreen, productivePowerSlots, rollPowerDraftChoices } from '../src/data/abilities';
@@ -252,4 +253,37 @@ test('valid draft screens reject duplicate colours, equipped IDs and unproductiv
     createAbility('dust_cloak'),
     createAbility('spur_jab'),
   ], owned), false, 'support-only with no post-pick Green target is invalid');
+});
+
+test('rapid reroll clicks across newly rendered buttons charge once and allow a later purchase', () => {
+  let click!: (event: Partial<MouseEvent>) => void;
+  const element = {
+    classList: { add() {}, remove() {} },
+    querySelectorAll: () => [],
+    querySelector: (selector: string) => selector === '#btn-reroll-powers'
+      ? { addEventListener: (_: string, handler: typeof click) => { click = handler; } } : null,
+  };
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    getElementById: () => element, querySelectorAll: () => [],
+  } });
+  try {
+    state.gold = 81;
+    let count = 0;
+    function render() {
+      showPowerDraftModal([], () => {}, () => {
+        state.gold -= powerRerollPrice(count++);
+        render();
+        return true;
+      });
+    }
+    render();
+    click({ timeStamp: 1000, detail: 1 });
+    click({ timeStamp: 1100, detail: 2 });
+    click({ timeStamp: 1200, detail: 1 });
+    assert.equal(state.gold, 51);
+    click({ timeStamp: 2000, detail: 1 });
+    assert.equal(state.gold, 1);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'document');
+  }
 });

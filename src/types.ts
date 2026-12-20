@@ -173,12 +173,6 @@ export interface DragStartState extends BoardCoord {
   threshold: number;
 }
 
-export interface PendingLoadoutMigration {
-  backupRaw: string;
-  cards: HeroAbility[];
-  resumePhase: GamePhase;
-}
-
 export interface GameState {
   encounter: number;
   bestEncounter: number;
@@ -201,7 +195,6 @@ export interface GameState {
   gold: number;
   goldEarnedThisEncounter: number;
   powerDraftRerolls: number;
-  pendingMigration: PendingLoadoutMigration | null;
   pendingBounties: BountyReward[];
   pendingPowers: HeroAbility[];
 }

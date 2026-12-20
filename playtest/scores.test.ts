@@ -1,8 +1,9 @@
+import { GAME_VERSION } from '../src/version';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { attemptSwap, startEncounter, startNewGame } from '../src/engine/combat';
 import { loadHighScores, recordHighScore } from '../src/engine/scores';
-import { state } from '../src/engine/state';
+import { saveBestEncounter, state } from '../src/engine/state';
 
 const storage = new Map<string, string>();
 const key = 'deadeye_high_scores';
@@ -46,14 +47,14 @@ test('defeat and campaign victory each save the level reached and end date acros
   await finishDuel(8, false);
   assert.equal(state.phase, 'defeat');
   startNewGame();
-  assert.deepEqual(loadHighScores(), [{ level: 8, date }]);
+  assert.deepEqual(loadHighScores(), [{ level: 8, date, gameVersion: GAME_VERSION }]);
   t.mock.timers.tick(86400000);
   await finishDuel(100, true);
   assert.equal(state.phase, 'victory');
   startNewGame();
   assert.deepEqual(loadHighScores(), [
-    { level: 100, date: '2026-09-11T11:12:13.000Z' },
-    { level: 8, date },
+    { level: 100, gameVersion: GAME_VERSION, date: '2026-09-11T11:12:13.000Z' },
+    { level: 8, date, gameVersion: GAME_VERSION },
   ]);
 });
 
@@ -89,9 +90,33 @@ test('invalid records are skipped, and unavailable storage does not prevent fini
   storage.set(key, '{');
   assert.deepEqual(loadHighScores(), []);
   storage.set(key, JSON.stringify([null, { level: 101, date }, { level: 4, date: 'bad' }, { level: 3, date }]));
-  assert.deepEqual(loadHighScores(), [{ level: 3, date }]);
+  assert.deepEqual(loadHighScores(), [{ level: 3, date, gameVersion: 'unknown' }]);
   Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
   await finishDuel(8, false);
   assert.equal(state.phase, 'defeat');
   assert.deepEqual(loadHighScores(), []);
+});
+
+test('saving a new score preserves earlier releases and leaves missing or malformed origins unknown', () => {
+  storage.set(key, JSON.stringify([
+    { level: 40, date, gameVersion: '0.1.123' },
+    { level: 30, date },
+    { level: 25, date, gameVersion: '<img onerror=alert(1)>' },
+  ]));
+  recordHighScore(20);
+  assert.deepEqual(loadHighScores().map(score => score.gameVersion), ['0.1.123', 'unknown', 'unknown', GAME_VERSION]);
+  assert.deepEqual(JSON.parse(storage.get(key)!), loadHighScores());
+});
+
+test('BEST only acquires a new origin on an improvement', () => {
+  const origin = 'deadeye_best_level_origin';
+  state.bestEncounter = 40;
+  saveBestEncounter(40);
+  assert.equal(storage.has(origin), false);
+  const previous = JSON.stringify({ level: 40, gameVersion: '0.1.42' });
+  storage.set(origin, previous);
+  saveBestEncounter(25);
+  assert.equal(storage.get(origin), previous);
+  saveBestEncounter(41);
+  assert.deepEqual(JSON.parse(storage.get(origin)!), { level: 41, gameVersion: GAME_VERSION });
 });

@@ -1,3 +1,4 @@
+import { GAME_VERSION } from '../version';
 import { summarizeHero } from './hero-display';
 import { productivePowerSlots, POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
 import { loadHighScores } from '../engine/scores';
@@ -161,6 +162,9 @@ export function showBountyModal(
   });
 }
 
+// A reroll replaces the button under the pointer between clicks.
+let lastRerollTime = -Infinity;
+
 export function showPowerDraftModal(
   choices: HeroAbility[],
   onPick: (choiceIndex: number, replaceSlotIndex?: number) => void,
@@ -211,8 +215,9 @@ export function showPowerDraftModal(
     else onPick(index, slot);
   };
   content.querySelector<HTMLButtonElement>('#btn-keep-loadout')?.addEventListener('click', () => pick(-1));
-  content.querySelector<HTMLButtonElement>('#btn-reroll-powers')?.addEventListener('click', () => {
-    onReroll?.();
+  content.querySelector<HTMLButtonElement>('#btn-reroll-powers')?.addEventListener('click', event => {
+    if (event.detail > 1 || event.timeStamp - lastRerollTime < 500) return;
+    if (onReroll?.()) lastRerollTime = event.timeStamp;
   });
 
   content.querySelectorAll<HTMLButtonElement>('.power-draft-pick').forEach((btn, index) => {
@@ -254,70 +259,6 @@ export function showPowerDraftModal(
       dialog.showModal();
     });
   });
-}
-
-export function showLoadoutMigrationModal(
-  cards: HeroAbility[],
-  onConfirm: (retireSlot: number) => boolean,
-): void {
-  if (typeof document === 'undefined') return;
-
-  const kept = new Set(cards.map((_, index) => index));
-  const content = openModal(`
-    <h2 class="font-western text-xl text-amber-100">Choose three powers to keep</h2>
-    <p class="my-2 text-sm text-amber-100">
-      The new rules equip up to ${MAX_HERO_POWERS} powers (one per color). Your saved run is safe and will resume once you retire one power.
-    </p>
-    <div class="grid gap-2">
-      ${cards.map((ab, index) => `
-        <button type="button" data-keep-slot="${index}" aria-pressed="true"
-          class="migration-keep wood-btn rounded-lg p-2 text-left flex items-center gap-2">
-          <span class="size-9 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} grid place-items-center" aria-hidden="true">${ab.icon}</span>
-          <span class="grid min-w-0 gap-0.5">
-            <span class="font-western text-xs text-amber-100">${ab.name}</span>
-            <span class="text-xs text-amber-200">${DRAFT_TIER_META[ab.tier].shortLabel} · ${ab.color}</span>
-            <span class="font-sans text-xs leading-snug text-amber-100">${ab.desc}</span>
-            <span class="migration-state text-xs font-bold text-emerald-300">KEEPING</span>
-          </span>
-        </button>`).join('')}
-    </div>
-    <button type="button" id="btn-confirm-migration" disabled
-      class="wood-btn mt-3 min-h-11 w-full rounded-lg px-3 py-2 text-sm font-bold text-emerald-200 disabled:opacity-50">
-      Retire 1 more power to continue
-    </button>`);
-  if (!content) return;
-
-  const confirm = content.querySelector<HTMLButtonElement>('#btn-confirm-migration')!;
-  const refresh = () => {
-    content.querySelectorAll<HTMLButtonElement>('.migration-keep').forEach((btn, index) => {
-      const isKept = kept.has(index);
-      btn.setAttribute('aria-pressed', String(isKept));
-      const label = btn.querySelector('.migration-state');
-      if (label) {
-        label.textContent = isKept ? 'KEEPING' : 'RETIRING';
-        label.className = `migration-state text-xs font-bold ${isKept ? 'text-emerald-300' : 'text-rose-300'}`;
-      }
-    });
-    const remaining = cards.length - kept.size;
-    confirm.disabled = kept.size !== MAX_HERO_POWERS;
-    confirm.textContent = kept.size === MAX_HERO_POWERS
-      ? 'Confirm three powers and resume run'
-      : `Retire ${remaining > 0 ? remaining : 1} more power${remaining === 1 ? '' : 's'} to continue`;
-  };
-
-  content.querySelectorAll<HTMLButtonElement>('.migration-keep').forEach((btn, index) => {
-    btn.addEventListener('click', () => {
-      if (kept.has(index)) kept.delete(index);
-      else kept.add(index);
-      refresh();
-    });
-  });
-  confirm.addEventListener('click', () => {
-    if (kept.size !== MAX_HERO_POWERS) return;
-    const retireSlot = cards.findIndex((_, index) => !kept.has(index));
-    if (retireSlot >= 0) onConfirm(retireSlot);
-  });
-  refresh();
 }
 
 export function showEndModal(victory: boolean, onRestart: () => void): void {
@@ -382,7 +323,7 @@ export function showFieldGuide(): void {
   openModal(`
     <div class="flex items-center justify-between mb-3">
       <h2 class="font-western text-xl text-amber-200 comic-stroke-sm">GUNSLINGER'S FIELD GUIDE
-        <small class="font-sans text-xs text-amber-100/70">v${document.querySelector<HTMLMetaElement>('meta[name="game-version"]')?.content}</small>
+        <small class="font-sans text-xs text-amber-100/70">v${GAME_VERSION}</small>
       </h2>
       <button id="btn-close-guide" class="wood-btn px-3 py-1 rounded-lg text-xs font-bold">CLOSE</button>
     </div>
@@ -417,14 +358,15 @@ export function showHighScores(): void {
       <div class="rounded-xl bg-amber-950/70 border border-amber-700 overflow-hidden">
         <table class="w-full text-center tabular-nums" aria-label="Top ten completed runs">
           <thead class="bg-black/30 text-xs uppercase tracking-wider text-amber-200">
-            <tr><th class="py-2">Rank</th><th>Level</th><th>Date</th></tr>
+            <tr><th class="py-2">Rank</th><th>Level</th><th>Date</th><th>Version</th></tr>
           </thead>
           <tbody class="divide-y divide-amber-200/15">
-            ${scores.map(({level, date}, index) => `
+            ${scores.map(({level, date, gameVersion}, index) => `
               <tr class="first:bg-amber-400/15 first:text-yellow-200">
                 <td class="text-sm">${index + 1}</td>
                 <td class="py-1 sm:py-1.5 font-bold">${level}</td>
                 <td class="text-sm">${format.format(new Date(date))}</td>
+                <td class="text-xs">${gameVersion}</td>
               </tr>`).join('')}
           </tbody>
         </table>

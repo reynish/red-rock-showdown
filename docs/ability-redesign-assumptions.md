@@ -1,6 +1,6 @@
 # Ability redesign implementation assumptions
 
-This document records the decisions and starting tuning hypotheses for the four-role, three-slot, gold-reroll redesign on PR #28. Economy and scoring rules come from PR #28 milestones 6 and 7; legacy-save migration, productive-offer filtering and starting combat numbers were confirmed with the coordinator before implementation.
+This document records the decisions and starting tuning hypotheses for the four-role, three-slot, gold-reroll redesign on PR #28. Economy and scoring rules come from PR #28 milestones 6 and 7. Productive-offer filtering and starting combat numbers were confirmed with the coordinator before implementation.
 
 All combat numbers and prices below are **configurable starting hypotheses**, not validated balance targets. Heuristic batch runs and paired diagnostics are CI/design diagnostics, not model-driven Pi playtests.
 
@@ -45,15 +45,9 @@ An offer/slot pair is usable only if it is productive on the **post-pick tray** 
 - Support-only cards are productive only in slots where the post-pick tray still contains another direct-effect card of the support target color. Only those productive replacement slots are offered and accepted.
 - On reroll, IDs from the discarded screen are excluded when possible. If a color/tier pool would be empty, generation falls back to other eligible tiers, then eligible direct cards, then relaxes prior-screen ID exclusion rather than charging for an invalid screen.
 
-## Legacy save migration
+## Release compatibility
 
-Valid version-1 checkpoints are migrated rather than silently reset:
-
-1. Before a migrated save is first written, the original raw v1 payload is backed up under a separate storage key. BEST level and high scores are preserved.
-2. Four powers including a Gold card: retain the three non-Gold cards.
-3. Otherwise, Gold cards on heroes, enemies and pending offers map to an unused ability color of the same tier and variant shape, preferring Red (`dynamite`), then Blue, Green, Purple. Gold support bonuses map to the same chosen color without double-granting.
-4. Four non-Gold powers cannot be trimmed losslessly by rule: boot pauses on a loadout-choice modal asking the player to choose three powers to keep. The original v1 save remains intact until the player confirms.
-5. Charges, active duel modifiers, provisional HP, enemy state and pending draft offers are reconciled deterministically and validated before committing.
+Only checkpoints with the current schema and game version can resume. Older or unversioned runs start fresh. BEST and completed scores survive release changes, with unknown provenance for unversioned records.
 
 ## Catalog structure (76 shared cards)
 

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import './styles/main.css';
-import { initWebAnalytics } from './ui/analytics';
+import { initWebAnalytics, reportGameOpen } from './ui/analytics';
 import { initSettings } from './ui/settings';
 import { attemptSwap, bootGame, resetGame } from './engine/combat';
 import { transitionRun } from './engine/run';
@@ -43,7 +43,9 @@ function bindControls(): void {
 initWebAnalytics(window, import.meta.env.PROD && import.meta.env.MODE === 'production');
 mountStaticGraphics();
 bindControls();
-if (bootGame()) {
+const resumed = bootGame();
+reportGameOpen(state, resumed);
+if (resumed) {
   showRestoreNotice(state.encounter);
 }
 

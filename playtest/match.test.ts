@@ -293,6 +293,7 @@ test('standalone fireReadyAbilities ends combat on a win, stripping provisional 
   startEncounter(1);
   const writes = test.mock.method(window.localStorage, 'setItem');
   applyDuelBoost(createAbility('dust_cloak_boost_maxHp'));
+  state.hero.shield = 18;
   assert.equal(state.hero.provisionalHp, 30);
   state.enemies[0].hp = 1;
   state.hero.abilities[0].current = state.hero.abilities[0].max;
@@ -303,6 +304,7 @@ test('standalone fireReadyAbilities ends combat on a win, stripping provisional 
   assert.equal(state.hero.provisionalHp, 0);
   assert.equal(state.hero.maxHp, 180);
   assert.equal(state.hero.boostedCards.size, 0);
+  assert.equal(state.hero.shield, 0);
   assert.equal(state.pendingBounties.length, 3);
   const runWrites = () => writes.mock.calls.filter(call => call.arguments[0] === RUN_KEY).length;
   assert.equal(runWrites(), 1);

@@ -1,4 +1,5 @@
-import { createAbility, isValidDraftScreen, migrateLegacyCardId, productivePowerSlots } from '../data/abilities';
+import { GAME_VERSION } from '../version';
+import { createAbility, isValidDraftScreen } from '../data/abilities';
 import { BOUNTY_REWARDS } from '../data/bounties';
 import { enemyIdentity, getEncounterWave } from '../data/enemies';
 import {
@@ -8,7 +9,6 @@ import {
   type Enemy,
   type GameState,
   type Hero,
-  type HeroAbility,
   type PowerBoost,
   type StatusEffects,
   type TileType,
@@ -19,9 +19,7 @@ import type { RestoredRun } from './run';
 import { isStageFinalLevel, stageForEncounter } from './stage';
 import { createPowerBonuses } from './state';
 
-const VERSION = 2;
-const LEGACY_VERSION = 1;
-const LEGACY_MAX_HERO_POWERS = 4;
+const SCHEMA_VERSION = 2;
 type RestoredGame = RestoredRun;
 
 type SavedStatus = StatusEffects;
@@ -42,6 +40,7 @@ interface SavedActor {
 
 interface SavedGame {
   version: number;
+  gameVersion: string;
   encounter: number;
   phase: GameState['phase'];
   ap: number;
@@ -49,9 +48,9 @@ interface SavedGame {
   board: TileType[][];
   enemyPowerBonuses: Record<string, number>;
   targetEnemyId: string | null;
-  gold?: number;
-  goldEarnedThisEncounter?: number;
-  powerDraftRerolls?: number;
+  gold: number;
+  goldEarnedThisEncounter: number;
+  powerDraftRerolls: number;
   hero: SavedActor & { bountyHealPct: number; powerBonuses: Record<string, number> };
   enemies: (SavedActor & { id: string })[];
   pendingBounties: string[];
@@ -76,7 +75,7 @@ function snapshot(game: GameState) {
     gold, goldEarnedThisEncounter, powerDraftRerolls,
   } = game;
   return {
-    version: VERSION, encounter, phase, ap, speedMult, board, enemyPowerBonuses,
+    version: SCHEMA_VERSION, gameVersion: GAME_VERSION, encounter, phase, ap, speedMult, board, enemyPowerBonuses,
     targetEnemyId: phase === 'combat' ? targetEnemyId : null,
     gold, goldEarnedThisEncounter, powerDraftRerolls,
     hero: { ...saveActor(hero), bountyHealPct: hero.bountyHealPct, powerBonuses: hero.powerBonuses },
@@ -98,17 +97,11 @@ function integer(n: number, min = 0, max = Number.MAX_SAFE_INTEGER): boolean {
   return Number.isSafeInteger(n) && n >= min && n <= max;
 }
 
-function readBonuses(saved: Record<string, number>, legacyGoldTarget?: AbilityColor): Record<AbilityColor, number> {
+function readBonuses(saved: Record<string, number>): Record<AbilityColor, number> {
   const bonuses = createPowerBonuses();
   for (const color of ABILITY_COLORS) {
     check(Number.isFinite(saved[color]) && saved[color] >= 0);
     bonuses[color] = saved[color];
-  }
-  if (saved.gold !== undefined) {
-    check(Number.isFinite(saved.gold) && saved.gold >= 0);
-    if (legacyGoldTarget && saved.gold > 0) {
-      bonuses[legacyGoldTarget] = +(bonuses[legacyGoldTarget] + saved.gold).toFixed(2);
-    }
   }
   return bonuses;
 }
@@ -125,30 +118,15 @@ function readStatus(saved: SavedStatus | undefined): StatusEffects {
   return { ...saved };
 }
 
-function readActor(
-  saved: SavedActor,
-  maxPowers: number,
-  mapCard?: (id: string, used: ReadonlySet<AbilityColor>) => { id: string; color: AbilityColor },
-) {
+function readActor(saved: SavedActor, maxPowers: number) {
   const { lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp } = saved;
   check(integer(lv, 1, GAME_LEVEL_CAP) && integer(maxHp, 1) && integer(hp, 0, maxHp));
   check(integer(atk, 1) && integer(shield) && integer(provisionalHp, 0, hp));
   check(Number.isFinite(abilityMult) && abilityMult >= 1 && Number.isFinite(defense) && defense >= 0);
   check(Array.isArray(saved.abilities) && saved.abilities.length <= maxPowers);
 
-  const used = new Set<AbilityColor>();
-  for (const { id } of saved.abilities) {
-    if (!mapCard || !isGoldCardId(id)) {
-      const card = createAbility(mapCard ? migrateLegacyCardId(id, used).id : id);
-      check(!used.has(card.color));
-      used.add(card.color);
-    }
-  }
   const abilities = saved.abilities.map(({ id, current }) => {
-    const mapped = mapCard ? mapCard(id, used) : { id, color: createAbility(id).color };
-    if (mapCard && isGoldCardId(id)) check(!used.has(mapped.color));
-    used.add(mapped.color);
-    const card = createAbility(mapped.id);
+    const card = createAbility(id);
     check(integer(current));
     card.current = current;
     return card;
@@ -157,120 +135,13 @@ function readActor(
 
   check(Array.isArray(saved.boostedCards) && saved.boostedCards.length <= saved.abilities.length);
   const boostedCards = new Map<string, PowerBoost>();
-  for (const rawId of saved.boostedCards) {
-    const mappedId = mapCard
-      ? saved.abilities.find((entry, index) => entry.id === rawId && abilities[index].id !== rawId)
-        ? abilities[saved.abilities.findIndex((entry) => entry.id === rawId)].id
-        : rawId
-      : rawId;
-    const boost = abilities.find(card => card.id === mappedId)?.boost;
-    check(boost && !boostedCards.has(mappedId));
-    boostedCards.set(mappedId, boost);
+  for (const id of saved.boostedCards) {
+    const boost = abilities.find(card => card.id === id)?.boost;
+    check(boost && !boostedCards.has(id));
+    boostedCards.set(id, boost);
   }
   const status = readStatus(saved.status);
   return { lv, hp, maxHp, atk, shield, abilityMult, defense, provisionalHp, abilities, boostedCards, status };
-}
-
-function isGoldCardId(id: string): boolean {
-  return /^(snap_shot|deadeye|high_noon)(_|$)/.test(id);
-}
-
-function reconcilePendingOffers(savedIds: string[], owned: HeroAbility[], legacy: boolean): HeroAbility[] {
-  if (!legacy) return savedIds.map(createAbility);
-  const offers: HeroAbility[] = [];
-  const offerColors = new Set<AbilityColor>();
-  const preferredTargets = new Set<AbilityColor>(owned.map((card) => card.color));
-  for (const rawId of savedIds) {
-    const mapped = migrateLegacyCardId(rawId, preferredTargets);
-    let card = createAbility(mapped.id);
-    if (offerColors.has(card.color) || owned.some((c) => c.id === card.id) || productivePowerSlots(owned, card).length === 0) {
-      const fallback = createAbility(
-        card.tier === 1 ? `${card.baseId}_boost_atk` : card.hasDirectEffect ? card.id : `${card.baseId}`,
-      );
-      if (!offerColors.has(fallback.color) && !owned.some((c) => c.id === fallback.id) && productivePowerSlots(owned, fallback).length > 0) {
-        card = fallback;
-      }
-    }
-    offerColors.add(card.color);
-    preferredTargets.add(card.color);
-    offers.push(card);
-  }
-  return offers;
-}
-
-function decodeV1(saved: SavedGame, raw: string): RestoredGame {
-  const { encounter, phase, ap, speedMult, board, pendingBounties, pendingPowers } = saved;
-  check(integer(encounter, 1, GAME_LEVEL_CAP));
-  check(integer(ap, 1, 4) && (speedMult === 1 || speedMult === 2));
-  const combat = phase === 'combat';
-  const draft = isStageFinalLevel(encounter) ? 'power_draft' : 'bounty_draft';
-  check(combat || (encounter < GAME_LEVEL_CAP && phase === draft));
-  check(Array.isArray(board) && board.length === ROWS && board.every(row =>
-    Array.isArray(row) && row.length === COLS && row.every(tile => tile && TILE_TYPES.includes(tile))));
-  if (combat) check(!findMatches(board).matchedList.length && findAllValidMoves(board).length);
-  check(saved.hero.abilities.length > 0);
-
-  const hasGold = saved.hero.abilities.some(({ id }) => isGoldCardId(id));
-  const trimFourNonGold = saved.hero.abilities.length === LEGACY_MAX_HERO_POWERS && !hasGold;
-
-  // For a four-card loadout containing Gold, retire Gold and retain the three non-Gold cards.
-  const heroEntries = saved.hero.abilities.length === LEGACY_MAX_HERO_POWERS && hasGold
-    ? saved.hero.abilities.filter(({ id }) => !isGoldCardId(id))
-    : saved.hero.abilities;
-  const heroGoldMapped = heroEntries.some(({ id }) => isGoldCardId(id)) ? 'dynamite' : undefined;
-
-  const heroActor = readActor(
-    { ...saved.hero, abilities: heroEntries },
-    trimFourNonGold ? LEGACY_MAX_HERO_POWERS : MAX_HERO_POWERS,
-    migrateLegacyCardId,
-  );
-  check(heroActor.hp > 0 && integer(saved.hero.bountyHealPct, 0, 100) && heroActor.abilities.length > 0);
-  const hero = {
-    ...heroActor,
-    bountyHealPct: saved.hero.bountyHealPct,
-    powerBonuses: readBonuses(saved.hero.powerBonuses, heroGoldMapped),
-  };
-
-  const wave = getEncounterWave(encounter);
-  check(Array.isArray(saved.enemies) && saved.enemies.length === wave.length);
-  let enemyGoldMapped: AbilityColor | undefined;
-  const enemies = saved.enemies.map((enemy, i) => {
-    check(typeof enemy.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(enemy.id) && enemy.lv === encounter);
-    if (enemy.abilities.some(({ id }) => isGoldCardId(id))) enemyGoldMapped = 'dynamite';
-    return { ...enemyIdentity(wave[i]), ...readActor(enemy, LEGACY_MAX_HERO_POWERS, migrateLegacyCardId), id: enemy.id };
-  });
-  check(new Set(enemies.map(enemy => enemy.id)).size === enemies.length);
-  const targetEnemyId = combat ? saved.targetEnemyId : null;
-  if (combat) check(enemies.some(enemy => enemy.id === targetEnemyId && enemy.hp > 0));
-  else check(enemies.every(enemy => enemy.hp === 0));
-
-  check(Array.isArray(pendingBounties) && pendingBounties.length === (phase === 'bounty_draft' ? 3 : 0));
-  check(Array.isArray(pendingPowers) && pendingPowers.length === (phase === 'power_draft' ? 3 : 0));
-  check(new Set(pendingBounties).size === pendingBounties.length && new Set(pendingPowers).size === pendingPowers.length);
-  const restoredPowers = reconcilePendingOffers(pendingPowers, hero.abilities, true);
-  if (phase === 'power_draft') check(isValidDraftScreen(restoredPowers, hero.abilities));
-
-  const candidate: RestoredGame = {
-    encounter, stage: stageForEncounter(encounter), phase, ap, speedMult, board,
-    turn: 'player', isBusy: !combat || trimFourNonGold, selected: null, dragStart: null, pendingExtraTurn: false,
-    hero, enemies, targetEnemyId, enemyPowerBonuses: readBonuses(saved.enemyPowerBonuses, enemyGoldMapped),
-    gold: 0, goldEarnedThisEncounter: 0, powerDraftRerolls: 0,
-    pendingMigration: trimFourNonGold ? { backupRaw: raw, cards: hero.abilities, resumePhase: phase } : null,
-    pendingBounties: pendingBounties.map(id => {
-      const bounty = BOUNTY_REWARDS.find(reward => reward.id === id);
-      check(bounty);
-      return bounty;
-    }),
-    pendingPowers: restoredPowers,
-  };
-  if (candidate.pendingMigration) {
-    // Validate the post-trim loadout as well so confirming cannot produce an invalid state.
-    for (let retire = 0; retire < MAX_HERO_POWERS + 1; retire++) {
-      const kept = candidate.pendingMigration.cards.filter((_, index) => index !== retire);
-      check(kept.length === MAX_HERO_POWERS && new Set(kept.map((card) => card.color)).size === MAX_HERO_POWERS);
-    }
-  }
-  return candidate;
 }
 
 function decodeV2(saved: SavedGame): RestoredGame {
@@ -280,13 +151,10 @@ function decodeV2(saved: SavedGame): RestoredGame {
   const combat = phase === 'combat';
   const draft = isStageFinalLevel(encounter) ? 'power_draft' : 'bounty_draft';
   check(combat || (encounter < GAME_LEVEL_CAP && phase === draft));
-  check(integer(saved.gold ?? -1) && integer(saved.goldEarnedThisEncounter ?? -1, 0, GOLD_PER_ENCOUNTER_CAP));
-  check(integer(saved.powerDraftRerolls ?? -1, 0, 1000));
-  const gold = saved.gold!;
-  const goldEarnedThisEncounter = saved.goldEarnedThisEncounter!;
-  const powerDraftRerolls = saved.powerDraftRerolls!;
-  if (phase === 'power_draft') check(powerDraftRerolls === 0 || gold >= 0);
-  else check(powerDraftRerolls === 0);
+  const { gold, goldEarnedThisEncounter, powerDraftRerolls } = saved;
+  check(integer(gold) && integer(goldEarnedThisEncounter, 0, GOLD_PER_ENCOUNTER_CAP));
+  check(integer(powerDraftRerolls, 0, 1000));
+  if (phase !== 'power_draft') check(powerDraftRerolls === 0);
 
   check(Array.isArray(board) && board.length === ROWS && board.every(row =>
     Array.isArray(row) && row.length === COLS && row.every(tile => tile && TILE_TYPES.includes(tile))));
@@ -321,7 +189,7 @@ function decodeV2(saved: SavedGame): RestoredGame {
     encounter, stage: stageForEncounter(encounter), phase, ap, speedMult, board,
     turn: 'player', isBusy: !combat, selected: null, dragStart: null, pendingExtraTurn: false,
     hero, enemies, targetEnemyId, enemyPowerBonuses: readBonuses(saved.enemyPowerBonuses),
-    gold, goldEarnedThisEncounter, powerDraftRerolls, pendingMigration: null,
+    gold, goldEarnedThisEncounter, powerDraftRerolls,
     pendingBounties: pendingBounties.map(id => BOUNTY_REWARDS.find(reward => reward.id === id)!),
     pendingPowers: restoredPowers,
   };
@@ -332,9 +200,8 @@ function decodeV2(saved: SavedGame): RestoredGame {
 export function decodeCheckpoint(raw: string): RestoredGame | null {
   try {
     const saved: SavedGame = JSON.parse(raw);
-    if (saved?.version === LEGACY_VERSION) return decodeV1(saved, raw);
-    if (saved?.version === VERSION) return decodeV2(saved);
-    return null;
+    if (saved?.version !== SCHEMA_VERSION || saved.gameVersion !== GAME_VERSION) return null;
+    return decodeV2(saved);
   } catch (error) {
     if (typeof process !== 'undefined' && process.env?.DEBUG_SAVE) console.error(error);
     return null;

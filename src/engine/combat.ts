@@ -23,7 +23,6 @@ import {
   hideModal,
   showBountyModal,
   showEndModal,
-  showLoadoutMigrationModal,
   showPowerDraftModal,
 } from '../ui/modals';
 import {
@@ -78,7 +77,6 @@ import {
 } from './state';
 
 const RUN_KEY = 'deadeye_current_run';
-export const LEGACY_RUN_BACKUP_KEY = 'deadeye_current_run_v1_backup';
 
 let activeTurn: TurnState = createTurnState('player');
 
@@ -88,15 +86,11 @@ function resetTurnAuthority(): void {
 }
 
 function saveRun(): void {
-  if (typeof window === 'undefined' || state.pendingMigration) return;
+  if (typeof window === 'undefined') return;
   writeSave(RUN_KEY, encodeCheckpoint(state));
 }
 
 function showReward(): void {
-  if (state.pendingMigration) {
-    showLoadoutMigrationModal(state.pendingMigration.cards, confirmLoadoutMigration);
-    return;
-  }
   if (state.phase === 'power_draft') showPowerDraftModal(state.pendingPowers, choosePower, rerollPowerDraft);
   if (state.phase === 'bounty_draft') showBountyModal(state.pendingBounties, chooseBounty);
 }
@@ -142,7 +136,6 @@ function applyMatchWrite(write: MatchWrite): void {
       state.pendingBounties = [];
       state.pendingPowers = [];
       state.powerDraftRerolls = 0;
-      state.pendingMigration = null;
       break;
     case 'RESET_ENEMY_SUPPORT':
       state.enemyPowerBonuses = createPowerBonuses();
@@ -285,13 +278,11 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
         state.gold = 0;
         state.goldEarnedThisEncounter = 0;
         state.powerDraftRerolls = 0;
-        state.pendingMigration = null;
         break;
       case 'CLEAR_OFFERS':
         state.pendingBounties = [];
         state.pendingPowers = [];
         state.powerDraftRerolls = 0;
-        state.pendingMigration = null;
         break;
       case 'ENTER_ENCOUNTER':
         startEncounter(effect.encounter);
@@ -676,36 +667,6 @@ export function rerollPowerDraft(): boolean {
     offerIds: step.offerIds,
   });
   applyStageWrites(step.writes);
-  return true;
-}
-
-export function confirmLoadoutMigration(retireSlot: number): boolean {
-  const migration = state.pendingMigration;
-  if (!migration || !Number.isInteger(retireSlot) || retireSlot < 0 || retireSlot >= migration.cards.length) {
-    return false;
-  }
-  const retired = migration.cards[retireSlot];
-  const kept = migration.cards.filter((_, index) => index !== retireSlot);
-  if (kept.length !== 3 || new Set(kept.map((card) => card.color)).size !== kept.length) return false;
-
-  const activeBoost = state.hero.boostedCards.get(retired.id);
-  if (activeBoost) {
-    state.hero[activeBoost.stat] = Number((state.hero[activeBoost.stat] - activeBoost.amount).toFixed(10));
-    if (activeBoost.stat === 'maxHp') {
-      state.hero.provisionalHp = Math.max(0, state.hero.provisionalHp - activeBoost.amount);
-      state.hero.hp = Math.min(state.hero.maxHp, Math.max(1, state.hero.hp - activeBoost.amount));
-    }
-    state.hero.boostedCards.delete(retired.id);
-  }
-
-  if (!readSave(LEGACY_RUN_BACKUP_KEY)) writeSave(LEGACY_RUN_BACKUP_KEY, migration.backupRaw);
-  state.hero.abilities = kept;
-  state.pendingMigration = null;
-  state.isBusy = state.phase !== 'combat';
-  hideModal();
-  saveRun();
-  renderGame();
-  if (state.phase !== 'combat') showReward();
   return true;
 }
 

@@ -127,11 +127,13 @@ test('boot, swap validation, awaited enemy turn and mid-resolution checkpoint bo
 test('draft routing, constrained power replacement, stage crossing and cap clear replay through real entry points', async () => {
   startNewGame();
   startEncounter(4);
+  state.hero.shield = 18;
   state.hero.hp = 1;
   state.enemies.forEach((enemy, index) => { enemy.hp = index === 0 ? 1 : 0; });
   state.hero.abilities[0].current = state.hero.abilities[0].max;
   await fireReadyAbilities();
   assert.equal(state.phase, 'bounty_draft');
+  assert.equal(JSON.parse(storage.get(RUN_KEY)!).hero.shield, 0);
 
   state.pendingBounties = [BOUNTY_REWARDS[1], BOUNTY_REWARDS[0], BOUNTY_REWARDS[2]];
   chooseBounty(0);

@@ -72,7 +72,7 @@ test('restored powers retain charge, execute against the saved target and apply 
   clearDuelBoosts();
   assert.equal(state.hero.maxHp, 180);
   assert.equal(state.hero.hp, 180);
-  assert.equal(restored.shield, Math.round(60 * hunter.abilityMult), 'shield persists until next encounter entry');
+  assert.equal(restored.shield, 0, 'enemy shield expires during duel cleanup');
   startEncounter(67);
   assert.equal(state.hero.shield, 0);
 });

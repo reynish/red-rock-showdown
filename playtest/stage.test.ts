@@ -428,6 +428,7 @@ test('live combat entry points cover 4->5->6 bounty and power progression, suppo
   applyDuelBoost(state.hero.abilities[1]);
   assert.equal(state.hero.maxHp, 240);
   state.hero.hp = 240;
+  state.hero.shield = 18;
   state.enemies.forEach((e, i) => { e.hp = i === 0 ? 1 : 0; });
   state.hero.abilities.forEach(a => { a.current = a.max; });
   trace.length = 0;
@@ -437,6 +438,7 @@ test('live combat entry points cover 4->5->6 bounty and power progression, suppo
   assert.equal(state.hero.maxHp, 210);
   assert.equal(state.hero.hp, 210);
   assert.equal(state.hero.provisionalHp, 0);
+  assert.equal(JSON.parse(readSave(RUN_KEY)!).hero.shield, 0);
   assert.equal(trace.filter(t => t === `save:${RUN_KEY}`).length, 1, 'power draft saves offers exactly once');
 
   const redIdx = state.pendingPowers.findIndex(p => p.color === 'dynamite');
