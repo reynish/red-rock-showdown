@@ -12,6 +12,15 @@ import { initBoard } from '../src/engine/board';
 import { summarizeHero } from '../src/ui/hero-display';
 import { state } from '../src/engine/state';
 
+test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+});
+
+test.afterEach(() => {
+  test.mock.restoreAll();
+});
+
 interface FakeElement {
   id: string;
   textContent: string;

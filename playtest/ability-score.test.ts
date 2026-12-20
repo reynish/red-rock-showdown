@@ -13,9 +13,15 @@ import { draw } from '../src/engine/random';
 import { comparePairedBossPicks } from './paired-diagnostics';
 
 test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   state.instantMode = true;
   state.maxLevelCap = null;
   startNewGame();
+});
+
+test.afterEach(() => {
+  test.mock.restoreAll();
 });
 
 test('expected useful effect per gem matches worked examples and stays out of bot policies', () => {

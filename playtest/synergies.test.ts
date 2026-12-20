@@ -5,6 +5,15 @@ import { choosePower, fireReadyAbilities, startEncounter, startNewGame } from '.
 import { state } from '../src/engine/state';
 import { ABILITY_COLORS, GAME_LEVEL_CAP, MAX_HERO_POWERS } from '../src/types';
 
+test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+});
+
+test.afterEach(() => {
+  test.mock.restoreAll();
+});
+
 function setup(level = 1) {
   state.instantMode = true;
   state.maxLevelCap = null;

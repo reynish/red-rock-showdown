@@ -18,8 +18,14 @@ function calmBoard(): TileType[][] {
 }
 
 test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   state.instantMode = true;
   startNewGame();
+});
+
+test.afterEach(() => {
+  test.mock.restoreAll();
 });
 
 test('all Red sizes pick the densest skull window with stable row-major ties and zero-skull fallback', () => {

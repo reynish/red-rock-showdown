@@ -12,8 +12,14 @@ function calmBoard() {
 }
 
 test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   startNewGame();
   state.instantMode = true;
+});
+
+test.afterEach(() => {
+  test.mock.restoreAll();
 });
 
 test('slot order no longer changes shield, heal or blast totals without support or first-cast boosts', async () => {

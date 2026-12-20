@@ -14,6 +14,15 @@ function calmBoard(): TileType[][] {
     Array.from({ length: COLS }, (_, c) => pattern[(r * 3 + c * 2) % pattern.length]));
 }
 
+test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+});
+
+test.afterEach(() => {
+  test.mock.restoreAll();
+});
+
 function setup() {
   state.instantMode = true;
   startNewGame();
@@ -27,12 +36,11 @@ test('all 12 core cards mirror damage, prevention, healing, statuses, charge and
   const all = getAllAbilities();
   assert.equal(all.length, 12);
   let seed = 7;
-  const originalRandom = Math.random;
   for (const { id } of all) {
     const outcomes = [];
     for (const turn of ['player', 'enemy'] as const) {
       seed = 7;
-      Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
       const [enemy] = setup();
       state.enemies = [enemy];
       state.turn = turn;
@@ -63,7 +71,6 @@ test('all 12 core cards mirror damage, prevention, healing, statuses, charge and
     }
     assert.deepEqual(outcomes[0], outcomes[1], id);
   }
-  Math.random = originalRandom;
 });
 
 test('cascade waves charge every matching card on living allies once and cap overflow', async () => {
