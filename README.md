@@ -1,6 +1,6 @@
 # Red Rock Showdown
 
-**TL;DR** A Wild West match-3 roguelike with 100 levels, three hero slots, gold-powered draft rerolls and 76 cards shared by heroes and outlaws across four ability colors.
+**TL;DR** A Wild West match-3 roguelike with 100 levels, three hero slots, gold-powered draft rerolls and 12 core cards shared by heroes and outlaws across four ability colors.
 
 ## Install and play offline
 
@@ -35,23 +35,23 @@ Equip up to **three powers, one per color**, across four colors: Red (`dynamite`
 
 A new color fills the next open slot. With three powers equipped, the draft shows the offers, a paid reroll button and the option to **Keep** your loadout up front. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead. With one starter and unchanged draft rewards, Keep first becomes available after **level 15** (previously level 20).
 
-Each offer independently rolls a tier first, then picks uniformly from eligible cards in that tier for its offered color. Already-equipped IDs and duplicate IDs or colors on the same screen are excluded. Support-only and boost-only cards are offered only in slots where the **post-pick** loadout still benefits from them (including same-color swaps). On reroll, discarded-screen IDs are excluded when possible, falling back to eligible direct cards and then relaxing prior-screen exclusions rather than charging for an invalid screen. These [odds](src/data/abilities.ts) stay fixed throughout the run.
+Each offer independently rolls a tier first, then picks uniformly from eligible cards in that tier for its offered color. Already-equipped IDs and duplicate IDs or colors on the same screen are excluded. On reroll, discarded-screen IDs are excluded when possible, falling back to other unowned tiers and then relaxing prior-screen exclusions rather than charging for an invalid screen. Every color always has at least two unowned cards, so reduced pools still produce three distinct-color offers. These [odds](src/data/abilities.ts) stay fixed throughout the run.
 
-| Tier | Per offer | Cards per color | Total | Support per cast, if present |
-|---|---:|---|---:|---:|
-| I | 60% | 1 direct, 3 support, 4 boost | 32 | +10% |
-| II | 30% | 1 direct, 3 direct + support, 1 direct + boost, 1 support + boost (+2 Red focus) | 20 (+2 Red) | +15% |
-| III | 10% | 1 direct, 3 direct + support + boost (+2 Red focus) | 12 (+2 Red) | +22% |
+| Tier | Per offer | Cards per color | Total |
+|---|---:|---|---:|
+| I | 60% | 1 core card | 4 |
+| II | 30% | 1 core card | 4 |
+| III | 10% | 1 core card | 4 |
 
-Standalone direct cards exist at every tier; Red Tier II and III also have Gold-focused and Cactus-focused blast variants (76 cards total).
+The shared catalog has **12 core cards** (four colors × three tiers), with no first-cast stat boosts, directional color support or alternate blast-focus variants.
 
 ## Playing a Run
 
 Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. Match four or more tiles or intersect lines for another turn. Clear level 100 to win.
 
-The hero combat HUD shows current and maximum HP over a proportional health bar, alongside active shield, damage reduction and statuses (Strength, Repeat, Bleed, Weak and Guard). The stage banner shows your **gold wallet** and per-encounter gold progress. During your turn, tap **Stats** or focus the vitals and press Enter or Space to see effective stats, statuses and gold. Press Escape or Close to return.
+The hero combat HUD shows current and maximum HP over a proportional health bar, alongside active shield and statuses (Strength, Repeat, Bleed, Weak and Guard). The stage banner shows your **gold wallet** and per-encounter gold progress. During your turn, tap **Stats** or focus the vitals and press Enter or Space to see effective stats, statuses and gold. Press Escape or Close to return.
 
-The three-slot tray shows each equipped power’s matching gem and charge count. A power fires automatically at full charge. Matching unowned colors or Gold never charges your powers. Select an equipped power to see its calculated impact and the factors behind it. Red blasts clear a 2×2, 3×3 or 4×4 board area and deal capture damage once to every living outlaw, without granting charge or extra turns from captures. Blue grants shield plus Guard against the next hit. Green restores maximum-HP healing. Purple applies Strength, Repeat (damage only), Bleed and Weak. Skull hits show size and combo multipliers beside the hit when they apply. Enemy skulls use the living outlaws’ average ATK.
+The three-slot tray shows each equipped power’s matching gem and charge count. A power fires automatically at full charge, once per cast wave, and keeps excess charge up to one below full. Matching unowned colors or Gold never charges your powers. Select an equipped power to see its calculated impact and the factors behind it. Red blasts clear the most-skull 2×2, 3×3 or 4×4 board area (top-left ties) and deal **3 damage per captured skull plus 1 damage per other captured tile** once to every living outlaw before modifiers. Captured tiles charge the active side’s equipped colors as ordinary charge (newly readied powers fire in the next cast wave, bounding Red self-charge to one cast per pass) and pay player gold once up to the encounter cap, without a bonus skull attack or extra turns. Refill cascades resolve normally. Blue grants shield plus Guard against the next hit. Green restores maximum-HP healing. Purple applies Strength, Repeat (damage only), Bleed and Weak. Skull hits show size and combo multipliers beside the hit when they apply. Enemy skulls use the living outlaws’ average ATK.
 
 ### Settings and high scores
 
@@ -61,7 +61,7 @@ The trophy at the top left opens **High scores**. This browser stores your ten h
 
 ### Resuming a run
 
-The game saves version 2 checkpoints in this browser’s local storage at the start of each player turn, including extra turns. If you refresh or leave during a swap, cascade or enemy move, reopening the game returns you to the last playable turn. Pending bounty and power drafts save the exact offers, gold wallet, encounter gold counter and draft reroll counter, along with active duel statuses.
+The game saves version 3 checkpoints in this browser’s local storage at the start of each player turn, including extra turns. If you refresh or leave during a swap, cascade or enemy move, reopening the game returns you to the last playable turn. Pending bounty and power drafts save the exact offers, gold wallet, encounter gold counter and draft reroll counter, along with active duel statuses. Version 2 saves (which carried first-cast boosts and color support) start a fresh run.
 
 Every checkpoint includes a schema number (`version`) and a separate release string (`gameVersion`). Both must match to resume. An update to a different release, a missing version or an invalid checkpoint starts a new level 1 run. BEST and completed scores survive updates. A higher BEST records the release that earned it. Ties and lower levels preserve its origin.
 
@@ -72,11 +72,11 @@ A “Previous game restored” notice shows the level when you return. Confirmin
 Gameplay is nested in four levels, from the whole campaign down to a single swap. The `GameState` singleton in [state.ts](src/engine/state.ts) is the only durable model. Each level has a pure transition module that reads current facts and returns ordered state writes and effects; [combat.ts](src/engine/combat.ts) applies those operations and awaits animations, audio, storage and timers for both browser and headless play.
 
 - **Run** ([run.ts](src/engine/run.ts)) — `active` (combat or draft) or ended (`victory` / `defeat`). `bootGame()` always dispatches `BOOT`: a validated checkpoint for this schema and release resumes at player-ready combat or the pending draft. A missing or invalid save (`BOOT(null)`) starts a fresh run at level 1. Reset requires idle combat plus confirmation (`CONFIRM_RESET`), and Play Again requires an ended run; both abandon or replace the run without scoring, as does `NEW_RUN`. Only uncapped defeats and uncapped level 100 clears record a high score and one analytics event. Lower caps end in an immediate cap clear without a draft or score.
-- **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Winning levels 1–4 of a stage opens a bounty draft; winning level 5 clears hero color support before HUD refresh and opens a power draft with three distinct productive offers and a reset reroll counter. Crossing into the next stage on draft pick also clears hero support. Bounty picks apply first, then heal from updated max HP and rate; power picks validate productive matching-color replacement, open-slot append, or lowest-tier default, keep requires three cards (+35% HP, +3 ATK), and cancelling replacement keeps the same offers (`CANCEL_REPLACEMENT`). `REROLL_POWER` requires `power_draft`, sufficient gold and a changed valid offer screen, then atomically debits gold, increments the draft reroll counter, replaces the offers and saves.
-- **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Entry resets duel boosts and statuses, hero shield and charge, the per-encounter gold counter, enemy support, offers, selection, extra-turn flag, side and AP while carrying hero HP, level, wallet and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); noncombat phases stop resolution without re-emitting outcomes. Both browser HUD clicks and headless calls use `TARGET`, which requires combat and a living enemy, works while busy, preserves focus and select sound, and never saves.
-- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). `combat.ts` holds the live `TurnState` and a runtime resolution epoch. Only an idle player in combat can swap, and `SWAP`/`MOVE` require integer in-bounds orthogonally adjacent cells; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, awards player gold (capped at 25/encounter), charges equipped cards of the active side, refills and checks the match. Casting fires ready waves, emits realized-effect events (`effects.ts`), and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power or blast refill creates new matches (retaining `pendingExtraTurn`). Settling consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or ticks Weak on the outgoing side, switches sides and sets AP to 1. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints. Boot, encounter entry (including draft picks), reset and replay reset turn authority to `player_ready` and invalidate the epoch so any suspended async chain stops after its current wait without mutating the new run.
+- **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Winning levels 1–4 of a stage opens a bounty draft; winning level 5 expires shields and unused statuses before HUD refresh and opens a power draft with three distinct unowned offers and a reset reroll counter. Bounty picks apply first, then heal from updated max HP and rate; power picks validate matching-color replacement, open-slot append, or lowest-tier default, keep requires three cards (+35% HP, +3 ATK), and cancelling replacement keeps the same offers (`CANCEL_REPLACEMENT`). `REROLL_POWER` requires `power_draft`, sufficient gold and a changed valid offer screen, then atomically debits gold, increments the draft reroll counter, replaces the offers and saves.
+- **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Stage entry clears shields and unused statuses (`CLEAR_DUEL_EFFECTS`) and match entry resets hero shield and charge, the per-encounter gold counter, offers, selection, extra-turn flag, side and AP while carrying hero HP, level, wallet and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); noncombat phases stop resolution without re-emitting outcomes. Both browser HUD clicks and headless calls use `TARGET`, which requires combat and a living enemy, works while busy, preserves focus and select sound, and never saves.
+- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). `combat.ts` holds the live `TurnState` and a runtime resolution epoch. Only an idle player in combat can swap, and `SWAP`/`MOVE` require integer in-bounds orthogonally adjacent cells; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, awards player gold (capped at 25/encounter), charges equipped cards of the active side, refills and checks the match. Casting fires ready waves (each card at most once per pass, with blast-captured tiles charging the active side before the next pass), emits realized-effect events (`effects.ts`), and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power or blast refill creates new matches (retaining `pendingExtraTurn`). Settling consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or ticks Weak on the outgoing side, switches sides and sets AP to 1. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints. Boot, encounter entry (including draft picks), reset and replay reset turn authority to `player_ready` and invalidate the epoch so any suspended async chain stops after its current wait without mutating the new run.
 
-Checkpoints (version 2 on disk) are written on match entry, settled player control (including extras), pending drafts and confirmed rerolls. Reloading mid-resolution resumes the last settled checkpoint.
+Checkpoints (version 3 on disk) are written on match entry, settled player control (including extras), pending drafts and confirmed rerolls. Reloading mid-resolution resumes the last settled checkpoint.
 
 ### Run state diagram
 
@@ -119,14 +119,14 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Playing : ENTER [integer encounter 1 to 100] / set stage, save BEST if higher, reset support if stage changed, enter match and save
+    [*] --> Playing : ENTER [integer encounter 1 to 100] / clear duel effects, set stage, save BEST if higher, enter match and save
     Playing --> Playing : CHECK continue
-    Playing --> AwaitBounty : CHECK won [below effective cap and not fifth level] / lock, expire shields with attribution, clear boosts and statuses, victory sound, save BEST, roll 3 bounties, save
-    Playing --> AwaitPower : CHECK won [below effective cap and fifth level] / lock, reset stage support, expire shields with attribution, clear boosts and statuses, victory sound, save BEST, reset rerolls, roll 3 distinct productive powers, save
-    Playing --> Ended : CHECK won [encounter at least effective cap] / lock, reset stage support if fifth level, expire shields with attribution, clear boosts and statuses, save BEST, no offers
-    Playing --> Ended : CHECK lost / expire shields with attribution, clear boosts and statuses, render HUD, lock, no stage-support reset
+    Playing --> AwaitBounty : CHECK won [below effective cap and not fifth level] / lock, clear shields and unused statuses, victory sound, save BEST, roll 3 bounties, save
+    Playing --> AwaitPower : CHECK won [below effective cap and fifth level] / lock, clear shields and unused statuses, victory sound, save BEST, reset rerolls, roll 3 distinct unowned powers, save
+    Playing --> Ended : CHECK won [encounter at least effective cap] / lock, clear shields and unused statuses, save BEST, no offers
+    Playing --> Ended : CHECK lost / clear shields and unused statuses, render HUD, lock
     AwaitBounty --> Playing : PICK_BOUNTY [valid index and encounter below 100] / apply bounty, heal from updated stats, lv + 1, enter next level
-    AwaitPower --> Playing : PICK_POWER take [encounter below 100, valid offer and productive slot] / equip, heal 20%, lv + 1, enter next level
+    AwaitPower --> Playing : PICK_POWER take [encounter below 100, valid offer and legal slot] / equip, heal 20%, lv + 1, enter next level
     AwaitPower --> Playing : PICK_POWER keep [encounter below 100, choice -1 and 3 powers equipped] / heal 35%, +3 ATK, lv + 1, enter next level
     AwaitPower --> AwaitPower : REROLL_POWER [gold >= price and changed valid screen] / debit gold, increment rerolls, set offers, save
     AwaitBounty --> AwaitBounty : invalid pick / ignored, same offers
@@ -134,7 +134,7 @@ stateDiagram-v2
     note right of Playing
         Stage is ceil(encounter / 5), stages 1 to 20.
         CHECK outside combat stops with no writes.
-        Entering a new stage clears hero color support.
+        CLEAR_DUEL_EFFECTS expires shields and unused statuses only.
     end note
 ```
 
@@ -142,10 +142,10 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Fighting : ENTER / reset phase, player side, AP 1, extra flag, lock, selection, offers, enemy support, hero shield, charge and encounter gold counter, spawn wave, focus first living enemy, init board
+    [*] --> Fighting : ENTER / reset phase, player side, AP 1, extra flag, lock, selection, offers, hero shield, charge and encounter gold counter, spawn wave, focus first living enemy, init board
     Fighting --> Fighting : CHECK continue [hero alive and any enemy alive]
     Fighting --> Fighting : TARGET [combat and target enemy alive] / set focus, render enemies, no save
-    Fighting --> Won : CHECK won [hero alive and all enemies dead] / stage expires shields before reward save
+    Fighting --> Won : CHECK won [hero alive and all enemies dead] / stage expires shields and unused statuses before reward save
     Fighting --> Lost : CHECK lost [hero HP is 0 or less, wins simultaneous KO]
     Won --> [*]
     Lost --> [*]
@@ -170,6 +170,11 @@ stateDiagram-v2
     Casting --> Clearing : NEW_MATCHES [power or blast refill created matches] / fresh combo and earnedExtraTurn, keep pendingExtraTurn
     Casting --> Handoff : SETTLED [earnedExtraTurn or pendingExtraTurn] / keep side, consume flag, write AP capped at 4 even at saturation
     Casting --> Handoff : SETTLED [no extra source] / tick Weak on outgoing side, switch side, AP 1
+    note right of Casting
+        Each ready card fires once per pass. Blast captures charge the active
+        side's eligible colours and pay player gold once (capped); newly
+        readied cards fire in the next pass.
+    end note
     Handoff --> Handoff : MOVES_CHECKED no moves / reshuffle without changing side
     Handoff --> PlayerReady : MOVES_CHECKED moves and player side / unlock, save checkpoint with game version
     Handoff --> EnemyThinking : MOVES_CHECKED moves and enemy side / stay locked
@@ -190,48 +195,27 @@ stateDiagram-v2
 
 ## Shared powers
 
-Standalone direct cards exist at Tiers I–III; support and boost variants carry as many distinct properties as their tier. The cost depends only on tier and source color. A card without a direct effect skips the role effect below while still applying its support and/or first-cast boost.
+Every card is a standalone direct power with one effect that repeats every cast. There are no first-cast stat boosts, directional color support bonuses or alternate blast-focus variants. The cost depends only on the card and its color.
 
-- **Direct** effects repeat every cast. Power and support multipliers scale blast capture damage (Red), shield (Blue), maximum-HP healing (Green) and Strength/Bleed/Weak potency (Purple), rounding once per target after summing. Guard percentage, blast size and Repeat count do not scale.
-- **Support** stacks on every cast. Only direct effects of the target color benefit. All ready support applies before direct effects in that wave, regardless of slot order. Hero support lasts through the stage boss and resets before the power draft, even if you keep your cards. Outlaws share bonuses for the fight.
-- **Boosts** apply to the caster once per card per duel. All fresh duel boosts in a ready wave apply to their casters before any direct effect in that wave, regardless of slot order, while remaining isolated to each card’s caster. Choose from +4 ATK, 10 percentage points of damage reduction, +0.20× power multiplier or +30 current and maximum HP. Damage reduction applies before Guard and shield, then temporary HP absorbs damage before regular HP. Unspent temporary HP, boosts, shield and statuses expire before rewards or the next encounter.
-
-### Color pairs
-
-Every source can support the other three colors. Read each row across for the **Tier III boost** attached to each target. The same pairs exist as Tier I support only and Tier II direct plus support.
-
-| Source ↓ / Target → | Red (Dynamite) | Blue (Tonic) | Green (Cactus) | Purple (Star) |
-|---|---|---|---|---|
-| Red | — | ATK | Defense | Power |
-| Blue | Defense | — | Power | HP |
-| Green | Power | HP | — | ATK |
-| Purple | HP | ATK | Defense | — |
-
-The two extra Tier II cards per color use these combinations.
-
-| Source | Direct + boost | Support target + boost |
-|---|---|---|
-| Red | Dynamite Toss + ATK | Cactus + defense |
-| Blue | Buckshot + defense | Star + power |
-| Green | Take Cover + power | Dynamite + HP |
-| Purple | Quick Draw + HP | Tonic + ATK |
-
-Red Tier II (`dynamite_toss_gold_focus`, `dynamite_toss_cactus_focus`) and Tier III (`fan_hammer_gold_focus`, `fan_hammer_cactus_focus`) also include standalone Gold-focused and Cactus-focused blast variants that prefer the window with the most of that tile (deterministic row-major tie-breaks). Support never scales skull hits, charge, blast size, Guard percentage, Repeat count or another support bonus.
+- **Scaling:** the caster’s power multiplier (Hollow Points bounty) scales blast capture damage (Red), shield (Blue), maximum-HP healing (Green) and Strength/Bleed/Weak potency (Purple), rounding once per target after summing. Guard percentage, blast size and Repeat count do not scale.
+- **Cast order:** ready powers fire in tray order (left to right for the hero, outlaw order for enemies), once per pass. A status cast earlier in the same wave (such as Strength) affects a later direct attack in that wave; a status cast after that attack waits for the next attack.
+- **Red blasts:** every Red power blasts the 2×2, 3×3 or 4×4 window with the most skulls, breaking ties by top-left row-major order (including boards with zero skulls). Captured skulls deal **3** base damage each and every other captured tile deals **1** base damage each, summed and scaled once per living opponent. Captured eligible-color tiles charge the active side’s equipped cards as ordinary charge; newly readied powers fire in the next pass, which bounds Red self-charge to one cast per pass. Player-captured Gold pays the wallet once up to the 25/encounter cap. Captures never fire a bonus skull attack, credit an opponent twice or grant extra turns, and refill cascades resolve normally.
+- **Duel cleanup:** leftover shield and unused statuses expire before rewards or the next encounter without changing permanent progression.
 
 ### Direct effects and charge costs
 
 | Tier | Power | Color | Cost | Base effect |
 |---|---|---|---:|---|
-| I | FIRECRACKER | Red | 7 | Random 2×2 blast; 4 damage per captured gem to every living outlaw (starter) |
-| I | SAWED-OFF | Blue | 7 | Gain 18 shield and 50% Guard on the next incoming hit |
+| I | FIRECRACKER | Red | 7 | Most-skull 2×2 blast; 3 per skull + 1 per other tile to every living outlaw; captures charge and collect Gold (starter) |
+| I | TONIC SHIELD | Blue | 7 | Gain 18 shield and 50% Guard on the next incoming hit |
 | I | DUST CLOAK | Green | 6 | Heal 12% of maximum HP |
 | I | SPUR JAB | Purple | 7 | Strength: +8 damage on the caster’s next attack |
-| II | DYNAMITE TOSS | Red | 11 | Skull-favored 3×3 blast; 3 damage per captured gem to every living outlaw |
-| II | BUCKSHOT | Blue | 11 | Gain 35 shield and 60% Guard on the next incoming hit |
+| II | DYNAMITE TOSS | Red | 11 | Most-skull 3×3 blast; 3 per skull + 1 per other tile to every living outlaw; captures charge and collect Gold |
+| II | BARRIER TONIC | Blue | 11 | Gain 35 shield and 60% Guard on the next incoming hit |
 | II | TAKE COVER | Green | 10 | Heal 22% of maximum HP |
 | II | QUICK DRAW | Purple | 10 | Repeat: the caster’s next attack deals its damage twice (damage only) |
-| III | FAN HAMMER | Red | 16 | Skull-favored 4×4 blast; 2.5 damage per captured gem to every living outlaw |
-| III | GATLING VOLLEY | Blue | 15 | Gain 60 shield and 70% Guard on the next incoming hit |
+| III | FAN HAMMER | Red | 16 | Most-skull 4×4 blast; 3 per skull + 1 per other tile to every living outlaw; captures charge and collect Gold |
+| III | BULWARK TONIC | Blue | 15 | Gain 60 shield and 70% Guard on the next incoming hit |
 | III | IRONCLAD GRIT | Green | 14 | Heal 38% of maximum HP |
 | III | DESPERADO | Purple | 15 | Bleed (+5 damage on the next 3 attacks received) and Weak (−5 outgoing damage for 2 turns) on the target |
 
@@ -239,22 +223,19 @@ Red Tier II (`dynamite_toss_gold_focus`, `dynamite_toss_cactus_focus`) and Tier 
 
 Levels 1–5 feature Dust Drifter (68 HP / 10 ATK), Cattle Rustler (82 / 11) and Saloon Brawler (112 / 13). These base stats scale from level one. All three rely on skulls alone. A Drifter also joins the level 6 wave.
 
-Both sides equip cards from the same 76-card catalog. Each card uses the same cost, overflow, direct effect and support amount on either side. Every living outlaw charges every matching card from each enemy clear, even when two outlaws have the same card. The enemy AI scores the charge and ready effects for each of them, avoiding full-HP heals.
+Both sides equip cards from the same 12-card catalog. Each card uses the same cost, overflow and direct effect on either side. Every living outlaw charges every matching card from each enemy clear or enemy Red-blast capture, even when two outlaws have the same card. The enemy AI scores the charge and ready effects for each of them, avoiding full-HP heals.
 
-- Red blasts hit every living opponent with capture damage once per cast without charging powers or granting extra turns. Blue shields and Guards its caster. Green heals its caster. Purple Strength and Repeat buff the caster’s next attack, while Desperado inflicts Bleed and Weak on its focused opponent (the hero, when cast by an outlaw).
-- Outlaws share one support total per color for their fight. A bonus survives its caster’s death until that team leaves play. Only the hero collects bounties and gold, so enemies start at a 1× power multiplier before duel boosts.
-- Support and fresh duel boosts are credited across the whole ready group before the first direct effect, regardless of slot order (with each boost applying only to its caster). Newly charged powers fire in the next wave of that pass.
+- Red blasts hit every living opponent with capture damage once per cast and charge the outlaw team’s matching colors, without a bonus skull attack or extra turns. Blue shields and Guards its caster. Green heals its caster. Purple Strength and Repeat buff the caster’s next attack, while Desperado inflicts Bleed and Weak on its focused opponent (the hero, when cast by an outlaw).
+- Only the hero collects bounties and gold, so enemies start at a 1× power multiplier. Newly charged powers fire in the next wave of that pass.
 
 | First level | Enemy | Base HP / ATK | Initial loadout | Tier II from | Tier III from |
 |---:|---|---:|---|---:|---:|
-| 6 | Dust Outlaw | 85 / 12 | Sawed-Off | Buckshot → Star (31) | Gatling Volley → Star (71) |
-| 7 | Rattler Bandit | 92 / 11 | Dust Cloak | Take Cover → Red (36) | Ironclad Grit → Red (76) |
-| 8 | Dynamite Kid | 96 / 13 | Firecracker | Dynamite Toss → Blue (26) | Fan Hammer → Blue (66) |
-| 10 | Canyon Brute | 138 / 14 | Firecracker | Dynamite Toss and Buckshot (21) | Fan Hammer and Gatling Volley (61) |
-| 11 | Bounty Hunter | 114 / 14 | Spur Jab and Sawed-Off → Star | Quick Draw and Buckshot → Star (21) | Desperado and Gatling Volley → Star (61) |
-| 15 | El Diablo | 265 / 18 | Firecracker and Spur Jab | Dynamite Toss → Star and Quick Draw → Red (20) | Fan Hammer → Star and Desperado → Red (60) |
-
-Every wave’s support cards have a living direct-effect partner of the target color in that wave.
+| 6 | Dust Outlaw | 85 / 12 | Tonic Shield | Barrier Tonic (31) | Bulwark Tonic (71) |
+| 7 | Rattler Bandit | 92 / 11 | Dust Cloak | Take Cover (36) | Ironclad Grit (76) |
+| 8 | Dynamite Kid | 96 / 13 | Firecracker | Dynamite Toss (26) | Fan Hammer (66) |
+| 10 | Canyon Brute | 138 / 14 | Firecracker | Dynamite Toss and Tonic Shield (21) | Fan Hammer and Bulwark Tonic (61) |
+| 11 | Bounty Hunter | 114 / 14 | Spur Jab and Tonic Shield | Quick Draw and Barrier Tonic (21) | Desperado and Bulwark Tonic (61) |
+| 15 | El Diablo | 265 / 18 | Firecracker and Spur Jab | Dynamite Toss and Quick Draw (20) | Fan Hammer and Desperado (60) |
 
 [Enemy waves and scaling](src/data/enemies.ts) use fixed lineups through level 15. From level 16, four three-enemy squads rotate by level. Every fifth level substitutes El Diablo with two allies, alternating Brute/Hunter and Hunter/Dynamite Kid starting at level 20.
 
@@ -303,8 +284,8 @@ Run `node --import tsx --test playtest/analytics.test.ts` to check the event aga
 ```text
 src/
 ├── audio/sound-fx.ts        # Synthesized Web Audio SFX engine (headless-safe)
-├── data/                    # Tier I-III four-role abilities, 100 levels of enemy waves, bounty rewards
-├── engine/                  # GameState, release-scoped v2 checkpoints, lifecycle machines, effects bus, combat, board, AI
+├── data/                    # 12 core Tier I-III four-role abilities, 100 levels of enemy waves, bounty rewards
+├── engine/                  # GameState, release-scoped v3 checkpoints, lifecycle machines, effects bus, combat, board, AI
 ├── graphics/                # SVG canyon backdrop, hero sprite, 9 outlaw palettes, tile art
 ├── styles/main.css          # Tailwind CSS v4 + western weathered-wood & comic styling
 ├── ui/                      # DOM-guarded 5-pip HUD + gold wallet, board input, FX animations, draft/reroll modals
@@ -323,7 +304,7 @@ npm ci
 npm run dev           # Start local Vite dev server
 npm run build         # Type-check game and playtests, then bundle to dist/
 npm run playtest:check # Type-check the headless playtest harness
-npm test  # Check shared card parity, four roles, gold rerolls, release compatibility, progression and scores
+npm test  # Check 12-card parity, capture-charge blasts, gold rerolls, v3 checkpoints, progression and scores
 npm run smoke         # CI heuristic batches (25 and 100 runs capped at level 15)
 node --import tsx playtest/redesign-diagnostics.ts # Seeded scoring, boss fights, progression and reroll comparisons
 npm run preview       # Preview production build locally
