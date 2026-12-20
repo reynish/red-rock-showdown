@@ -7,7 +7,6 @@ import {
   GAME_LEVEL_CAP,
   MAX_HERO_POWERS,
   POWER_UNLOCK_INTERVAL,
-  type AbilityColor,
   type AbilityTier,
   type BountyReward,
   type HeroAbility,
@@ -31,22 +30,6 @@ const DRAFT_TIER_META: Record<AbilityTier, { label: string; shortLabel: string; 
       'bg-purple-950/95 text-yellow-200 border-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.35)]',
   },
 };
-
-const COLOR_PILL_CLASS: Record<AbilityColor, string> = {
-  dynamite: 'bg-red-950/85 text-red-200 border-red-400/70',
-  gold: 'bg-amber-950/85 text-amber-200 border-yellow-400/70',
-  star: 'bg-sky-950/85 text-sky-200 border-sky-400/70',
-  tonic: 'bg-purple-950/85 text-purple-200 border-purple-400/70',
-  cactus: 'bg-emerald-950/85 text-emerald-200 border-emerald-400/70',
-};
-
-function supportBadge(ability: HeroAbility): string {
-  if (!ability.support) return '';
-  const { target } = ability.support;
-  return `<span class="self-start rounded border px-1.5 py-0.5 text-[10px] font-bold ${COLOR_PILL_CLASS[target]}">
-    ${ability.hasDirectEffect ? 'Direct effect + support for' : ability.boost ? 'Duel boost + support for' : 'Support only for'} <span class="capitalize">${target}</span>
-  </span>`;
-}
 
 let returnFocus: HTMLElement | null = null;
 
@@ -97,9 +80,7 @@ export function showHeroStats(): void {
   if (typeof document === 'undefined' || state.phase !== 'combat' || state.isBusy ||
       state.turn !== 'player' || state.dragStart) return;
 
-  const { hp, maxHp, atk, shield, defense, abilityMult, run, stageSupport, match } = summarizeHero(state.hero);
-  const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
-  const support = Object.entries(stageSupport).filter(([, bonus]) => bonus > 0);
+  const { hp, maxHp, atk, shield, defense, abilityMult, run } = summarizeHero(state.hero);
   const section = (title: string, rows: [string, string | number][]) => `
     <h3>${title}</h3>
     <dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join('')}</dl>`;
@@ -109,21 +90,10 @@ export function showHeroStats(): void {
       <button class="wood-btn rounded-lg min-h-11 px-3 font-bold">Close</button>
     </div>
     <div class="hero-stat-list" tabindex="0" role="region" aria-label="Hero stats">
-      ${section('Current stats', [
-        ['HP', `${hp} / ${maxHp}`], ['ATK', atk], ['Power', `×${abilityMult.toFixed(2)}`],
-        ['Shield', shield], ['Damage reduction', percent(defense)],
-      ])}
-      ${section('This run', [
-        ['Max HP', run.maxHp], ['ATK', run.atk], ['Power', `×${run.abilityMult.toFixed(2)}`],
-        ['After bounty pick', `Heal ${run.bountyHealPct}% of max HP`],
-      ])}
-      ${section('Color support this stage', support.length
-        ? support.map(([color, bonus]) => [color, `+${percent(bonus)}`])
-        : [['Active colors', 'None']])}
-      ${section('Boosts this match', [
-        ['ATK', `+${match.atk}`], ['Max HP', `+${match.maxHp}`],
-        ['Provisional HP left', match.provisionalHp], ['Power', `+${match.abilityMult.toFixed(2)}×`],
-        ['Damage reduction', `+${percent(match.defense)}`],
+      ${section('Stats', [
+        ['HP', `${hp} / ${maxHp}`], ['Attack', atk], ['Power', `×${abilityMult.toFixed(2)}`],
+        ['Shield', shield], ['Damage reduction', `${Math.round(defense * 100)}%`],
+        ['After bounty pick', `Heal ${run.bountyHealPct}%`],
       ])}
     </div>
   `, true);
@@ -194,190 +164,71 @@ export function showPowerDraftModal(
 
   const cards = state.hero.abilities;
   const full = cards.length === MAX_HERO_POWERS;
-  const legalSlots = choices.map(card => legalPowerSlots(cards, card.color));
-  const canChooseSlot = legalSlots.some(slots => slots.length > 1);
-  let selectedSlot = 0;
-  for (let i = 1; i < cards.length; i++) {
-    if (cards[i].tier < cards[selectedSlot].tier) selectedSlot = i;
-  }
-
-  const targetSlot = (index: number) => legalSlots[index].length === 1 ? legalSlots[index][0] : selectedSlot;
-  const actionLabel = (index: number) => {
-    const slot = targetSlot(index);
-    return cards[slot] ? `REPLACE ${cards[slot].name} · SLOT ${slot + 1}` : `ADD TO SLOT ${slot + 1}`;
-  };
-
-  const headerHtml = `
-    <div class="text-center mb-4">
-      <div class="inline-flex px-3 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/70 text-[11px] font-bold uppercase tracking-widest text-emerald-200 mb-1.5">
-        ${cards.length} / ${MAX_HERO_POWERS} powers equipped • Heal 20% when taking a power
-      </div>
-      <h2 class="font-western text-xl sm:text-2xl text-amber-100 comic-stroke-sm">
-        STAGE ${state.stage} CLEARED (LV ${state.encounter}) — CHOOSE A POWER
-      </h2>
-      <p class="text-xs text-amber-200/90 mt-1 font-sans">
-        One power per color. A matching color replaces your current power of that color.
-        ${full ? 'You can also keep your loadout.' : 'A new color fills an empty slot.'}
-      </p>
-    </div>
-  `;
-
-  const slotSelectorHtml = canChooseSlot
-    ? `
-      <div class="mb-3.5 p-2.5 rounded-xl bg-[#221209]/90 border-2 border-[#1a110b]">
-        <div class="text-[10px] font-extrabold uppercase tracking-widest text-amber-300 mb-2 text-center">
-          Choose a slot for a new color
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          ${state.hero.abilities
-            .slice(0, MAX_HERO_POWERS)
-            .map((equipped, idx) => {
-              const tierMeta = DRAFT_TIER_META[equipped.tier];
-              const colorCls = COLOR_PILL_CLASS[equipped.color];
-              return `
-                <button type="button" data-replace-slot="${idx}" class="replace-slot-btn rounded-lg p-2 text-left border-2 transition cursor-pointer flex flex-col gap-1">
-                  <div class="flex items-center justify-between gap-1">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Slot ${idx + 1}</span>
-                    <span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded border ${tierMeta.badgeCls}">
-                      ${tierMeta.shortLabel}
-                    </span>
-                  </div>
-                  <div class="font-western text-xs text-amber-100 w-full leading-tight">${equipped.name}</div>
-                  <div class="inline-block self-start text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${colorCls}">
-                    ⚡ ${equipped.max} ${equipped.color.toUpperCase()} GEMS
-                  </div>
-                  ${supportBadge(equipped)}
-                </button>
-              `;
-            })
-            .join('')}
-        </div>
-      </div>
-    `
-    : '';
-
-  const draftCardsHtml = `
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      ${choices
-        .map((ab, i) => {
-          const tierMeta = DRAFT_TIER_META[ab.tier];
-          const colorCls = COLOR_PILL_CLASS[ab.color];
-          return `
-            <button data-draft="${i}" class="power-draft-pick wood-btn rounded-xl p-3.5 text-left flex flex-col justify-between gap-2.5">
-              <div class="flex flex-col gap-2">
-                <div class="flex items-center justify-between gap-1 flex-wrap">
-                  <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border ${tierMeta.badgeCls}">
-                    ${tierMeta.label}
-                  </span>
-                </div>
-                <div class="flex items-center gap-2.5 mt-0.5">
-                  <div class="w-11 h-11 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} flex items-center justify-center shadow-md">
-                    ${ab.icon}
-                  </div>
-                  <div class="min-w-0">
-                    <div class="font-western text-sm text-amber-100 comic-stroke-sm leading-tight">${ab.name}</div>
-                    <div class="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${colorCls}">
-                      ⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS
-                    </div>
-                  </div>
-                </div>
-                <p class="text-xs text-amber-100/95 leading-snug font-sans mt-0.5">${ab.desc}</p>
-                ${supportBadge(ab)}
-              </div>
-              <div class="draft-action-label w-full text-center py-1 rounded bg-[#24130a]/85 border border-amber-500/50 font-western text-[11px] tracking-wider text-amber-200">
-                ${actionLabel(i)}
-              </div>
-            </button>
-          `;
-        })
-        .join('')}
-    </div>
-  `;
-
-  const keepLoadoutHtml = full
-    ? `
-      <div class="mt-3.5 flex justify-center">
-        <button type="button" id="btn-keep-loadout" class="wood-btn w-full sm:w-auto px-5 py-2 rounded-xl font-western text-xs sm:text-sm tracking-wider text-emerald-200 border border-emerald-400/50">
-          KEEP CURRENT LOADOUT (+35% HP &amp; +3 ATK)
-        </button>
-      </div>
-    `
-    : '';
-
-  const content = openModal(headerHtml + slotSelectorHtml + draftCardsHtml + keepLoadoutHtml);
+  const content = openModal(`
+    <h2 class="font-western text-xl text-amber-100">Choose a power</h2>
+    <p class="my-2 text-sm text-amber-100">Take a power · Heal 20%</p>
+    ${full ? `<button type="button" id="btn-keep-loadout"
+      class="wood-btn mb-3 min-h-11 w-full rounded-lg px-3 py-2 text-sm font-bold text-emerald-200">
+      Keep your powers · Heal 35% and gain 3 ATK
+    </button>` : ''}
+    <div class="grid gap-2">
+      ${choices.map((ab, index) => {
+        const [slot] = legalPowerSlots(cards, ab.color);
+        const matching = cards[slot]?.color === ab.color ? cards[slot] : null;
+        return `
+          <button type="button" data-draft="${index}" class="power-draft-pick wood-btn rounded-lg p-2 text-left flex items-center gap-2">
+            <span class="size-9 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} grid place-items-center" aria-hidden="true">${ab.icon}</span>
+            <span class="grid min-w-0 gap-0.5">
+              <span class="font-western text-xs text-amber-100">${ab.name}</span>
+              <span class="text-xs text-amber-200">${DRAFT_TIER_META[ab.tier].shortLabel} · ${ab.max} ${ab.color} gems</span>
+              <span class="font-sans text-xs leading-snug text-amber-100">${ab.desc}</span>
+              ${matching ? `<span class="text-xs text-amber-300">REPLACE ${matching.name}</span>` : ''}
+            </span>
+          </button>`;
+      }).join('')}
+    </div>`);
   if (!content) return;
 
-  if (canChooseSlot) {
-    const slotButtons = content.querySelectorAll<HTMLButtonElement>('.replace-slot-btn');
-    const picks = content.querySelectorAll<HTMLButtonElement>('.power-draft-pick');
-
-    const syncSelectedSlotUI = () => {
-      slotButtons.forEach((btn) => {
-        const idx = Number(btn.dataset.replaceSlot);
-        btn.setAttribute('aria-pressed', String(idx === selectedSlot));
-        if (idx === selectedSlot) {
-          btn.className =
-            'replace-slot-btn rounded-lg p-2 text-left border-2 transition cursor-pointer flex flex-col gap-1 border-amber-300 bg-amber-900/55 ring-2 ring-amber-300/80 shadow-md';
-        } else {
-          btn.className =
-            'replace-slot-btn rounded-lg p-2 text-left border-2 transition cursor-pointer flex flex-col gap-1 border-amber-950 bg-[#1a0e07]/80 opacity-75 hover:opacity-100';
-        }
-      });
-      picks.forEach((btn, index) => {
-        btn.querySelector('.draft-action-label')!.textContent = actionLabel(index);
-      });
-    };
-
-    syncSelectedSlotUI();
-
-    slotButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedSlot = Number(btn.dataset.replaceSlot);
-        syncSelectedSlotUI();
-      });
-    });
-
-  }
-
-  content.querySelector<HTMLButtonElement>('#btn-keep-loadout')?.addEventListener('click', () => {
+  const pick = (index: number, slot?: number) => {
     hideModal();
-    onPick(-1);
-  });
+    if (slot === undefined) onPick(index);
+    else onPick(index, slot);
+  };
+  content.querySelector<HTMLButtonElement>('#btn-keep-loadout')?.addEventListener('click', () => pick(-1));
 
   content.querySelectorAll<HTMLButtonElement>('.power-draft-pick').forEach((btn, index) => {
     btn.addEventListener('click', () => {
-      const slot = targetSlot(index);
+      const next = choices[index];
+      const slots = legalPowerSlots(cards, next.color);
+      const [slot] = slots;
       const current = cards[slot];
       if (!current) {
-        hideModal();
-        onPick(index);
+        pick(index);
         return;
       }
 
-      const next = choices[index];
       const dialog = document.createElement('dialog');
-      dialog.className = 'm-auto w-[90%] max-w-sm rounded-xl border-2 border-amber-600 bg-[#24130a] p-5 text-center text-amber-100 backdrop:bg-black/75';
+      dialog.className = 'm-auto max-h-[90dvh] w-[90%] max-w-sm overflow-y-auto rounded-xl border-2 border-amber-600 bg-[#24130a] p-4 text-center text-amber-100 backdrop:bg-black/75';
       dialog.setAttribute('aria-labelledby', 'confirm-power-title');
+      const chooseSlot = slots.length > 1;
       dialog.innerHTML = `
-        <h3 id="confirm-power-title" class="font-western text-lg">Replace ${current.name}?</h3>
-        <p class="my-3 text-sm">
-          ${current.color === next.color ? `You already have a ${next.color} power. Only one is allowed.` : ''}
-          <strong>${next.name}</strong> will replace <strong>${current.name}</strong> in slot ${slot + 1}.
-          ${full ? '' : 'Your empty slots will stay open.'}
-        </p>
-        <form method="dialog" class="flex justify-center gap-3">
-          <button autofocus class="wood-btn rounded-lg p-2" value="cancel">Cancel</button>
-          <button class="wood-btn rounded-lg p-2 text-amber-200" value="replace">Confirm replacement</button>
-        </form>
-      `;
+        <h3 id="confirm-power-title" class="font-western text-lg">${chooseSlot ? 'Which power will you replace?' : `Replace ${current.name}?`}</h3>
+        <p class="my-2 text-sm">Taking <strong>${next.name}</strong> heals 20%.</p>
+        <form method="dialog" class="grid gap-2">
+          ${chooseSlot ? slots.map(idx => `
+            <button class="wood-btn min-h-11 rounded-lg p-2" value="${idx}">Replace ${cards[idx].name}</button>
+          `).join('') : `<button class="wood-btn min-h-11 rounded-lg p-2" value="replace">Confirm replacement</button>`}
+          <button autofocus class="wood-btn min-h-11 rounded-lg p-2" value="cancel">Cancel</button>
+        </form>`;
       dialog.addEventListener('close', () => {
         dialog.remove();
-        if (dialog.returnValue !== 'replace') {
+        const value = dialog.returnValue;
+        const replacement = chooseSlot ? slots.find(idx => String(idx) === value) : (value === 'replace' ? slot : undefined);
+        if (replacement !== undefined) {
+          pick(index, replacement);
+        } else {
           transitionStage(state, { type: 'CANCEL_REPLACEMENT' });
-          return;
         }
-        hideModal();
-        onPick(index, slot);
       }, { once: true });
       content.append(dialog);
       dialog.showModal();

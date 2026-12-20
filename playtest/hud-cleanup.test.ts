@@ -68,6 +68,7 @@ async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Pro
     'hero-shield-badge',
     'hero-mitigation-badge',
     'ability-tray',
+    'next-power',
     'enemy-stage',
     'enemy-power-bonuses',
     'enemy-shield-badge',
@@ -318,6 +319,33 @@ test('Gold replacement waits for confirmation and cancellation keeps the draft o
   });
 });
 
+test('a full draft shows Keep up front and asks for a slot after selecting a new color', async () => {
+  await withMockHudDom(async (el) => {
+    state.hero.abilities = ['snap_shot', 'spur_jab', 'dust_cloak', 'sawed_off'].map(createAbility);
+    const content = el['modal-content'];
+    const offer = new EventTarget();
+    const keep = new EventTarget();
+    const dialog = Object.assign(new EventTarget(), {
+      innerHTML: '', returnValue: '', setAttribute() {}, showModal() {}, remove() {},
+    });
+    Object.assign(document, { createElement: () => dialog });
+    Object.assign(content, { append() {}, querySelector: (selector: string) => selector === '#btn-keep-loadout' ? keep : null, querySelectorAll: () => [offer] });
+    const picks: unknown[][] = [];
+    const show = () => showPowerDraftModal([createAbility('firecracker')], (...args) => picks.push(args));
+
+    show();
+    assert.match(content.innerHTML, /Keep your powers · Heal 35% and gain 3 ATK/);
+    assert.doesNotMatch(content.innerHTML, /Which power will you replace/);
+    offer.dispatchEvent(new Event('click'));
+    assert.match(dialog.innerHTML, /Which power will you replace/);
+    assert.match(dialog.innerHTML, /value="2">Replace DUST CLOAK/);
+    assert.deepEqual(picks, []);
+    dialog.returnValue = '2';
+    dialog.dispatchEvent(new Event('close'));
+    assert.deepEqual(picks, [[0, 2]]);
+  });
+});
+
 test('settings only resets a settled run after explicit confirmation', async () => {
   await withMockHudDom(async el => {
     state.phase = 'combat';
@@ -387,15 +415,16 @@ test('stats are read-only during player input and never replace a draft or inter
       'sawed_off_boost_abilityMult'].map(createAbility);
     for (const card of h.abilities) applyDuelBoost(card);
     h.powerBonuses.gold = 0.22;
+    h.bountyHealPct = 30;
     dealDamageToHero(10);
     const before = encodeCheckpoint(state);
     showHeroStats();
     assert.deepEqual(encodeCheckpoint(state), before);
     const text = modal.innerHTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    assert.match(text, /Current stats HP 201 \/ 210 ATK 22 Power ×1.20 Shield 0 Damage reduction 10%/);
-    assert.match(text, /This run Max HP 180 ATK 18 Power ×1.00 After bounty pick Heal 15% of max HP/);
-    assert.match(text, /Color support this stage gold \+22%/);
-    assert.match(text, /Boosts this match ATK \+4 Max HP \+30 Provisional HP left 21 Power \+0.20× Damage reduction \+10%/);
+    assert.match(text, /Stats HP 201 \/ 210 Attack 22 Power ×1.20 Shield 0 Damage reduction 10% After bounty pick Heal 30%/);
+    assert.doesNotMatch(text, /This run/i);
+    assert.doesNotMatch(text, /Color support/i);
+    assert.doesNotMatch(text, /Boosts this match|Provisional HP/);
   });
 });
 
@@ -405,8 +434,15 @@ test('equipped powers show only their current direct scaling, including hero-onl
     const h = state.hero;
     const tray = el['ability-tray'];
     h.abilities = [createAbility('snap_shot')];
+    h.abilities[0].current = 3;
     renderAbilityTray();
+    assert.equal(el['next-power'].textContent, 'Next power after Lv 5');
+    assert.doesNotMatch(tray.innerHTML, /locked-ability/);
+    assert.match(tray.innerHTML, /3\/6/);
+    assert.match(tray.innerHTML, /Fires automatically at 6 gold gems/);
+    assert.match(tray.innerHTML, /Deals 30 damage before defenses/);
     assert.match(tray.innerHTML, /ATK 18 × 1.65/);
+    assert.equal(tray.innerHTML.match(/1\.65/g)?.length, 1);
     assert.doesNotMatch(tray.innerHTML, /Power ×|GOLD ×/);
     h.abilityMult = 1.25;
     h.powerBonuses.gold = 0.1;
@@ -414,9 +450,14 @@ test('equipped powers show only their current direct scaling, including hero-onl
     h.abilities = ['high_noon_star', 'dust_cloak', 'spur_jab_gold', 'sawed_off_boost_atk'].map(createAbility);
     renderAbilityTray();
     assert.match(tray.innerHTML, /ATK 18 × 3.8 · Power ×1.25 · GOLD ×1.10/);
-    assert.match(tray.innerHTML, /If lethal · ATK 18 × 1.5 · Power ×1.25 · GOLD ×1.10/);
+    assert.ok(el['next-power'].hidden);
+    assert.match(tray.innerHTML, /Deals 94 damage before defenses/);
+    assert.match(tray.innerHTML, /If lethal, deals 37 damage to the next outlaw before defenses/);
+    assert.match(tray.innerHTML, /ATK 18 × 1.5 · Power ×1.25 · GOLD ×1.10/);
     assert.match(tray.innerHTML, /Max HP 180 × 0.12 · Power ×1.25 · CACTUS ×1.22/);
-    assert.match(tray.innerHTML, /Shield 18 · Power ×1.25 · CACTUS ×1.22/);
+    assert.match(tray.innerHTML, /Restores up to 33 HP/);
+    assert.match(tray.innerHTML, /Grants 27 shield/);
+    assert.match(tray.innerHTML, /Base shield 18 · Power ×1.25 · CACTUS ×1.22/);
     assert.equal(tray.innerHTML.match(/Power ×/g)?.length, 4);
     const enemy = state.enemies[0];
     enemy.abilities = [createAbility('high_noon_star')];

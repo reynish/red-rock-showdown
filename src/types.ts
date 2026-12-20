@@ -51,6 +51,8 @@ export interface DirectScaling {
   healFraction?: number;
   shield?: number;
   spillDamage?: number;
+  allyCharge?: number;
+  blastSize?: number;
 }
 
 export interface HeroAbility {
@@ -68,6 +70,8 @@ export interface HeroAbility {
   desc: string;
   directName: string | null;
   enemyDesc: string;
+  heroEffectNotes: string;
+  enemyEffectNotes: string;
   hasDirectEffect: boolean;
   support: PowerSupport | null;
   execute: (options?: { supportAlreadyApplied?: boolean; caster?: Enemy }) => Promise<void>;
