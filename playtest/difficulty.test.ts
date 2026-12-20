@@ -23,24 +23,23 @@ test('boss stats interpolate before rounding and accelerate in the second half',
   }
 });
 
-test('every wave uses unmodified catalog powers and has a direct partner for every support', () => {
+test('every wave uses unmodified 12-card core catalog powers with distinct colours per outlaw', () => {
   const catalog = new Map(getAllAbilities().map(card => [card.id, card]));
+  assert.equal(catalog.size, 12);
   for (let level = 1; level <= GAME_LEVEL_CAP; level++) {
     const enemies = getEncounterWave(level).map(key => makeEnemy(key, level));
     const cards = enemies.flatMap(enemy => enemy.abilities);
     assert.equal(cards.length === 0, level <= 5);
     for (const card of cards) {
-      const base = catalog.get(card.id)!;
+      const base = catalog.get(card.id);
+      assert.ok(base, `Level ${level} uses core card ${card.id}`);
       assert.equal(card.current, 0);
       assert.equal(card.max, base.max);
       assert.equal(card.color, base.color);
-      assert.deepEqual(card.support, base.support);
-      if (card.support) {
-        assert.ok(cards.some(other => other.hasDirectEffect && other.color === card.support?.target),
-          `Level ${level} has no partner for ${card.id}`);
-      }
+      assert.deepEqual(card.scaling, base.scaling);
     }
     for (const enemy of enemies) {
+      assert.equal(new Set(enemy.abilities.map(c => c.color)).size, enemy.abilities.length);
       const prev = makeEnemy(enemy.sprite, Math.max(1, level - 1));
       assert.ok(enemy.hp >= prev.hp && enemy.atk >= prev.atk);
       assert.equal(enemy.hp, enemy.maxHp);

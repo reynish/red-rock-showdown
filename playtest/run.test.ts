@@ -37,7 +37,7 @@ function currentFixtures() {
   startEncounter(5);
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   const power = encodeCheckpoint({ ...state, phase: 'power_draft', gold: 51, powerDraftRerolls: 1,
-    pendingPowers: ['dust_cloak', 'sawed_off_dynamite', 'spur_jab'].map(createAbility) });
+    pendingPowers: ['dust_cloak', 'tonic_shield', 'spur_jab'].map(createAbility) });
   return { combat, bounty, power };
 }
 
@@ -172,8 +172,6 @@ function snapshotRun() {
       maxHp: state.hero.maxHp,
       atk: state.hero.atk,
       shield: state.hero.shield,
-      provisionalHp: state.hero.provisionalHp,
-      boosted: [...state.hero.boostedCards.keys()],
       abilities: state.hero.abilities.map(c => ({ id: c.id, current: c.current })),
     },
     enemies: state.enemies.map(e => ({ id: e.id, hp: e.hp, maxHp: e.maxHp, atk: e.atk })),

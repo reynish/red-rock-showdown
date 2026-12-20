@@ -6,7 +6,7 @@ import { pairedStats } from './paired-stats';
 
 const BASE_IDS = [
   'firecracker', 'dynamite_toss', 'fan_hammer',
-  'sawed_off', 'buckshot', 'gatling_volley',
+  'tonic_shield', 'barrier_tonic', 'bulwark_tonic',
   'dust_cloak', 'cover', 'ironclad_grit',
   'spur_jab', 'quickdraw', 'desperado',
 ];
@@ -34,7 +34,8 @@ if (section === 'all' || section === 'economy') {
     const report = await runBatchSimulation({ runs, maxLevel: 25, seed, rerollPolicy, maxTurnsPerLevel: 240 });
     const { draftsReached, runsAffordingFirstReroll, totalRerolls, totalGoldSpentOnRerolls,
       totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached, deathsByLevel,
-      turnLimitTruncations } = report;
+      turnLimitTruncations, powerPickCounts } = report;
+    const totalPicks = Object.values(powerPickCounts).reduce((sum, n) => sum + n, 0);
     for (const level of [15, 25]) {
       const clears = report.runOutcomes.map(({ finalLevel, outcome }) =>
         finalLevel > level ? true : outcome === 'turnLimit' ? null : outcome === 'capClear');
@@ -43,7 +44,9 @@ if (section === 'all' || section === 'economy') {
     }
     console.log(JSON.stringify({ rerollPolicy, draftsReached, runsAffordingFirstReroll, totalRerolls,
       totalGoldSpentOnRerolls, totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached,
-      deathsByLevel, turnLimitTruncations }));
+      totalPicks, tier3Picks: ['fan_hammer', 'bulwark_tonic', 'ironclad_grit', 'desperado']
+        .reduce((sum, id) => sum + (powerPickCounts[id] ?? 0), 0),
+      powerPickCounts, deathsByLevel, turnLimitTruncations }));
   }
 }
 
@@ -51,14 +54,14 @@ for (const scenario of ['solo', 'pack', 'progression'] as const) {
   if (section !== 'all' && section !== scenario) continue;
   for (const policy of ['lethal-first', 'survival-first'] as const) {
     const comparisons: [number, string, string, string][] = [
-      [15, 'fan_hammer', 'gatling_volley', 'spur_jab'],
+      [15, 'fan_hammer', 'bulwark_tonic', 'spur_jab'],
       [15, 'desperado', 'ironclad_grit', 'firecracker'],
     ];
     if (scenario === 'pack') comparisons.push(
-      [5, 'sawed_off', 'sawed_off', 'firecracker'],
-      [5, 'sawed_off', 'spur_jab', 'firecracker'],
-      [5, 'dust_cloak', 'sawed_off', 'firecracker'],
-      [10, 'dynamite_toss', 'buckshot', 'spur_jab'],
+      [5, 'tonic_shield', 'tonic_shield', 'firecracker'],
+      [5, 'tonic_shield', 'spur_jab', 'firecracker'],
+      [5, 'dust_cloak', 'tonic_shield', 'firecracker'],
+      [10, 'dynamite_toss', 'barrier_tonic', 'spur_jab'],
       [10, 'quickdraw', 'cover', 'firecracker'],
     );
     for (const [level, a, b, partner] of comparisons) {

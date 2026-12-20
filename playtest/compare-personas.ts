@@ -12,13 +12,9 @@ async function play(persona: Persona, seed: number) {
   };
   try {
     const session = new HeadlessPlaytestSession({ maxLevel: 15, moveOrdering: 'board' }, persona);
-    let offeredSupport = false;
     while (state.phase !== 'victory' && state.phase !== 'defeat') {
       if (state.phase === 'combat' &&
           (session.getTelemetry().turnsPerLevel[state.encounter] ?? 0) >= 120) break;
-      if (state.phase === 'power_draft') {
-        offeredSupport ||= state.pendingPowers.some(card => !!card.support);
-      }
       await session.stepAuto(1, 'heuristic', 'any');
     }
     const telemetry = session.getTelemetry();
@@ -26,8 +22,6 @@ async function play(persona: Persona, seed: number) {
       seed,
       level: telemetry.levelReached,
       outcome: telemetry.outcome,
-      offeredSupport,
-      bonuses: { ...state.hero.powerBonuses },
       picks: telemetry.powersDrafted,
       bounties: telemetry.bountiesPicked,
     };

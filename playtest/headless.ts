@@ -2,7 +2,7 @@ import { draw } from '../src/engine/random';
 import { seedCampaign } from './random';
 import { gemBonus, personaDraft, weights, type Persona } from './personas';
 import { SoundFX } from '../src/audio/sound-fx';
-import { getAllAbilities, productivePowerSlots } from '../src/data/abilities';
+import { getAllAbilities, legalPowerSlots } from '../src/data/abilities';
 import {
   COLS,
   GAME_LEVEL_CAP,
@@ -16,7 +16,6 @@ import {
   type AbilityTier,
   type GamePhase,
   type HeroAbility,
-  type PowerBoost,
   type StatusEffects,
   type TileType,
 } from '../src/types';
@@ -79,12 +78,12 @@ const TILE_CHAR: Record<TileType, string> = {
 };
 
 const COMPACT_POWER_DESC: Record<string, string> = {
-  firecracker: '2x2 random,4/gem ALL',
-  dynamite_toss: '3x3 skull,3/gem ALL',
-  fan_hammer: '4x4 skull,2.5/gem ALL',
-  sawed_off: '+18SHD +50%Guard',
-  buckshot: '+35SHD +60%Guard',
-  gatling_volley: '+60SHD +70%Guard',
+  firecracker: '2x2 most-skull,3/skull+1/other ALL,capture charge',
+  dynamite_toss: '3x3 most-skull,3/skull+1/other ALL,capture charge',
+  fan_hammer: '4x4 most-skull,3/skull+1/other ALL,capture charge',
+  tonic_shield: '+18SHD +50%Guard',
+  barrier_tonic: '+35SHD +60%Guard',
+  bulwark_tonic: '+60SHD +70%Guard',
   dust_cloak: '+12%HP heal',
   cover: '+22%HP heal',
   ironclad_grit: '+38%HP heal',
@@ -94,10 +93,7 @@ const COMPACT_POWER_DESC: Record<string, string> = {
 };
 
 function compactPowerDesc(id: string, fallback: string): string {
-  if (COMPACT_POWER_DESC[id]) return COMPACT_POWER_DESC[id];
-  const focus = id.match(/^(dynamite_toss|fan_hammer)_(gold|cactus)_focus$/);
-  if (focus) return `${focus[1] === 'dynamite_toss' ? '3x3' : '4x4'} ${focus[2]},${focus[1] === 'dynamite_toss' ? 3 : 2.5}/gem ALL`;
-  return fallback.replace(/×/g, 'x');
+  return COMPACT_POWER_DESC[id] ?? fallback.replace(/×/g, 'x');
 }
 
 function formatStatuses(status: StatusEffects): string {
@@ -149,32 +145,13 @@ function silenceHeadlessAudio(): void {
   SoundFX.defeat = noop;
 }
 
-function snapshotPower(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoost>) {
-  const { id, name, tier, color, current, max, hasDirectEffect, support } = card;
-  return { id, name, tier, color, current, max, hasDirectEffect, support: support && { ...support },
-    boost: card.boost && { ...card.boost }, boostActive: boosted.has(id) };
+function snapshotPower(card: HeroAbility) {
+  const { id, name, tier, color, current, max } = card;
+  return { id, name, tier, color, current, max };
 }
 
-// The same legal swap can be aimed at outlaws with different defenses.
-function hitsLethally(raw: number, target: { hp: number; shield: number; defense: number }): boolean {
-  return raw > 0 && calculateHitDamage(raw, target.defense) >= target.hp + target.shield;
-}
-
-function usefulCharge(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoost>): boolean {
-  return card.hasDirectEffect || !!card.support || (!!card.boost && !boosted.has(card.id));
-}
-
-function formatBoost(card: HeroAbility, boosted: ReadonlyMap<string, PowerBoost>): string {
-  const boost = card.boost;
-  if (!boost) return '';
-  return ` ${boost.stat}+${boost.amount}(${boosted.has(card.id) ? 'active' : 'first cast'})`;
-}
-
-function formatPowerBonuses(bonuses: Record<AbilityColor, number>): string {
-  return Object.entries(bonuses)
-    .filter(([, amount]) => amount > 0)
-    .map(([color, amount]) => `${color} +${Math.round(amount * 100)}%`)
-    .join(', ');
+function hitsLethally(raw: number, target: { hp: number; shield: number }): boolean {
+  return raw > 0 && calculateHitDamage(raw) >= target.hp + target.shield;
 }
 
 function snapshotEquippedPowers(): {
@@ -299,11 +276,9 @@ export class HeadlessPlaytestSession {
         shield: e.shield,
         atk: e.atk,
         isTarget,
-        defense: e.defense,
-        provisionalHp: e.provisionalHp,
         abilityMult: e.abilityMult,
         status: { ...e.status },
-        abilities: e.abilities.map(card => snapshotPower(card, e.boostedCards)),
+        abilities: e.abilities.map(card => snapshotPower(card)),
       };
     });
 
@@ -323,15 +298,11 @@ export class HeadlessPlaytestSession {
         maxHp: state.hero.maxHp,
         shield: state.hero.shield,
         atk: state.hero.atk,
-        defense: state.hero.defense,
-        provisionalHp: state.hero.provisionalHp,
         bountyHealPct: state.hero.bountyHealPct,
         abilityMult: state.hero.abilityMult,
         status: { ...state.hero.status },
-        powerBonuses: { ...state.hero.powerBonuses },
-        powers: state.hero.abilities.map((card, slot) => ({ slot, ...snapshotPower(card, state.hero.boostedCards) })),
+        powers: state.hero.abilities.map((card, slot) => ({ slot, ...snapshotPower(card) })),
       },
-      enemyPowerBonuses: { ...state.enemyPowerBonuses },
       targetEnemyIndex,
       enemies,
       boardRows: this.getBoardRowStrings(),
@@ -484,20 +455,18 @@ export class HeadlessPlaytestSession {
 
       for (const ab of state.hero.abilities) {
         const gain = countsByType[ab.color] ?? 0;
-        if (gain > 0 && usefulCharge(ab, state.hero.boostedCards)) {
+        if (gain > 0) {
           const needed = Math.max(1, ab.max - ab.current);
           score += Math.min(gain, needed + 1) * 24;
           if (ab.current + gain >= ab.max) {
-            if (ab.hasDirectEffect && ab.color === 'star') {
+            if (ab.color === 'star') {
               score += target && target.hp > 40 ? 420 : 220;
-            } else if (ab.hasDirectEffect && ab.color === 'cactus') {
+            } else if (ab.color === 'cactus') {
               score += hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : 30;
-            } else if (ab.hasDirectEffect && ab.color === 'tonic') {
+            } else if (ab.color === 'tonic') {
               score += (state.hero.shield === 0 && state.hero.status.guard === 0 ? 150 : 55) * (this.heuristicWeights.defense ?? 1);
-            } else if (ab.hasDirectEffect && ab.color === 'dynamite') {
+            } else if (ab.color === 'dynamite') {
               score += 110 + 45 * livingEnemies.length;
-            } else {
-              score += ab.boost && !state.hero.boostedCards.has(ab.id) ? 125 : 55;
             }
           }
         }
@@ -507,7 +476,6 @@ export class HeadlessPlaytestSession {
 
       for (const enemy of livingEnemies) {
         for (const eab of enemy.abilities) {
-          if (!usefulCharge(eab, enemy.boostedCards)) continue;
           const eg = countsByType[eab.color] ?? 0;
           if (eg > 0) score += eab.current + eg >= eab.max ? 38 : eg * 4;
         }
@@ -590,17 +558,14 @@ export class HeadlessPlaytestSession {
 
     const heroStatus = formatStatuses(h.status);
     lines.push(
-      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Heal:${h.bountyHealPct}% Mult:${multStr} DR:${Math.round(h.defense * 100)}% TempHP:${h.provisionalHp} GOLD:${state.gold} (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} this lv)${heroStatus ? ` [${heroStatus}]` : ''}`,
+      `LV ${state.encounter}/${capStr} Stg${state.stage} T${turnNum} ${state.phase}${apStr} | Hero LV${h.lv} HP:${h.hp}/${h.maxHp} SHD:${h.shield} ATK:${h.atk} Heal:${h.bountyHealPct}% Mult:${multStr} GOLD:${state.gold} (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} this lv)${heroStatus ? ` [${heroStatus}]` : ''}`,
     );
 
-    const bonuses = formatPowerBonuses(h.powerBonuses);
-    if (bonuses) lines.push(`Stage power bonuses: ${bonuses}`);
     if (h.abilities.length === 0) {
       lines.push(`Powers(0/${MAX_HERO_POWERS}): none`);
     } else {
       const powerStrs = h.abilities.map((ab, idx) => {
-        const shortDesc = h.boostedCards.has(ab.id) ? ab.desc + ' (active)'
-          : COMPACT_POWER_DESC[ab.id] ?? ab.desc.replace(/×/g, 'x');
+        const shortDesc = COMPACT_POWER_DESC[ab.id] ?? ab.desc.replace(/×/g, 'x');
         return `[${idx}]${slug(ab.name)}(T${ab.tier} ${ab.color} ${ab.current}/${ab.max}: ${shortDesc})`;
       });
       lines.push(`Powers(${h.abilities.length}/${MAX_HERO_POWERS}): ${powerStrs.join(' | ')}`);
@@ -613,19 +578,13 @@ export class HeadlessPlaytestSession {
           return `[${idx}]DEAD`;
         }
         const focusMark = activeTarget && activeTarget.id === e.id ? '*' : '';
-        const powers = e.abilities.map(card => {
-          const support = card.support
-            ? `->${TILE_CHAR[card.support.target]}+${Math.round(card.support.amount * 100)}%`
-            : '';
-          return `${slug(card.name)} T${card.tier}${TILE_CHAR[card.color]}:${card.current}/${card.max}${support}${formatBoost(card, e.boostedCards)}`;
-        });
+        const powers = e.abilities.map(card =>
+          `${slug(card.name)} T${card.tier}${TILE_CHAR[card.color]}:${card.current}/${card.max}`);
         const pwr = powers.length ? ` (${powers.join(',')})` : '';
         const eStatus = formatStatuses(e.status);
-        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp${e.shield ? ` ${e.shield}shd` : ''} ${e.atk}atk DR:${Math.round(e.defense * 100)}% TempHP:${e.provisionalHp} Mult:${e.abilityMult}x${eStatus ? ` [${eStatus}]` : ''}${pwr}`;
+        return `[${idx}]${focusMark}${slug(e.name)} ${e.hp}/${e.maxHp}hp${e.shield ? ` ${e.shield}shd` : ''} ${e.atk}atk Mult:${e.abilityMult}x${eStatus ? ` [${eStatus}]` : ''}${pwr}`;
       });
       lines.push(`Outlaws: ${enemyStrs.join(' | ')}`);
-      const enemyBonuses = formatPowerBonuses(state.enemyPowerBonuses);
-      if (enemyBonuses) lines.push(`Outlaw power bonuses: ${enemyBonuses}`);
 
       if (includeBoard && state.board.length === ROWS) {
         const rowTokens = this.getBoardRowStrings().map((s, r) => `r${r}:${s}`);
@@ -639,7 +598,7 @@ export class HeadlessPlaytestSession {
     } else if (state.phase === 'power_draft') {
       const optsStrs = this.getDraftOptions().map((opt) => {
         const shortDesc = compactPowerDesc(opt.id, opt.desc);
-        const slots = productivePowerSlots(h.abilities, state.pendingPowers[opt.index]);
+        const slots = legalPowerSlots(h.abilities, state.pendingPowers[opt.index].color);
         const restriction = slots.length > 0 && slots.every(s => s < h.abilities.length)
           ? ` r:${slots.join('|')}`
           : '';
@@ -742,8 +701,7 @@ export class HeadlessPlaytestSession {
 
     // Attach lightweight property observers during attemptSwap to capture exact deltas
     // even when heals and damage occur within the same player+enemy turn cycle.
-    // Temporary HP grants and expiry change max HP before the HP setter fires.
-    // Neither is combat healing or damage.
+    // Changes coinciding with a maxHp change are not counted as combat healing or damage.
     let heroMaxHp = state.hero.maxHp;
     const enemyMaxHp = state.enemies.map(e => e.maxHp);
     let heroHpVal = state.hero.hp;
@@ -1150,15 +1108,15 @@ export class HeadlessPlaytestSession {
       }
 
       const cards = state.hero.abilities;
-      const slots = productivePowerSlots(cards, picked);
+      const slots = legalPowerSlots(cards, picked.color);
       if (slots.length === 0) {
         return this.makeResult(false, `pick ${choiceIndex}`, [],
-          `${picked.name} would have no productive slot in the current loadout.`);
+          `${picked.name} has no legal slot in the current loadout.`);
       }
       if (replaceSlotIndex !== undefined && !slots.includes(replaceSlotIndex)) {
         return this.makeResult(false, `pick ${choiceIndex}`, [],
           slots[0] === cards.length ? 'New colors fill the next open slot.' :
-            `Invalid or unproductive replacement for ${picked.color}. Choose slot ${slots.join(' or ')}.`);
+            `Invalid replacement for ${picked.color}. Choose slot ${slots.join(' or ')}.`);
       }
       const previous = [...cards];
       const hpBefore = state.hero.hp;
@@ -1262,7 +1220,6 @@ export class HeadlessPlaytestSession {
       }
       score += (1 - Math.min(1, e.hp / 260)) * 75 + (90 / Math.max(15, e.hp)) * 20;
       for (const ab of e.abilities) {
-        if (!usefulCharge(ab, e.boostedCards)) continue;
         const chargeRatio = ab.current / Math.max(1, ab.max);
         score += 14 + chargeRatio * 34;
       }
@@ -1329,23 +1286,21 @@ export class HeadlessPlaytestSession {
 
       for (const ab of state.hero.abilities) {
         const gain = m.countsByType[ab.color] ?? 0;
-        if (gain <= 0 || !usefulCharge(ab, state.hero.boostedCards)) continue;
+        if (gain <= 0) continue;
 
         const needed = Math.max(1, ab.max - ab.current);
         const effectiveGain = Math.min(gain, needed + 1);
         score += effectiveGain * (24 + gemBonus(this.persona, ab.color, livingEnemies.length));
 
         if (ab.current + gain >= ab.max) {
-          if (ab.hasDirectEffect && ab.color === 'star') {
+          if (ab.color === 'star') {
             score += (target && target.hp > 40 ? 420 : 220) * offW;
-          } else if (ab.hasDirectEffect && ab.color === 'cactus') {
+          } else if (ab.color === 'cactus') {
             score += (hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : 30) * defW;
-          } else if (ab.hasDirectEffect && ab.color === 'tonic') {
+          } else if (ab.color === 'tonic') {
             score += (state.hero.shield === 0 && state.hero.status.guard === 0 ? 150 : 55) * defW;
-          } else if (ab.hasDirectEffect && ab.color === 'dynamite') {
+          } else if (ab.color === 'dynamite') {
             score += (110 + 45 * livingEnemies.length) * offW;
-          } else {
-            score += ab.boost && !state.hero.boostedCards.has(ab.id) ? 125 : 55;
           }
         }
       }
@@ -1355,7 +1310,6 @@ export class HeadlessPlaytestSession {
 
       for (const e of livingEnemies) {
         for (const eab of e.abilities) {
-          if (!usefulCharge(eab, e.boostedCards)) continue;
           const eg = m.countsByType[eab.color] ?? 0;
           if (eg > 0) {
             score += (eab.current + eg >= eab.max ? 38 : eg * 4) * denyW;
@@ -1422,7 +1376,7 @@ export class HeadlessPlaytestSession {
 
     const full = state.hero.abilities.length >= MAX_HERO_POWERS;
     const randomSlot = (card: typeof options[number]) => {
-      const slots = productivePowerSlots(state.hero.abilities, card);
+      const slots = legalPowerSlots(state.hero.abilities, card.color);
       return slots.length === 0 || slots[0] === state.hero.abilities.length ? undefined : slots[Math.floor(draw('policy') * slots.length)];
     };
     if (policy === 'random' && tierPreference === 'any') {
@@ -1451,7 +1405,6 @@ export class HeadlessPlaytestSession {
     }
     return personaDraft(this.persona, state.hero.abilities, options, {
       accept: card => !desiredTier || Math.abs(card.tier - desiredTier) === distance,
-      bonuses: state.hero.powerBonuses,
       offense: this.heuristicWeights.power_dmg,
       defense: this.heuristicWeights.power_def,
     });

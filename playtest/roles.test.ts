@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility } from '../src/data/abilities';
-import { dealDamageToEnemy, dealDamageToHero, pickBlastOrigin, scoreBlastOrigin } from '../src/engine/actions';
+import { calculateSkullDamage, dealDamageToEnemy, dealDamageToHero, pickBlastOrigin, scoreBlastOrigin } from '../src/engine/actions';
 import { attemptSwap, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
 import { onCombatEffect } from '../src/engine/effects';
 import { state } from '../src/engine/state';
-import { COLS, ROWS, type TileType } from '../src/types';
+import { COLS, GOLD_PER_ENCOUNTER_CAP, ROWS, TILE_TYPES, type TileType } from '../src/types';
 
-function emptyGoldBoard(): TileType[][] {
-  return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
+function filledBoard(tile: TileType = 'gold'): TileType[][] {
+  return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => tile));
+}
+
+function calmBoard(): TileType[][] {
+  const pattern: TileType[] = ['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'];
+  return Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => pattern[(r * 3 + c * 2) % pattern.length]));
 }
 
 test.beforeEach(() => {
@@ -16,44 +22,74 @@ test.beforeEach(() => {
   startNewGame();
 });
 
-test('Red Gold-focus and Cactus-focus variants pick the densest window with deterministic row-major tie-breaks', () => {
-  const board = emptyGoldBoard();
-  // Two 3x3 windows tie with 4 cactus tiles at (0,0) and (4,5); row-major picks (0,0).
-  board[0][0] = 'cactus';
-  board[1][1] = 'cactus';
-  board[2][0] = 'cactus';
-  board[0][2] = 'cactus';
-  board[4][5] = 'cactus';
-  board[5][6] = 'cactus';
-  board[6][5] = 'cactus';
-  board[5][7] = 'cactus';
+test('all Red sizes pick the densest skull window with stable row-major ties and zero-skull fallback', () => {
+  const board = filledBoard('tonic');
   state.board = board;
-  assert.deepEqual(pickBlastOrigin(3, 'cactus'), { r0: 0, c0: 0 });
-  assert.equal(scoreBlastOrigin(0, 0, 3, 'cactus'), 4);
 
-  // Single densest gold window in the bottom-right 4x4 (3,4).
+  // Zero skulls: every window ties at 0, so top-left (0,0) wins for every size.
+  for (const size of [2, 3, 4] as const) {
+    assert.deepEqual(pickBlastOrigin(size), { r0: 0, c0: 0 });
+    assert.equal(scoreBlastOrigin(0, 0, size), 0);
+  }
+
+  // Two 3x3 windows tie with 4 skulls at (0,0) and (4,5); row-major picks (0,0).
+  board[0][0] = 'skull';
+  board[1][1] = 'skull';
+  board[2][0] = 'skull';
+  board[0][2] = 'skull';
+  board[4][5] = 'skull';
+  board[5][6] = 'skull';
+  board[6][5] = 'skull';
+  board[5][7] = 'skull';
+  assert.deepEqual(pickBlastOrigin(3), { r0: 0, c0: 0 });
+  assert.equal(scoreBlastOrigin(0, 0, 3), 4);
+
+  // 2x2 tie with 2 skulls at (0,1) and 2 at (5,6) picks (0,1) in row-major order.
+  for (let r = 0; r < ROWS; r++) board[r].fill('gold');
+  board[0][1] = 'skull';
+  board[1][2] = 'skull';
+  board[5][6] = 'skull';
+  board[6][7] = 'skull';
+  assert.deepEqual(pickBlastOrigin(2), { r0: 0, c0: 1 });
+
+  // Single densest 4x4 window in the bottom-right (3,4).
   for (let r = 0; r < ROWS; r++) board[r].fill('tonic');
-  board[3][4] = 'gold';
-  board[4][5] = 'gold';
-  board[5][6] = 'gold';
-  board[6][7] = 'gold';
-  assert.deepEqual(pickBlastOrigin(4, 'gold'), { r0: 3, c0: 4 });
+  board[3][4] = 'skull';
+  board[4][5] = 'skull';
+  board[5][6] = 'skull';
+  board[6][7] = 'skull';
+  assert.deepEqual(pickBlastOrigin(4), { r0: 3, c0: 4 });
 });
 
-test('Red fractional blast damage rounds once per target after summing captures and multipliers', async () => {
+test('Red blasts deal 3 per skull plus 1 per other tile before modifiers, rounding once per foe', async () => {
   startEncounter(20);
   state.turn = 'player';
   const enemies = state.enemies;
   for (const enemy of enemies) enemy.hp = enemy.maxHp = 500;
+
+  // 2x2 at (0,0) with 2 skulls + 2 gold = 2*3 + 2*1 = 8 base.
+  state.board = filledBoard('gold');
+  state.board[0][0] = 'skull';
+  state.board[0][1] = 'skull';
   state.hero.abilityMult = 1.3;
-  state.hero.powerBonuses.dynamite = 0.22;
-  // fan_hammer_gold_focus: 4x4 = 16 gems * 2.5 = 40 * 1.3 * 1.22 = 63.44 -> 63 per target.
-  const card = createAbility('fan_hammer_gold_focus');
-  state.hero.abilities = [card];
-  card.current = card.max;
-  state.board = emptyGoldBoard();
+  const firecracker = createAbility('firecracker');
+  state.hero.abilities = [firecracker];
+  firecracker.current = firecracker.max;
   await fireReadyAbilities();
-  for (const enemy of enemies) assert.equal(enemy.hp, 500 - 63);
+  // 8 * 1.3 = 10.4 -> 10 per living outlaw, rounded once.
+  for (const enemy of enemies) assert.equal(enemy.hp, 500 - 10);
+  assert.equal(firecracker.current, 0, 'captured gold grants no Red charge');
+
+  // Fan Hammer 4x4 with 5 skulls + 11 gold = 15 + 11 = 26 base; 1.3x -> 33.8 -> 34.
+  for (const enemy of enemies) enemy.hp = 500;
+  state.board = filledBoard('gold');
+  for (let c = 0; c < 4; c++) state.board[0][c] = 'skull';
+  state.board[1][0] = 'skull';
+  const hammer = createAbility('fan_hammer');
+  state.hero.abilities = [hammer];
+  hammer.current = hammer.max;
+  await fireReadyAbilities();
+  for (const enemy of enemies) assert.equal(enemy.hp, 500 - 34);
 });
 
 test('Red blasts scale from solo to packs while realized damage excludes overkill on lethal targets', async () => {
@@ -65,11 +101,14 @@ test('Red blasts scale from solo to packs while realized damage excludes overkil
     for (const enemy of state.enemies) enemy.hp = enemy.maxHp = 100;
     state.hero.abilities = [createAbility('firecracker')];
     state.hero.abilities[0].current = 7;
-    state.board = emptyGoldBoard();
+    // 2 skulls + 2 gold = 8 base damage per enemy.
+    state.board = filledBoard('gold');
+    state.board[0][0] = 'skull';
+    state.board[0][1] = 'skull';
     await fireReadyAbilities();
     soloAndPack.push(state.enemies.reduce((sum, enemy) => sum + (100 - enemy.hp), 0));
   }
-  assert.deepEqual(soloAndPack, [16, 48]);
+  assert.deepEqual(soloAndPack, [8, 24]);
 
   // Overkill on a 5 HP outlaw records only 5 realized damage, while a 12 HP outlaw records 8.
   startEncounter(20);
@@ -78,22 +117,100 @@ test('Red blasts scale from solo to packs while realized damage excludes overkil
   state.enemies = [e0, e1];
   e0.hp = 5;
   e1.hp = e1.maxHp = 12;
-  state.hero.abilityMult = 0.5; // 2x2 captures 4 gems at 2 damage each = 8 per enemy.
   state.hero.abilities = [createAbility('firecracker')];
   state.hero.abilities[0].current = 7;
-  state.board = emptyGoldBoard();
+  state.board = filledBoard('gold');
+  state.board[0][0] = 'skull';
+  state.board[0][1] = 'skull';
   let realized = 0;
   let overkill = 0;
+  let skullShots = 0;
   const off = onCombatEffect((event) => {
     if (event.type === 'damage') {
       realized += event.hpLost;
       overkill += event.overkill;
+      if (event.origin === 'skull') skullShots++;
     }
   });
   await fireReadyAbilities();
   off();
   assert.equal(realized, 13);
   assert.equal(overkill, 3);
+  assert.equal(skullShots, 0, 'captured skulls never fire a bonus skull attack');
+});
+
+test('blast captures charge eligible colours once, pay capped Gold once and resolve refill cascades normally', async () => {
+  startEncounter(1);
+  state.turn = 'player';
+  state.hero.atk = 18;
+  const enemy = state.enemies[0];
+  enemy.hp = enemy.maxHp = 500;
+  state.enemies = [enemy];
+  state.hero.abilities = [createAbility('firecracker'), createAbility('tonic_shield')];
+  state.hero.abilities[0].current = 4; // 3-match of dynamite readies Firecracker.
+  state.hero.abilities[1].current = 6; // 1 captured tonic readies Tonic Shield.
+
+  // Calm board with no pre-existing matches. Vertical swap (0,2)<->(1,2) makes 3 dynamite at (0,0..2).
+  const board = calmBoard();
+  board[0].splice(0, 4, 'dynamite', 'dynamite', 'skull', 'tonic');
+  board[1][2] = 'dynamite';
+  // Bottom-left 2x2 has 3 skulls and 1 tonic (unique densest): 3*3 + 1 = 10 damage.
+  board[4][0] = 'gold';
+  board[5][0] = 'skull';
+  board[5][1] = 'skull';
+  board[6][0] = 'skull';
+  board[6][1] = 'tonic';
+  state.board = board;
+
+  // Swap refill draws 3 tiles at (0,0), (0,1), (0,2), leaving (1,2) as a skull.
+  // Blast refill fills bottom-to-top per column — (1,0), (0,0), (1,1), (0,1) —
+  // placing skulls at (1,0) and (1,1) so row 1 becomes [skull, skull, skull, star, ...].
+  const idx = (tile: TileType) => (TILE_TYPES.indexOf(tile) + 0.5) / TILE_TYPES.length;
+  const refill = [
+    idx('cactus'), idx('cactus'), idx('tonic'),
+    idx('skull'), idx('cactus'), idx('skull'), idx('cactus'),
+  ];
+  let drawCount = 0;
+  const originalRandom = Math.random;
+  Math.random = () => refill[drawCount++ % refill.length];
+
+  const damages: { origin: string; hpLost: number }[] = [];
+  const casts: string[] = [];
+  const off = onCombatEffect((event) => {
+    if (event.type === 'damage' && event.side === 'player') damages.push({ origin: event.origin, hpLost: event.hpLost });
+    if (event.type === 'cast' && event.side === 'player') casts.push(event.cardId);
+  });
+  try {
+    await attemptSwap(0, 2, 1, 2);
+  } finally {
+    off();
+    Math.random = originalRandom;
+  }
+
+  assert.deepEqual(damages, [
+    { origin: 'blast', hpLost: 10 },
+    { origin: 'skull', hpLost: calculateSkullDamage(18, 3) },
+  ], 'blast hits once with 3/skull + 1/other; refill 3-skull cascade fires a normal skull shot');
+  assert.equal(enemy.hp, 500 - 10 - 18);
+  assert.equal(state.gold, 0, 'no gold captured in this blast; gold capture cap is covered separately');
+  assert.deepEqual(casts, ['firecracker', 'tonic_shield'], 'tonic captured by the blast readied Tonic Shield in the next pass');
+  assert.ok(state.hero.shield > 0 && state.hero.shield <= 18);
+  assert.equal(state.turn, 'player', 'enemy took its calm turn after the cascade and returned control');
+  assert.equal(state.ap, 1, 'captures grant no artificial extra turns');
+});
+
+test('player blast gold respects the 25 per encounter cap across captures and matches', async () => {
+  startEncounter(20);
+  state.turn = 'player';
+  state.enemies.forEach(e => { e.hp = e.maxHp = 500; });
+  state.gold = 20;
+  state.goldEarnedThisEncounter = 20;
+  state.hero.abilities = [createAbility('fan_hammer')];
+  state.hero.abilities[0].current = 16;
+  state.board = filledBoard('gold');
+  await fireReadyAbilities();
+  assert.equal(state.gold, 20 + 5);
+  assert.equal(state.goldEarnedThisEncounter, GOLD_PER_ENCOUNTER_CAP);
 });
 
 test('Blue Guard and shield reset on encounter entry and late-game scaling applies across all four roles', async () => {
@@ -103,14 +220,13 @@ test('Blue Guard and shield reset on encounter entry and late-game scaling appli
   h.maxHp = 300;
   h.hp = 100;
   h.abilityMult = 1.5;
-  h.powerBonuses = { dynamite: 0.3, tonic: 0.4, cactus: 0.2, star: 0.5 };
-  h.abilities = ['sawed_off', 'dust_cloak', 'spur_jab'].map(createAbility);
+  h.abilities = ['tonic_shield', 'dust_cloak', 'spur_jab'].map(createAbility);
   for (const card of h.abilities) card.current = card.max;
   await fireReadyAbilities();
-  assert.equal(h.shield, Math.round(18 * 1.5 * 1.4));
+  assert.equal(h.shield, Math.round(18 * 1.5));
   assert.equal(h.status.guard, 0.5);
-  assert.equal(h.hp, 100 + Math.round(300 * 0.12 * 1.5 * 1.2));
-  assert.equal(h.status.strength, Math.round(8 * 1.5 * 1.5));
+  assert.equal(h.hp, 100 + Math.round(300 * 0.12 * 1.5));
+  assert.equal(h.status.strength, Math.round(8 * 1.5));
 
   startEncounter(81);
   assert.equal(h.shield, 0);
@@ -139,8 +255,6 @@ test('Repeat does not recursively trigger Bleed or Strength on the repeated hit'
   });
   dealDamageToEnemy(enemy, 10);
   off();
-  // First hit: 10 + 6 Strength + 4 Bleed = 20 (consumes Strength and 1 Bleed stack).
-  // Repeated hit: 10 flat (no Strength, no Bleed, no recursive Repeat).
   assert.deepEqual(hits, [
     { origin: 'power', hpLost: 20, bonus: 10 },
     { origin: 'repeat', hpLost: 10, bonus: 10 },
@@ -158,11 +272,6 @@ test('Weak lasts for exact enemy turns across live handoffs and does not tick on
   enemy.status.weakTurns = 2;
   enemy.status.weakSource = 'desperado';
 
-  const pattern: TileType[] = ['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'];
-  const calm = () => Array.from({ length: ROWS }, (_, r) =>
-    Array.from({ length: COLS }, (_, c) => pattern[(r * 3 + c * 2) % pattern.length]));
-
-  // While Weak is active, the enemy's skull hit is reduced by 5 (min 0).
   const weakRaws: number[] = [];
   const off = onCombatEffect((event) => {
     if (event.type === 'damage' && event.side === 'enemy') weakRaws.push(event.raw);
@@ -174,9 +283,8 @@ test('Weak lasts for exact enemy turns across live handoffs and does not tick on
     off();
   }
 
-  // Player passes twice without extra turns. Weak ticks once per completed enemy turn.
   for (const expectedTurns of [1, 0]) {
-    state.board = calm();
+    state.board = calmBoard();
     state.board[0].splice(0, 4, 'gold', 'gold', 'star', 'gold');
     await attemptSwap(0, 2, 0, 3);
     assert.equal(state.turn, 'player');
@@ -186,12 +294,12 @@ test('Weak lasts for exact enemy turns across live handoffs and does not tick on
   assert.equal(enemy.status.weakSource, null);
 });
 
-test('Guard applies before defense rounding and shield, matching the design example', () => {
+test('Guard applies before rounding and shield, matching the design example', () => {
   startEncounter(1);
   state.hero.hp = state.hero.maxHp = 100;
   state.hero.shield = 6;
   state.hero.status.guard = 0.5;
-  state.hero.status.guardSource = 'sawed_off';
+  state.hero.status.guardSource = 'tonic_shield';
   let prevented = 0;
   const off = onCombatEffect((event) => { if (event.type === 'damage') prevented += event.prevented; });
   dealDamageToHero(20);

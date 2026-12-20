@@ -6,7 +6,6 @@ import type { AbilityColor, AbilityTier, CombatEffectEvent, HeroAbility, TurnSid
 // draft tier odds: the evaluation policy must stay independent of the score.
 
 export interface ScoreContext {
-  partner?: HeroAbility;
   casterMaxHp: number;
   targetHp: number;
   opponents: number;
@@ -14,7 +13,9 @@ export interface ScoreContext {
   expectedSkullHit: number;
   expectedIncomingHit: number;
   abilityMult: number;
-  colorBonus: number;
+  // Assumed share of captured blast tiles that are skulls in a most-skull window.
+  // Configurable starting hypothesis, not a measured constant.
+  blastSkullFraction: number;
 }
 
 export const DEFAULT_SCORE_CONTEXT: ScoreContext = {
@@ -25,73 +26,54 @@ export const DEFAULT_SCORE_CONTEXT: ScoreContext = {
   expectedSkullHit: 18,
   expectedIncomingHit: 16,
   abilityMult: 1,
-  colorBonus: 0,
+  blastSkullFraction: 1 / 3,
 };
 
 export interface AbilityScore {
   id: string;
-  baseId: string;
   color: AbilityColor;
   tier: AbilityTier;
   cost: number;
-  hasDirectEffect: boolean;
   expectedDamage: number;
   expectedPrevention: number;
   expectedHealing: number;
-  provisionalHp: number;
-  partnerGain: number;
   usefulPerGem: number;
 }
 
 export function scoreAbility(
-  card: Pick<HeroAbility, 'id' | 'baseId' | 'color' | 'tier' | 'max' | 'hasDirectEffect' | 'scaling' | 'support' | 'boost'>,
+  card: Pick<HeroAbility, 'id' | 'color' | 'tier' | 'max' | 'scaling'>,
   context: Partial<ScoreContext> = {},
 ): AbilityScore {
   const ctx = { ...DEFAULT_SCORE_CONTEXT, ...context };
-  // One cast, one ordinary outgoing hit and one incoming hit. A fresh boost
-  // applies before direct effects. Provisional HP is capacity, never healing.
-  const boost = (stat: string) => card.boost?.stat === stat ? card.boost.amount : 0;
-  const multiplier = ctx.abilityMult + boost('abilityMult');
-  const scale = (base: number) => powerAmount(base, multiplier, ctx.colorBonus);
-  const provisionalHp = boost('maxHp');
-  const base = card.hasDirectEffect ? card.scaling : null;
+  // One cast, one ordinary outgoing hit and one incoming hit.
+  const scale = (base: number) => powerAmount(base, ctx.abilityMult);
+  const base = card.scaling;
   const missing = ctx.casterMaxHp * ctx.missingHpFraction;
-  const expectedHealing = base?.healFraction
-    ? Math.min(missing, scale((ctx.casterMaxHp + provisionalHp) * base.healFraction)) : 0;
-  const incoming = Math.max(0, ctx.expectedIncomingHit - scale(base?.weakAmount ?? 0));
-  const hit = incoming > 0 ? Math.max(1, Math.round(incoming * (1 - (base?.guard ?? 0)) * (1 - boost('defense')))) : 0;
-  // Compare the same post-cast HP pool with and without mitigation. If both
-  // hits would kill, no HP was saved even when the shield absorbs damage.
-  const hp = Math.max(0, ctx.casterMaxHp - missing + provisionalHp + expectedHealing);
-  const mitigated = Math.max(0, hit - scale(base?.shield ?? 0));
+  const expectedHealing = base.healFraction
+    ? Math.min(missing, scale(ctx.casterMaxHp * base.healFraction)) : 0;
+  const incoming = Math.max(0, ctx.expectedIncomingHit - scale(base.weakAmount ?? 0));
+  const hit = incoming > 0 ? Math.max(1, Math.round(incoming * (1 - (base.guard ?? 0)))) : 0;
+  // Compare the same HP pool with and without mitigation. If both hits would
+  // kill, no HP was saved even when the shield absorbs damage.
+  const hp = Math.max(0, ctx.casterMaxHp - missing + expectedHealing);
+  const mitigated = Math.max(0, hit - scale(base.shield ?? 0));
   const expectedPrevention = Math.min(hp, ctx.expectedIncomingHit) - Math.min(hp, mitigated);
-  const blast = base?.damagePerGem && base.blastSize ? scale(base.damagePerGem * base.blastSize ** 2) : 0;
-  const skull = ctx.expectedSkullHit + boost('atk');
-  const extra = scale(base?.strength ?? 0) + scale(base?.bleedDamage ?? 0) + (base?.repeat ? skull : 0);
+  const skullFraction = Math.max(0, Math.min(1, ctx.blastSkullFraction));
+  const blast = base.blastSize && base.blastSkullDamage !== undefined && base.blastOtherDamage !== undefined
+    ? scale(base.blastSize ** 2 * (skullFraction * base.blastSkullDamage + (1 - skullFraction) * base.blastOtherDamage))
+    : 0;
+  const skull = ctx.expectedSkullHit;
+  const extra = scale(base.strength ?? 0) + scale(base.bleedDamage ?? 0) + (base.repeat ? skull : 0);
   const remaining = Math.max(0, ctx.targetHp - blast);
   const expectedDamage = Math.min(ctx.targetHp, blast) * ctx.opponents
     + Math.min(remaining, skull + extra)
     - Math.min(remaining, ctx.expectedSkullHit);
-  // A partner is a separate cast opportunity with its own fresh target/hit.
-  let partnerGain = 0;
-  if (ctx.partner?.hasDirectEffect) {
-    const partner = ctx.partner;
-    const value = (abilityMult: number, colorBonus: number) => {
-      const score = scoreAbility(partner, { ...ctx, partner: undefined, abilityMult, colorBonus });
-      return score.expectedDamage + score.expectedHealing + score.expectedPrevention;
-    };
-    const support = card.support?.target === partner.color ? card.support.amount : 0;
-    partnerGain = value(multiplier, ctx.colorBonus + support) - value(ctx.abilityMult, ctx.colorBonus);
-  }
-  const useful = expectedDamage + expectedPrevention + expectedHealing + partnerGain;
+  const useful = expectedDamage + expectedPrevention + expectedHealing;
   return {
     id: card.id,
-    baseId: card.baseId,
     color: card.color,
     tier: card.tier,
     cost: card.max,
-    provisionalHp, partnerGain,
-    hasDirectEffect: card.hasDirectEffect,
     expectedDamage: +expectedDamage.toFixed(2),
     expectedPrevention: +expectedPrevention.toFixed(2),
     expectedHealing: +expectedHealing.toFixed(2),
@@ -101,7 +83,6 @@ export function scoreAbility(
 
 export interface CardRealizedStats {
   cardId: string;
-  baseId: string;
   color: AbilityColor | null;
   casterId: string;
   side: TurnSide;
@@ -143,15 +124,17 @@ export interface RealizedSummary {
   byCard: Record<string, CardRealizedStats>;
 }
 
-function emptyCard(side: TurnSide, casterId: string, cardId: string, baseId: string, color: AbilityColor | null): CardRealizedStats {
+function emptyCard(side: TurnSide, casterId: string, cardId: string, color: AbilityColor | null): CardRealizedStats {
   return {
-    side, casterId, triggers: {}, cardId, baseId, color,
+    side, casterId, triggers: {}, cardId, color,
     casts: 0, gemsSpent: 0, overflowWasted: 0,
     damage: 0, overkill: 0, statusBonusDamage: 0, repeatDamage: 0,
     prevention: 0, shieldGranted: 0, shieldAbsorbed: 0, shieldExpired: 0,
     healing: 0, overheal: 0, unusedStatusExpiries: 0,
   };
 }
+
+const TIER3_CARD_IDS = new Set(['fan_hammer', 'bulwark_tonic', 'ironclad_grit', 'desperado']);
 
 // Aggregates realized HP changes from the engine's combat event stream. Delayed
 // statuses are credited back to the card that applied them via bonus/prevented sources.
@@ -225,16 +208,16 @@ export class RealizedEffectTracker {
     };
   }
 
-  private card(side: TurnSide, casterId: string, cardId: string, baseId = cardId, color: AbilityColor | null = null) {
+  private card(side: TurnSide, casterId: string, cardId: string, color: AbilityColor | null = null) {
     const cards = side === 'player' ? this.summary.byCard : (this.summary.enemyByActor[casterId] ??= {});
-    return cards[cardId] ??= emptyCard(side, casterId, cardId, baseId, color);
+    return cards[cardId] ??= emptyCard(side, casterId, cardId, color);
   }
 
   private handle(event: CombatEffectEvent): void {
     const s = this.summary;
     switch (event.type) {
       case 'cast': {
-        const card = this.card(event.side, event.casterId, event.cardId, event.baseId, event.color);
+        const card = this.card(event.side, event.casterId, event.cardId, event.color);
         card.casts++;
         card.gemsSpent += event.cost;
         card.overflowWasted += event.overflowWasted;
@@ -243,7 +226,7 @@ export class RealizedEffectTracker {
       case 'damage': {
         const { side, casterId, targetId } = event;
         if (event.cardId) {
-          const card = this.card(side, casterId, event.cardId, event.baseId ?? event.cardId);
+          const card = this.card(side, casterId, event.cardId);
           card.overkill += event.overkill;
           if (event.origin === 'repeat') {
             card.repeatDamage += event.hpLost;
@@ -271,19 +254,19 @@ export class RealizedEffectTracker {
         break;
       }
       case 'heal': {
-        const card = this.card(event.side, event.casterId, event.cardId, event.baseId);
+        const card = this.card(event.side, event.casterId, event.cardId);
         card.healing += event.restored;
         card.overheal += event.wasted;
         break;
       }
       case 'shield':
-        this.card(event.side, event.casterId, event.cardId, event.baseId).shieldGranted += event.granted;
+        this.card(event.side, event.casterId, event.cardId).shieldGranted += event.granted;
         break;
       case 'shieldExpired':
         if (event.cardId) this.card(event.side, event.casterId, event.cardId).shieldExpired += event.amount;
         break;
       case 'status': {
-        const card = this.card(event.side, event.casterId, event.cardId, event.baseId);
+        const card = this.card(event.side, event.casterId, event.cardId);
         const key = event.targetId + ':' + event.status;
         const previous = this.statuses.get(key);
         if (previous && !previous.used) previous.card.unusedStatusExpiries++;
@@ -306,7 +289,7 @@ export class RealizedEffectTracker {
         s.rerolls += 1;
         s.goldSpentOnRerolls += event.price;
         s.powerScreensSeen += 1;
-        if (event.offerIds.some((id) => /fan_hammer|gatling_volley|ironclad_grit|desperado/.test(id))) {
+        if (event.offerIds.some((id) => TIER3_CARD_IDS.has(id))) {
           s.tier3ScreensSeen += 1;
         }
         break;

@@ -2,174 +2,185 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility } from '../src/data/abilities';
 import { chargeMatchedCards, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
+import { onCombatEffect } from '../src/engine/effects';
 import { state } from '../src/engine/state';
+import { COLS, ROWS, type TileType } from '../src/types';
 
 function calmBoard() {
-  return Array.from({ length: 7 }, (_, r) =>
-    Array.from({ length: 8 }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
+  return Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
 }
 
-test('simultaneous Red support applies once before blast damage in either slot order, and Strength buffs the next attack', async () => {
-  const outcomes: number[] = [];
-  for (const supportFirst of [false, true]) {
+test.beforeEach(() => {
+  startNewGame();
+  state.instantMode = true;
+});
+
+test('slot order no longer changes shield, heal or blast totals without support or first-cast boosts', async () => {
+  const outcomes: unknown[] = [];
+  for (const reverse of [false, true]) {
+    startEncounter(20);
+    state.turn = 'player';
+    state.hero.maxHp = 200;
+    state.hero.hp = 80;
+    state.hero.shield = 0;
+    state.enemies.forEach(e => { e.hp = e.maxHp = 500; });
+    const cards = ['firecracker', 'tonic_shield', 'dust_cloak', 'spur_jab'].map(createAbility);
+    // Only three slots exist; compare Red + Blue + Green in both orders.
+    const trio = cards.slice(0, 3);
+    state.hero.abilities = reverse ? [...trio].reverse() : trio;
+    for (const card of state.hero.abilities) card.current = card.max;
+    state.board = calmBoard();
+    await fireReadyAbilities();
+    outcomes.push([
+      state.enemies.map(e => 500 - e.hp),
+      state.hero.shield,
+      state.hero.hp,
+      state.hero.status.guard,
+    ]);
+  }
+  assert.deepEqual(outcomes[0], outcomes[1]);
+  assert.deepEqual(outcomes[0], [[6, 6, 6], 18, 80 + Math.round(200 * 0.12), 0.5]);
+});
+
+test('Purple Strength buffs a same-wave blast only when cast before it in slot order', async () => {
+  for (const strengthFirst of [true, false]) {
     startNewGame();
     state.instantMode = true;
     state.enemies = [state.enemies[0]];
     state.enemies[0].hp = state.enemies[0].maxHp = 500;
-    state.hero.atk = 18;
-    state.hero.abilityMult = 1;
-    const support = createAbility('sawed_off_dynamite');
+    const jab = createAbility('spur_jab');
     const blast = createAbility('firecracker');
-    state.hero.abilities = supportFirst ? [support, blast] : [blast, support];
+    state.hero.abilities = strengthFirst ? [jab, blast] : [blast, jab];
     for (const card of state.hero.abilities) card.current = card.max;
     state.board = calmBoard();
     await fireReadyAbilities();
-    assert.equal(state.hero.powerBonuses.dynamite, 0.10);
-    assert.equal(state.hero.shield, 0, 'Tier I support-only card grants no shield');
-    // 2x2 = 4 gems * 4 dmg * (1 + 0.10 support) = 18.
-    outcomes.push(500 - state.enemies[0].hp);
+    if (strengthFirst) {
+      assert.equal(500 - state.enemies[0].hp, 6 + 8, 'Strength applies to the blast that resolves after it');
+      assert.equal(state.hero.status.strength, 0);
+    } else {
+      assert.equal(500 - state.enemies[0].hp, 6);
+      assert.equal(state.hero.status.strength, 8, 'Strength cast after the blast waits for the next attack');
+      state.board = calmBoard();
+      state.hero.abilities[0].current = 7;
+      await fireReadyAbilities();
+      assert.equal(500 - state.enemies[0].hp, 6 + 14);
+      assert.equal(state.hero.status.strength, 0);
+    }
   }
-  assert.deepEqual(outcomes, [18, 18]);
-
-  // Strength cast in the same wave after a blast buffs the NEXT attack instead.
-  startNewGame();
-  state.instantMode = true;
-  state.enemies = [state.enemies[0]];
-  state.enemies[0].hp = state.enemies[0].maxHp = 500;
-  state.hero.abilities = [createAbility('firecracker'), createAbility('spur_jab')];
-  for (const card of state.hero.abilities) card.current = card.max;
-  state.board = calmBoard();
-  await fireReadyAbilities();
-  assert.equal(500 - state.enemies[0].hp, 16);
-  assert.equal(state.hero.status.strength, 8);
-  state.board = calmBoard();
-  state.hero.abilities[0].current = 7;
-  await fireReadyAbilities();
-  assert.equal(500 - state.enemies[0].hp, 16 + 24);
-  assert.equal(state.hero.status.strength, 0);
 });
 
-test('a lethal first slot still receives and banks simultaneous support', async () => {
-  startNewGame();
-  state.instantMode = true;
-  state.enemies = [state.enemies[0]];
-  state.enemies[0].hp = 15;
-  const shot = state.hero.abilities[0];
-  const support = createAbility('sawed_off_dynamite');
-  state.hero.abilities.push(support);
-  shot.current = shot.max;
-  support.current = support.max;
-  state.board = calmBoard();
-  await fireReadyAbilities();
-  assert.equal(state.phase, 'bounty_draft');
-  assert.equal(state.hero.powerBonuses.dynamite, 0.10);
-  assert.equal(support.current, 0);
-});
-
-test('simultaneous hero PWR boost scales Blue shield in either slot order', async () => {
-  const shields: number[] = [];
-  for (const boostFirst of [false, true]) {
-    startNewGame();
-    state.instantMode = true;
-    state.hero.abilityMult = 1;
-    state.hero.shield = 0;
-    const direct = createAbility('sawed_off');
-    const boost = createAbility('sawed_off_boost_abilityMult');
-    state.hero.abilities = boostFirst ? [boost, direct] : [direct, boost];
-    chargeMatchedCards({ tonic: 7 });
-    await fireReadyAbilities();
-    assert.equal(state.hero.abilityMult, 1.2);
-    shields.push(state.hero.shield);
-  }
-  assert.deepEqual(shields, [Math.round(18 * 1.2), Math.round(18 * 1.2)]);
-});
-
-test('simultaneous hero PWR boost applies before direct blast in either slot order', async () => {
-  const damages: number[] = [];
-  for (const boostFirst of [false, true]) {
-    startNewGame();
-    state.instantMode = true;
-    state.hero.abilityMult = 1;
-    const target = state.enemies[0];
-    target.hp = target.maxHp = 500;
-    const direct = createAbility('firecracker');
-    const boost = createAbility('firecracker_boost_abilityMult');
-    state.hero.abilities = boostFirst ? [boost, direct] : [direct, boost];
-    chargeMatchedCards({ dynamite: 7 });
-    state.board = calmBoard();
-    await fireReadyAbilities();
-    assert.equal(state.hero.abilityMult, 1.2);
-    damages.push(500 - target.hp);
-  }
-  assert.deepEqual(damages, [Math.round(4 * 4 * 1.2), Math.round(4 * 4 * 1.2)]);
-});
-
-test('simultaneous hero HP boost applies before dust_cloak heal in either slot order', async () => {
-  const results: [number, number, number][] = [];
-  for (const boostFirst of [false, true]) {
-    startNewGame();
-    state.instantMode = true;
-    state.hero.maxHp = 180;
-    state.hero.hp = 50;
-    const direct = createAbility('dust_cloak');
-    const boost = createAbility('dust_cloak_boost_maxHp');
-    state.hero.abilities = boostFirst ? [boost, direct] : [direct, boost];
-    chargeMatchedCards({ cactus: 6 });
-    await fireReadyAbilities();
-    results.push([state.hero.hp, state.hero.maxHp, state.hero.provisionalHp]);
-  }
-  const expectedHp = 50 + 30 + Math.round(210 * 0.12);
-  assert.deepEqual(results, [
-    [expectedHp, 210, 30],
-    [expectedHp, 210, 30],
-  ]);
-});
-
-test('simultaneous enemy duel boosts apply across one enemy in either slot order without leaking to teammates', async () => {
-  const potencies: number[] = [];
-  for (const bleedFirst of [false, true]) {
-    startNewGame();
-    state.instantMode = true;
+test('Red self-charge from captured dynamite is bounded to one cast per pass on both sides', async () => {
+  for (const side of ['player', 'enemy'] as const) {
     startEncounter(20);
-    state.turn = 'enemy';
-    const [caster] = state.enemies;
-    state.enemies = [caster];
-    const baseAtk = caster.atk;
-    caster.abilityMult = 1;
-    state.hero.hp = state.hero.maxHp = 500;
-    const bleed = createAbility('desperado_tonic');
-    const hammer = createAbility('fan_hammer_star');
-    caster.abilities = bleedFirst ? [bleed, hammer] : [hammer, bleed];
-    chargeMatchedCards({ star: bleed.max, dynamite: hammer.max });
-    state.board = calmBoard();
-    await fireReadyAbilities();
-    assert.equal(caster.abilityMult, 1.2);
-    assert.equal(caster.atk, baseAtk + 4);
-    // Both fresh boosts apply across the wave before Bleed potency is calculated.
-    potencies.push(state.hero.status.bleedDamage);
-  }
-  assert.deepEqual(potencies, [Math.round(5 * 1.2 * 1.22), Math.round(5 * 1.2 * 1.22)]);
+    state.turn = side;
+    if (side === 'enemy') state.enemies = [state.enemies[0]];
+    const caster = side === 'player' ? state.hero : state.enemies[0];
+    const target = side === 'player' ? state.enemies[0] : state.hero;
+    target.hp = target.maxHp = 5000;
+    const hammer = createAbility('fan_hammer');
+    caster.abilities = [hammer];
+    hammer.current = hammer.max;
+    // Full 4x4 window captures 16 dynamite, more than Fan Hammer's cost of 16.
+    state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'dynamite' as TileType));
 
-  // Teammate boost isolation: Enemy B's boosts must not buff Enemy A's direct effect.
-  startNewGame();
-  state.instantMode = true;
+    let casts = 0;
+    const off = onCombatEffect(event => { if (event.type === 'cast' && event.cardId === 'fan_hammer') casts++; });
+    try {
+      await fireReadyAbilities();
+    } finally {
+      off();
+    }
+    assert.equal(casts, 1, `${side} Fan Hammer fires once despite refilling its full cost`);
+    assert.equal(hammer.current, 16, 'captured charge carries over after resetting to zero');
+
+    state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'dynamite' as TileType));
+    const second = await (async () => {
+      let n = 0;
+      const stop = onCombatEffect(event => { if (event.type === 'cast' && event.cardId === 'fan_hammer') n++; });
+      try { await fireReadyAbilities(); } finally { stop(); }
+      return n;
+    })();
+    assert.equal(second, 1, 'next pass still fires at most once');
+    assert.equal(hammer.current, 16);
+  }
+});
+
+test('tiles captured by a Red blast ready other colours in the next pass in slot order', async () => {
+  for (const shieldFirst of [false, true]) {
+    startEncounter(20);
+    state.turn = 'player';
+    state.hero.shield = 0;
+    const blast = createAbility('firecracker');
+    const shield = createAbility('tonic_shield');
+    shield.current = 4;
+    state.hero.abilities = shieldFirst ? [shield, blast] : [blast, shield];
+    blast.current = blast.max;
+    state.enemies.forEach(e => { e.hp = e.maxHp = 500; });
+    state.board = calmBoard();
+    // Top-left 2x2 has 1 skull (ties for densest, wins row-major) and 3 tonic -> 7 tonic charge.
+    state.board[0][0] = 'skull';
+    state.board[0][1] = 'tonic';
+    state.board[1][0] = 'tonic';
+    state.board[1][1] = 'tonic';
+    await fireReadyAbilities();
+    assert.equal(state.hero.shield, 18, 'captured tonic readies Tonic Shield in the same cast chain');
+    assert.equal(shield.current, 0);
+  }
+});
+
+test('enemy Red blast capture charge readies an ally Purple power on the next pass', async () => {
   startEncounter(20);
   state.turn = 'enemy';
-  const [attacker, booster] = state.enemies;
-  state.enemies = [attacker, booster];
+  const [kid, hunter] = state.enemies;
+  state.enemies = [kid, hunter];
   state.hero.hp = state.hero.maxHp = 500;
-  const baseAtk = attacker.atk;
+  kid.abilities = [createAbility('firecracker')];
+  kid.abilities[0].current = 7;
+  hunter.abilities = [createAbility('spur_jab')];
+  hunter.abilities[0].current = 4;
+  state.board = calmBoard();
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) state.board[r][c] = 'star';
+  state.board[0][0] = 'skull';
+  await fireReadyAbilities();
+  assert.equal(hunter.status.strength, 8, 'ally outlaw Star card charged by captured stars');
+  assert.equal(state.hero.hp, 500 - 6, 'blast deals 3 for the skull + 1 for each of 3 stars');
+  assert.equal(state.gold, 0, 'enemy captures never award player gold');
+});
+
+test('simultaneous enemy Purple statuses stay isolated to each caster', async () => {
+  startEncounter(20);
+  state.turn = 'enemy';
+  const [attacker, debuffer] = state.enemies;
+  state.enemies = [attacker, debuffer];
+  state.hero.hp = state.hero.maxHp = 500;
   attacker.abilities = [createAbility('spur_jab')];
-  booster.abilities = [
-    createAbility('spur_jab_boost_atk'),
-    createAbility('spur_jab_boost_abilityMult'),
-  ];
-  chargeMatchedCards({ star: 7 });
+  debuffer.abilities = [createAbility('desperado')];
+  chargeMatchedCards({ star: 15 });
   await fireReadyAbilities();
   assert.equal(state.hero.status.strength, 0, 'hero does not receive enemy Strength');
   assert.equal(attacker.status.strength, 8);
-  assert.equal(attacker.atk, baseAtk);
-  assert.equal(attacker.abilityMult, 1);
-  assert.equal(attacker.boostedCards.size, 0);
-  assert.equal(booster.boostedCards.size, 2);
+  assert.equal(debuffer.status.strength, 0);
+  assert.equal(state.hero.status.bleedDamage, 5);
+  assert.equal(state.hero.status.weakAmount, 5);
+  assert.equal(attacker.status.bleedAttacks, 0);
+});
+
+test('a lethal first slot still charges from its own blast captures before draft cleanup', async () => {
+  startNewGame();
+  state.instantMode = true;
+  state.enemies = [state.enemies[0]];
+  state.enemies[0].hp = 8;
+  const shot = state.hero.abilities[0];
+  const shield = createAbility('tonic_shield');
+  shield.current = 4;
+  state.hero.abilities.push(shield);
+  shot.current = shot.max;
+  state.board = calmBoard();
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) state.board[r][c] = 'tonic';
+  state.board[0][0] = 'skull';
+  state.board[0][1] = 'skull';
+  await fireReadyAbilities();
+  assert.equal(state.phase, 'bounty_draft');
+  assert.equal(shield.current, 4 + 2, 'captured tonic charged Tonic Shield before the encounter ended');
 });
