@@ -305,3 +305,51 @@ test('batch useful HP pools effects and swaps before division', async () => {
   const batch = await runBatchSimulation({ runs: 3, seed: 68, maxLevel: 5 });
   assert.equal(batch.avgUsefulPer10Swaps, +(10 * useful / swaps).toFixed(2));
 });
+
+test('expected prevention compares both HP losses at lethal damage', () => {
+  const blue = createAbility('sawed_off');
+  const atTwoHp = { casterMaxHp: 180, missingHpFraction: 178 / 180 };
+  for (const [expectedIncomingHit, saved] of [[20, 2], [38, 1], [40, 0]]) {
+    const score = scoreAbility(blue, { ...atTwoHp, expectedIncomingHit });
+    assert.equal(score.expectedPrevention, saved);
+    assert.equal(score.usefulPerGem, +(saved / blue.max).toFixed(3));
+  }
+  assert.equal(scoreAbility(createAbility('desperado'), atTwoHp).expectedPrevention, 0);
+});
+
+test('a lethal first hit expires unused Repeat immediately and only once on either side', async t => {
+  const tracker = new RealizedEffectTracker();
+  tracker.start();
+  t.after(() => tracker.stop());
+  const quickdraw = createAbility('quickdraw');
+  await quickdraw.execute();
+  const enemy = state.enemies[0];
+  dealDamageToEnemy(enemy, enemy.hp);
+  assert.equal(tracker.getSummary().byCard.quickdraw.unusedStatusExpiries, 1);
+  assert.equal(tracker.getSummary().byCard.quickdraw.repeatDamage, 0);
+  startEncounter(2);
+  await quickdraw.execute();
+  assert.equal(tracker.getSummary().byCard.quickdraw.unusedStatusExpiries, 1);
+  const caster = state.enemies[0];
+  await createAbility('quickdraw').execute({ caster });
+  dealDamageToHero(state.hero.hp, { caster });
+  assert.equal(tracker.getSummary().enemyByActor[caster.id].quickdraw.unusedStatusExpiries, 1);
+});
+
+test('a blast consumes Repeat once across all targets, including when the first hit kills', async t => {
+  const tracker = new RealizedEffectTracker();
+  tracker.start();
+  t.after(() => tracker.stop());
+  for (const allLethal of [false, true]) {
+    startEncounter(3);
+    tracker.reset();
+    state.enemies[0].hp = 1;
+    state.enemies[1].hp = allLethal ? 1 : 32;
+    await createAbility('quickdraw').execute();
+    await destroyRandomArea(2, undefined, { focus: 'gold', damagePerGem: 4 });
+    const stats = tracker.getSummary().byCard.quickdraw;
+    assert.equal(stats.unusedStatusExpiries, allLethal ? 1 : 0);
+    assert.equal(stats.repeatDamage, allLethal ? 0 : 16);
+    assert.deepEqual(state.enemies.map(e => e.hp), [0, 0]);
+  }
+});

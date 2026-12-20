@@ -60,7 +60,11 @@ export function scoreAbility(
     ? Math.min(missing, scale((ctx.casterMaxHp + provisionalHp) * base.healFraction)) : 0;
   const incoming = Math.max(0, ctx.expectedIncomingHit - scale(base?.weakAmount ?? 0));
   const hit = incoming > 0 ? Math.max(1, Math.round(incoming * (1 - (base?.guard ?? 0)) * (1 - boost('defense')))) : 0;
-  const expectedPrevention = ctx.expectedIncomingHit - Math.max(0, hit - scale(base?.shield ?? 0));
+  // Compare the same post-cast HP pool with and without mitigation. If both
+  // hits would kill, no HP was saved even when the shield absorbs damage.
+  const hp = Math.max(0, ctx.casterMaxHp - missing + provisionalHp + expectedHealing);
+  const mitigated = Math.max(0, hit - scale(base?.shield ?? 0));
+  const expectedPrevention = Math.min(hp, ctx.expectedIncomingHit) - Math.min(hp, mitigated);
   const blast = base?.damagePerGem && base.blastSize ? scale(base.damagePerGem * base.blastSize ** 2) : 0;
   const skull = ctx.expectedSkullHit + boost('atk');
   const extra = scale(base?.strength ?? 0) + scale(base?.bleedDamage ?? 0) + (base?.repeat ? skull : 0);

@@ -155,13 +155,20 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
   });
 }
 
+function expireUnusedRepeat(caster: Combatant, cardId: string): void {
+  emitCombatEffect({
+    type: 'statusExpired', side: actorSide(caster), casterId: actorId(caster), cardId, status: 'repeat',
+  });
+}
+
+// Return whether this target received a repeat, even if fully shielded.
 function applyAttack(
   target: Combatant | null,
   baseAmount: number,
   options: AttackOptions,
   skull?: SkullHit,
-): void {
-  if (!target || target.hp <= 0 || baseAmount <= 0) return;
+): boolean {
+  if (!target || target.hp <= 0 || baseAmount <= 0) return false;
   const attacker = options.caster;
   const repeatSource = options.repeatSource !== undefined
     ? options.repeatSource
@@ -194,7 +201,13 @@ function applyAttack(
   };
 
   hitOnce(false, null);
-  if (repeatSource && target.hp > 0) hitOnce(true, repeatSource);
+  if (repeatSource && target.hp > 0) {
+    hitOnce(true, repeatSource);
+    return true;
+  }
+  // A blast supplies its own source and settles Repeat after the entire wave.
+  if (repeatSource && options.repeatSource === undefined && attacker) expireUnusedRepeat(attacker, repeatSource);
+  return false;
 }
 
 export function dealDamageToEnemy(
@@ -343,16 +356,19 @@ export async function destroyRandomArea(
     const opponents: Combatant[] = side === 'player'
       ? state.enemies.filter((enemy) => enemy.hp > 0)
       : [state.hero];
+    let repeated = false;
     for (const opponent of opponents) {
       if (opponent.hp <= 0) continue;
-      applyAttack(opponent, damage, {
+      const didRepeat = applyAttack(opponent, damage, {
         origin: 'blast',
         caster,
         cardId: options.cardId ?? null,
         baseId: options.baseId ?? null,
         repeatSource,
       });
+      if (didRepeat) repeated = true;
     }
+    if (repeatSource && !repeated) expireUnusedRepeat(caster, repeatSource);
   }
 }
 
