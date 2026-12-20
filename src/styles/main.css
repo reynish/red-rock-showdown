@@ -487,7 +487,6 @@ body {
   font: bold 8px/1.1 'Oswald', sans-serif;
   text-shadow: 0 1px 2px #1a110b;
 }
-#enemy-ability-row .ability-support { font-size: 8px; }
 #enemy-shield-badge {
   position: absolute;
   right: 3px;
@@ -595,17 +594,6 @@ body {
 .ability-charge-gem { display: grid; place-items: center; width: 16px; height: 16px; }
 .ability-name { font-size: clamp(11px, 1.1vw, 16px); line-height: 1.15; white-space: normal; }
 #ability-tray .ability-icon { flex: 1; min-height: 0; margin: 0; }
-.ability-support {
-  flex: none;
-  align-self: stretch;
-  padding: 1px 0;
-  background: #210f0be0;
-  color: #fef3c7;
-  font: bold clamp(8px, 2.4cqi, 11px)/1.1 'Oswald', sans-serif;
-  text-align: center;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
 #ability-tray .power-art { width: calc(var(--cards) * .5); height: 100%; }
 .ability-meter { flex: none; }
 

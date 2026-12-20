@@ -1,6 +1,6 @@
 import { GAME_VERSION } from '../version';
 import { summarizeHero } from './hero-display';
-import { productivePowerSlots, POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
+import { legalPowerSlots, POWER_DRAFT_TIER_WEIGHTS } from '../data/abilities';
 import { loadHighScores } from '../engine/scores';
 import { transitionStage } from '../engine/stage';
 import { state } from '../engine/state';
@@ -85,7 +85,7 @@ export function showHeroStats(): void {
   if (typeof document === 'undefined' || state.phase !== 'combat' || state.isBusy ||
       state.turn !== 'player' || state.dragStart) return;
 
-  const { hp, maxHp, atk, shield, defense, abilityMult, run } = summarizeHero(state.hero);
+  const { hp, maxHp, atk, shield, abilityMult, bountyHealPct } = summarizeHero(state.hero);
   const section = (title: string, rows: [string, string | number][]) => `
     <h3>${title}</h3>
     <dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join('')}</dl>`;
@@ -97,10 +97,10 @@ export function showHeroStats(): void {
     <div class="hero-stat-list" tabindex="0" role="region" aria-label="Hero stats">
       ${section('Stats', [
         ['HP', `${hp} / ${maxHp}`], ['Attack', atk], ['Power', `×${abilityMult.toFixed(2)}`],
-        ['Shield', shield], ['Damage reduction', `${Math.round(defense * 100)}%`],
+        ['Shield', shield],
         ['Statuses', formatStatusBadges(state.hero.status) || 'None'],
         ['Gold wallet', `${state.gold} (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} this encounter)`],
-        ['After bounty pick', `Heal ${run.bountyHealPct}%`],
+        ['After bounty pick', `Heal ${bountyHealPct}%`],
       ])}
     </div>
   `, true);
@@ -201,7 +201,7 @@ export function showPowerDraftModal(
     </button>` : ''}
     <div class="grid gap-2">
       ${choices.map((ab, index) => {
-        const slots = productivePowerSlots(cards, ab);
+        const slots = legalPowerSlots(cards, ab.color);
         const matching = slots.length > 0 && slots[0] < cards.length ? cards[slots[0]] : null;
         return `
           <button type="button" data-draft="${index}" class="power-draft-pick wood-btn rounded-lg p-2 text-left flex items-center gap-2" ${slots.length === 0 ? 'disabled' : ''}>
@@ -255,7 +255,7 @@ export function showPowerDraftModal(
     btn.addEventListener('click', event => {
       if (repeatedTap(event)) return;
       const next = choices[index];
-      const slots = productivePowerSlots(cards, next);
+      const slots = legalPowerSlots(cards, next.color);
       if (slots.length === 0) return;
       const [slot] = slots;
       const current = cards[slot];
@@ -362,14 +362,12 @@ export function showFieldGuide(): void {
     <div class="space-y-2.5 text-xs sm:text-sm font-sans text-amber-100/95 leading-relaxed">
       <p><strong>Board and extra turns</strong> Click or drag adjacent tiles to swap. Match at least 3 Skulls to fire a shot scaled by ATK. A match of 4 or more, or an L or T intersection, gives an extra turn.</p>
       <p><strong class="text-yellow-200">Gold wallet &amp; rerolls</strong> Matching Gold tiles earns 1 gold each (including cascades and your Red-blast captures), up to ${GOLD_PER_ENCOUNTER_CAP} gold per encounter. Enemies never earn you gold. At a power draft, spend gold to reroll all three offers: the price rises 30 → 50 → 70 → 90 gold within that draft, then resets at the next draft.</p>
-      <p><strong>Automatic powers</strong> Dynamite (Red), Tonic (Blue), Cactus (Green) and Star (Purple) charge equipped powers of the same color. Unowned colors and Gold never charge your powers. Both sides use the same powers. Each power fires at full charge and retains excess gems up to one below full.</p>
-      <p><strong class="text-cyan-200">Four roles</strong> <strong>Red</strong> blasts 2×2, 3×3 or 4×4 board areas; captured gems deal damage once to every living outlaw without granting charge or extra turns. <strong>Blue</strong> grants Shield plus Guard (damage reduction on the next incoming hit before shield). <strong>Green</strong> restores max-HP healing. <strong>Purple</strong> applies Strength (+damage on your next attack), Repeat (next attack’s damage plays twice, never heals/shields/blasts), Bleed (+damage on the next attacks received) and Weak (−outgoing damage for turns).</p>
-      <p><strong class="text-cyan-200">Stage support</strong> Each cast adds a bonus to the target color’s direct effects. Bonuses stack across fights in the same ${POWER_UNLOCK_INTERVAL}-level stage and reset when you clear the stage.</p>
-      <p><strong>Three distinct offers</strong> Every draft offers three cards of three distinct colors, each rolling its tier first at ${tierOdds} throughout the run. Support-only and boost-only cards are offered only in slots where your post-pick loadout benefits from them.</p>
-      <p><strong>Three power slots</strong> Equip up to ${MAX_HERO_POWERS} powers, one per color. Start with Firecracker (Red 2×2) and draft every five levels. A matching color replaces its current power after confirmation, even with open slots. A new color fills an open slot. With three powers, replace one or keep your loadout for +35% HP and +3 ATK. Taking a power heals 20%.</p>
+      <p><strong>Automatic powers</strong> Dynamite (Red), Tonic (Blue), Cactus (Green) and Star (Purple) charge equipped powers of the same color, including tiles captured by your Red blasts. Unowned colors and Gold never charge your powers. Both sides draw from the same 12 core powers. Each power fires at full charge once per cast wave and retains excess gems up to one below full; powers newly readied by a blast fire in the next wave.</p>
+      <p><strong class="text-cyan-200">Four roles</strong> <strong>Red</strong> blasts the most-skull 2×2 (Firecracker), 3×3 (Dynamite Toss) or 4×4 (Fan Hammer) area, breaking ties top-left: each captured skull deals 3 damage and every other captured tile deals 1 damage to every living outlaw. Captures charge your equipped colors and collect Gold once, without a skull shot or extra turns. <strong>Blue</strong> (Tonic Shield, Barrier Tonic, Bulwark Tonic) grants Shield plus Guard (damage reduction on the next incoming hit before shield). <strong>Green</strong> restores max-HP healing. <strong>Purple</strong> applies Strength (+damage on your next attack), Repeat (next attack’s damage plays twice, never heals/shields/blasts), Bleed (+damage on the next attacks received) and Weak (−outgoing damage for turns). Leftover shield and statuses expire after each fight.</p>
+      <p><strong>Three distinct offers</strong> Every draft offers three unequipped core powers of three distinct colors, each rolling its tier first at ${tierOdds} throughout the run.</p>
+      <p><strong>Three power slots</strong> Equip up to ${MAX_HERO_POWERS} powers, one per color. Start with Firecracker (Red 2×2) and draft every ${POWER_UNLOCK_INTERVAL} levels. A matching color replaces its current power after confirmation, even with open slots. A new color fills an open slot. With three powers, replace one or keep your loadout for +35% HP and +3 ATK. Taking a power heals 20%.</p>
       <p><strong class="text-amber-200">Run upgrades</strong> Bounties and the +3 ATK from keeping your loadout last for the rest of the run. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales blast damage, healing, shields and status potency.</p>
-      <p><strong class="text-purple-200">Duel boosts</strong> ATK adds 4 attack, DEF reduces hits by 10% before shield, PWR adds 0.20× power and HP adds 30 temporary current and maximum HP. The caster loses these boosts and any leftover shield or statuses after the fight.</p>
-      <p><strong>Outlaw powers</strong> Enemies have no powers on Levels 1–5. Powered enemies carry one on Levels 6–10 and up to two from Level 11. Select an outlaw to inspect its powers. Outlaws share support bonuses for the current encounter.</p>
+      <p><strong>Outlaw powers</strong> Enemies have no powers on Levels 1–5. Powered enemies carry one on Levels 6–10 and up to two from Level 11. Select an outlaw to inspect its powers.</p>
       <p><strong>Win the run</strong> Clear Level ${GAME_LEVEL_CAP} for game victory.</p>
     </div>
   `, true);

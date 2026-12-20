@@ -354,7 +354,7 @@ export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Prom
       renderEnemies();
     }
     for (const { card, caster } of ready) {
-      await card.execute({ caster, supportAlreadyApplied: true });
+      await card.execute({ caster });
       if (epoch !== currentResolutionEpoch()) return;
       await wait(220);
       if (epoch !== currentResolutionEpoch() || checkEncounterEnd()) return;
