@@ -1,9 +1,11 @@
+import { draw } from './random';
 import {
   COLS,
   GOLD_PER_ENCOUNTER_CAP,
   ROWS,
   type BlastFocus,
   type DamageOrigin,
+  type DamageEffectEvent,
   type Enemy,
   type Hero,
   type SkullHit,
@@ -74,34 +76,38 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
   const guard = !isRepeat && target.status.guard > 0 ? target.status.guard : 0;
 
   const raw = Math.max(0, baseAmount + strength + bleed - weak);
-  const baselineRaw = Math.max(0, baseAmount);
-  const hit = raw > 0 ? calculateHitDamage(raw * (1 - guard), target.defense) : 0;
-  const baselineHit = baselineRaw > 0 ? calculateHitDamage(baselineRaw, target.defense) : 0;
-
   const shieldBefore = target.shield;
-  const absorbed = Math.min(shieldBefore, hit);
-  const baselineAbsorbed = Math.min(shieldBefore, baselineHit);
-  const mitigated = Math.max(0, hit - absorbed);
-  const baselineMitigated = Math.max(0, baselineHit - baselineAbsorbed);
-
   const hpBefore = target.hp;
-  const hpLost = Math.min(hpBefore, mitigated);
-  const baselineHpLost = Math.min(hpBefore, baselineMitigated);
-  const overkill = Math.max(0, mitigated - hpLost);
-  const prevented = isRepeat ? 0 : Math.max(0, baselineHpLost - hpLost);
-  const bonusDamage = isRepeat ? hpLost : Math.max(0, hpLost - baselineHpLost);
+  const hitFor = (amount: number, reduction: number) =>
+    amount > 0 ? calculateHitDamage(amount * (1 - reduction), target.defense) : 0;
+  const loss = (amount: number, reduction = guard, shield = shieldBefore) =>
+    Math.min(hpBefore, Math.max(0, hitFor(amount, reduction) - shield));
+  const hit = hitFor(raw, guard);
+  const absorbed = Math.min(shieldBefore, hit);
+  const hpLost = loss(raw);
+  const overkill = hit - absorbed - hpLost;
 
-  const bonusSources: string[] = [];
+  // Hold the opposing side fixed. Each step credits only its marginal HP change,
+  // including rounding, shield and lethal caps. Repeat is its own direct hit.
+  const baselineHpLost = loss(baseAmount - weak);
+  const withStrength = loss(baseAmount + strength - weak);
+  const undefended = loss(baseAmount + strength + bleed, 0, 0);
+  const weakened = loss(raw, 0, 0);
+  const guarded = loss(raw, guard, 0);
+  const prevented = undefended - guarded;
+  const bonusDamage = isRepeat ? hpLost : hpLost - baselineHpLost;
+  const contributions: DamageEffectEvent['contributions'] = [];
+  const credit = (trigger: typeof contributions[number]['trigger'], cardId: string | null | undefined, amount: number) => {
+    if (cardId) contributions.push({ trigger, cardId, amount });
+  };
+  if (strength) credit('strength', attacker?.status.strengthSource, withStrength - baselineHpLost);
+  if (bleed) credit('bleed', target.status.bleedSource, hpLost - withStrength);
+  if (weak) credit('weak', attacker?.status.weakSource, undefended - weakened);
+  if (guard) credit('guard', target.status.guardSource, weakened - guarded);
+  if (absorbed) credit('shield', target.status.shieldSource, guarded - hpLost);
+  const bonusSources = contributions.filter(c => c.trigger === 'strength' || c.trigger === 'bleed').map(c => c.cardId);
   if (isRepeat && options.repeatSource) bonusSources.push(options.repeatSource);
-  if (!isRepeat && hpLost > baselineHpLost) {
-    if (strength > 0 && attacker?.status.strengthSource) bonusSources.push(attacker.status.strengthSource);
-    if (bleed > 0 && target.status.bleedSource) bonusSources.push(target.status.bleedSource);
-  }
-  const preventedSources: string[] = [];
-  if (hpLost < baselineHpLost) {
-    if (weak > 0 && attacker?.status.weakSource) preventedSources.push(attacker.status.weakSource);
-    if (guard > 0 && target.status.guardSource) preventedSources.push(target.status.guardSource);
-  }
+  const preventedSources = contributions.filter(c => c.trigger === 'weak' || c.trigger === 'guard').map(c => c.cardId);
 
   target.shield = shieldBefore - absorbed;
   if (target.shield === 0) target.status.shieldSource = null;
@@ -143,6 +149,7 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
     absorbed,
     lethal: hpBefore > 0 && target.hp <= 0,
     ...(options.combo !== undefined ? { combo: options.combo } : {}),
+    contributions,
     bonusSources,
     preventedSources,
   });
@@ -241,8 +248,8 @@ export function pickBlastOrigin(size: 2 | 3 | 4, focus: BlastFocus): { r0: numbe
   const maxC = COLS - size;
   if (focus === 'random') {
     return {
-      r0: Math.floor(Math.random() * (maxR + 1)),
-      c0: Math.floor(Math.random() * (maxC + 1)),
+      r0: Math.floor(draw('blast') * (maxR + 1)),
+      c0: Math.floor(draw('blast') * (maxC + 1)),
     };
   }
   let best = { r0: 0, c0: 0 };
@@ -293,8 +300,9 @@ export async function destroyRandomArea(
   const caster = options.caster ?? state.hero;
   const side = actorSide(caster);
   let goldGained = 0;
+  let capped = 0;
   if (side === 'player' && capturedByType.gold) {
-    goldGained = awardGoldForPlayerTiles(capturedByType.gold).gained;
+    ({ gained: goldGained, capped } = awardGoldForPlayerTiles(capturedByType.gold));
   }
 
   if (options.cardId && options.baseId) {
@@ -308,8 +316,11 @@ export async function destroyRandomArea(
       focus,
       captured,
       capturedByType,
+      capped,
       goldGained,
     });
+  } else if (goldGained || capped) {
+    emitCombatEffect({ type: 'gold', side, tilesCleared: goldGained + capped, goldGained, capped });
   }
 
   const spawned = applyGravityAndRefill();

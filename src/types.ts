@@ -218,6 +218,11 @@ export interface DamageEffectEvent {
   absorbed: number;
   lethal: boolean;
   combo?: number;
+  contributions: {
+    trigger: 'strength' | 'bleed' | 'weak' | 'guard' | 'shield';
+    cardId: string;
+    amount: number;
+  }[];
   bonusSources: string[];
   preventedSources: string[];
 }
@@ -270,6 +275,7 @@ export type CombatEffectEvent =
       size: 2 | 3 | 4;
       focus: BlastFocus;
       captured: number;
+      capped: number;
       capturedByType: Partial<Record<TileType, number>>;
       goldGained: number;
     }

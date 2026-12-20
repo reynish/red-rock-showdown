@@ -1,3 +1,4 @@
+import { draw } from '../engine/random';
 import { powerAmount } from '../engine/power-amount';
 import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
@@ -469,7 +470,7 @@ export function createStarterAbilities(): HeroAbility[] {
 }
 
 export function sampleTargetTier(): AbilityTier {
-  const roll = Math.random();
+  const roll = draw('power');
   if (roll < POWER_DRAFT_TIER_WEIGHTS[1]) return 1;
   if (roll < POWER_DRAFT_TIER_WEIGHTS[1] + POWER_DRAFT_TIER_WEIGHTS[2]) return 2;
   return 3;
@@ -528,7 +529,7 @@ function uniqueTiers(first: AbilityTier): AbilityTier[] {
 }
 
 function pickRandom<T>(items: readonly T[]): T {
-  return items[Math.floor(Math.random() * items.length)];
+  return items[Math.floor(draw('power') * items.length)];
 }
 
 export interface DraftRollOptions {
@@ -543,7 +544,7 @@ export function rollPowerDraftChoices(
   const priorIds = new Set(options.excludeIds ?? []);
   const colors = [...ABILITY_COLORS];
   for (let i = colors.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(draw('power') * (i + 1));
     [colors[i], colors[j]] = [colors[j], colors[i]];
   }
 

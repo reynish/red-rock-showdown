@@ -1,3 +1,5 @@
+import { draw } from '../src/engine/random';
+import { seedCampaign } from './random';
 import { gemBonus, personaDraft, weights, type Persona } from './personas';
 import { SoundFX } from '../src/audio/sound-fx';
 import { getAllAbilities, productivePowerSlots } from '../src/data/abilities';
@@ -60,6 +62,7 @@ export const DEFAULT_MAX_MOVES = 24;
 export type MoveOrdering = 'board' | 'ranked';
 
 export interface ObservationOptions {
+  omitObservation?: boolean;
   includeBoard?: boolean;
   maxMoves?: number;
   maxLevel?: number | null;
@@ -228,9 +231,13 @@ export class HeadlessPlaytestSession {
   private moveOrdering: MoveOrdering;
   private telemetry: RunTelemetry;
   private heuristicWeights: HeuristicWeights = {};
+  private readonly omitObservation: boolean;
+  // Sessions share one engine. Only the current run may consume combat events.
+  private static active?: HeadlessPlaytestSession;
   private readonly effects = new RealizedEffectTracker();
 
   constructor(opts?: ObservationOptions, private readonly persona: Persona = 'Generalist') {
+    this.omitObservation = opts?.omitObservation ?? false;
     this.heuristicWeights = weights[persona];
     this.includeBoard = opts?.includeBoard ?? false;
     this.maxMoves = opts?.maxMoves ?? DEFAULT_MAX_MOVES;
@@ -239,8 +246,12 @@ export class HeadlessPlaytestSession {
     silenceHeadlessAudio();
     state.instantMode = true;
     this.telemetry = createEmptyTelemetry(this.maxLevel);
-    this.effects.start();
     this.reset();
+  }
+
+  public dispose(): void {
+    this.effects.stop();
+    if (HeadlessPlaytestSession.active === this) HeadlessPlaytestSession.active = undefined;
   }
 
   public getMaxLevel(): number | null {
@@ -341,7 +352,7 @@ export class HeadlessPlaytestSession {
       phase: state.phase,
       encounter: state.encounter,
       turnNumber: this.getCurrentTurnNumber(),
-      observation: this.formatObservation(),
+      observation: this.omitObservation ? '' : this.formatObservation(),
     };
   }
 
@@ -356,6 +367,7 @@ export class HeadlessPlaytestSession {
     silenceHeadlessAudio();
     state.instantMode = true;
     state.maxLevelCap = this.maxLevel;
+    HeadlessPlaytestSession.active?.dispose();
     startNewGame();
     state.maxLevelCap = this.maxLevel;
     this.effects.reset();
@@ -386,7 +398,14 @@ export class HeadlessPlaytestSession {
     };
 
     const capStr = this.maxLevel !== null ? `${state.encounter}/${this.maxLevel}` : `${state.encounter}/${GAME_LEVEL_CAP}`;
-    return this.makeResult(true, 'Started new run at Level 1', [`Started new run (Lv ${capStr})`]);
+    const result = this.makeResult(true, 'Started new run at Level 1', [`Started new run (Lv ${capStr})`]);
+    this.effects.start();
+    HeadlessPlaytestSession.active = this;
+    return result;
+  }
+
+  public turnsAt(level: number): number {
+    return this.telemetry.turnsPerLevel[level] ?? 0;
   }
 
   public getTelemetry(): RunTelemetry {
@@ -931,7 +950,7 @@ export class HeadlessPlaytestSession {
       events.push(`Enemy healed ${enemyHealed} HP`);
     }
 
-    const realizedSoFar = this.effects.getSummary();
+    const realizedSoFar = this.effects.getGold();
     this.telemetry.goldEarned = realizedSoFar.goldFromTiles;
     this.telemetry.goldCapped = realizedSoFar.goldCapped;
     const heroStatusAfter = formatStatuses(state.hero.status);
@@ -941,7 +960,7 @@ export class HeadlessPlaytestSession {
     }
 
     if (phaseAfter === 'bounty_draft' || phaseAfter === 'power_draft') {
-      if (phaseAfter === 'power_draft') this.effects.recordPowerScreen(state.pendingPowers);
+      if (phaseAfter === 'power_draft') this.effects.recordPowerScreen(state.gold, state.pendingPowers);
       events.push(`Cleared Lv ${encounterBefore} -> ${phaseAfter}`);
     } else if (phaseAfter === 'victory') {
       events.push(`Cleared Lv ${encounterBefore} -> VICTORY!`);
@@ -1229,7 +1248,7 @@ export class HeadlessPlaytestSession {
     if (livingIndices.length <= 1) return null;
 
     if (policy === 'random') {
-      return livingIndices[Math.floor(Math.random() * livingIndices.length)].idx;
+      return livingIndices[Math.floor(draw('policy') * livingIndices.length)].idx;
     }
 
     const bestSkullDmg = moves.reduce((mx, m) => Math.max(mx, m.estimatedSkullDamage), 0);
@@ -1265,7 +1284,7 @@ export class HeadlessPlaytestSession {
   ): number {
     if (moves.length <= 1) return 0;
     if (policy === 'random') {
-      return Math.floor(Math.random() * moves.length);
+      return Math.floor(draw('policy') * moves.length);
     }
 
     const plannedEnemy =
@@ -1359,7 +1378,7 @@ export class HeadlessPlaytestSession {
     const options = state.pendingBounties;
     if (options.length <= 1) return 0;
     if (policy === 'random') {
-      return Math.floor(Math.random() * options.length);
+      return Math.floor(draw('policy') * options.length);
     }
 
     const hpRatio = state.hero.hp / Math.max(1, state.hero.maxHp);
@@ -1404,10 +1423,10 @@ export class HeadlessPlaytestSession {
     const full = state.hero.abilities.length >= MAX_HERO_POWERS;
     const randomSlot = (card: typeof options[number]) => {
       const slots = productivePowerSlots(state.hero.abilities, card);
-      return slots.length === 0 || slots[0] === state.hero.abilities.length ? undefined : slots[Math.floor(Math.random() * slots.length)];
+      return slots.length === 0 || slots[0] === state.hero.abilities.length ? undefined : slots[Math.floor(draw('policy') * slots.length)];
     };
     if (policy === 'random' && tierPreference === 'any') {
-      const choiceIndex = Math.floor(Math.random() * (options.length + Number(full))) - Number(full);
+      const choiceIndex = Math.floor(draw('policy') * (options.length + Number(full))) - Number(full);
       return {
         choiceIndex,
         replaceSlotIndex: choiceIndex >= 0
@@ -1422,7 +1441,7 @@ export class HeadlessPlaytestSession {
       const candidates = options.flatMap((card, index) =>
         Math.abs(card.tier - desiredTier) === distance ? [index] : []);
       if (full) candidates.push(-1);
-      const choiceIndex = candidates[Math.floor(Math.random() * candidates.length)];
+      const choiceIndex = candidates[Math.floor(draw('policy') * candidates.length)];
       return {
         choiceIndex,
         replaceSlotIndex: choiceIndex >= 0
@@ -1442,7 +1461,7 @@ export class HeadlessPlaytestSession {
     steps = 1,
     policy: BaselinePolicyName = 'heuristic',
     tierPreference: TierPreference = 'any',
-    rerollPolicy: 'never' | 'once' | 'always' = 'never',
+    rerollPolicy: 'never' | 'once' | 'always' | 'selective' = 'never',
   ): Promise<TurnActionResult> {
     const maxSteps = Math.max(1, Math.floor(steps));
     if (state.phase === 'victory' || state.phase === 'defeat') {
@@ -1488,6 +1507,7 @@ export class HeadlessPlaytestSession {
         }
       } else if (ph === 'power_draft') {
         const wantReroll = rerollPolicy === 'always'
+          || (rerollPolicy === 'selective' && state.powerDraftRerolls === 0 && !state.pendingPowers.some(p => p.tier === 3))
           || (rerollPolicy === 'once' && state.powerDraftRerolls === 0);
         if (wantReroll && state.gold >= powerRerollPrice(state.powerDraftRerolls)) {
           const rerolled = this.stepReroll();
@@ -1537,34 +1557,18 @@ interface BatchSimOptions {
   tierPreference?: TierPreference;
   maxTurnsPerLevel?: number;
   seed?: number;
-  rerollPolicy?: 'never' | 'once' | 'always';
+  rerollPolicy?: 'never' | 'once' | 'always' | 'selective';
 }
 
 /** The harness drives shared game state, so run batches sequentially. */
 export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchSimReport> {
-  const originalRandom = Math.random;
   const seed = opts?.seed === undefined ? null : opts.seed >>> 0;
-  if (seed !== null) {
-    let rngState = seed;
-    Math.random = () => {
-      rngState = (Math.imul(1664525, rngState) + 1013904223) >>> 0;
-      return rngState / 2 ** 32;
-    };
-  }
-  try {
-    return await simulateBatch(opts, seed);
-  } finally {
-    Math.random = originalRandom;
-  }
-}
-
-async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | null): Promise<BatchSimReport> {
   const runs = Math.max(1, Math.floor(opts?.runs ?? 100));
   const maxLevel = normalizeMaxLevel(opts?.maxLevel, DEFAULT_MAX_LEVEL);
   const policy: BaselinePolicyName = opts?.policy ?? 'heuristic';
   const tierPreference: TierPreference = opts?.tierPreference ?? 'any';
   const rerollPolicy = opts?.rerollPolicy ?? 'never';
-  const maxTurnsPerLevel = Math.max(10, Math.floor(opts?.maxTurnsPerLevel ?? 120));
+  const maxTurnsPerLevel = Math.max(1, Math.floor(opts?.maxTurnsPerLevel ?? 120));
 
   const powerPickCounts: Record<string, number> = {};
   const powerWinCounts: Record<string, number> = {};
@@ -1584,68 +1588,89 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
   let totalRerolls = 0;
   let totalGoldSpentOnRerolls = 0;
   let runsAffordingFirstReroll = 0;
-  let totalUsefulPer10Swaps = 0;
+  let totalUseful = 0;
+  let draftsReached = 0;
 
   const session = new HeadlessPlaytestSession({
+    omitObservation: true,
     includeBoard: false,
     maxMoves: DEFAULT_MAX_MOVES,
     maxLevel,
     moveOrdering: 'board',
   });
 
-  for (let r = 0; r < runs; r++) {
-    session.reset({ maxLevel });
-    let stalled = false;
+  let restore: (() => void) | undefined;
+  try {
+    for (let r = 0; r < runs; r++) {
+      restore?.();
+      restore = seed === null ? undefined : seedCampaign(seed, r);
+      session.reset({ maxLevel });
+      let truncated = false;
 
-    while (getPhase() !== 'victory' && getPhase() !== 'defeat') {
-      const currentEncounter = state.encounter;
-      const turnsThisLevel = session.getTelemetry().turnsPerLevel[currentEncounter] ?? 0;
-      if (getPhase() === 'combat' && turnsThisLevel >= maxTurnsPerLevel) {
-        stalled = true;
-        break;
+      while (getPhase() !== 'victory' && getPhase() !== 'defeat') {
+        const currentEncounter = state.encounter;
+        const turnsThisLevel = session.turnsAt(currentEncounter);
+        if (getPhase() === 'combat' && turnsThisLevel >= maxTurnsPerLevel) {
+          truncated = true;
+          break;
+        }
+        const phase = getPhase();
+        const rolls = state.powerDraftRerolls;
+        await session.stepAuto(1, policy, tierPreference, rerollPolicy);
+        if (phase === getPhase() && currentEncounter === state.encounter &&
+            rolls === state.powerDraftRerolls && turnsThisLevel === session.turnsAt(currentEncounter)) {
+          throw new Error(`Stalled campaign ${r} at level ${currentEncounter} (${phase})`);
+        }
       }
-      await session.stepAuto(1, policy, tierPreference, rerollPolicy);
+
+      const tel = session.getTelemetry();
+      totalGoldEarned += tel.goldEarned;
+      totalGoldCapped += tel.goldCapped;
+      totalRerolls += tel.rerolls;
+      totalGoldSpentOnRerolls += tel.goldSpentOnRerolls;
+      if (tel.realized.firstDraftGold !== null) {
+        draftsReached++;
+        if (tel.realized.firstDraftGold >= powerRerollPrice(0)) runsAffordingFirstReroll++;
+      }
+      totalUseful += tel.realized.totalDamage + tel.realized.totalPrevention + tel.realized.totalHealing;
+      const won = !truncated && tel.outcome === 'victory';
+      const finalLevel = tel.levelReached;
+
+      const outcome = truncated ? 'turnLimit' : won
+        ? finalLevel === GAME_LEVEL_CAP ? 'win' : 'capClear'
+        : 'death';
+      if (outcome === 'win') wins++;
+      if (outcome === 'capClear') capClears++;
+      if (outcome === 'turnLimit') turnLimitTruncations++;
+      maxObservedLevel = Math.max(maxObservedLevel, finalLevel);
+      runOutcomes.push({ outcome, finalLevel });
+      finalLevelHistogram[finalLevel] ??= { wins: 0, deaths: 0, capClears: 0, turnLimitTruncations: 0 };
+      const bucket = finalLevelHistogram[finalLevel];
+      if (outcome === 'win') bucket.wins++;
+      else if (outcome === 'death') bucket.deaths++;
+      else if (outcome === 'capClear') bucket.capClears++;
+      else bucket.turnLimitTruncations++;
+
+      totalLevelsReached += finalLevel;
+      totalTurnsAllRuns += tel.totalPlayerSwaps;
+
+      if (truncated) continue;
+      const uniqueDrafted = new Set(tel.powersDrafted);
+      for (const pid of uniqueDrafted) {
+        powerPickCounts[pid] = (powerPickCounts[pid] ?? 0) + 1;
+        if (powerWinCounts[pid] === undefined) {
+          powerWinCounts[pid] = 0;
+        }
+        if (outcome === 'win') {
+          powerWinCounts[pid] += 1;
+        }
+      }
     }
-
-    const tel = session.getTelemetry();
-    totalGoldEarned += tel.goldEarned;
-    totalGoldCapped += tel.goldCapped;
-    totalRerolls += tel.rerolls;
-    totalGoldSpentOnRerolls += tel.goldSpentOnRerolls;
-    if (tel.rerolls > 0 || tel.goldWallet >= 30) runsAffordingFirstReroll++;
-    totalUsefulPer10Swaps += tel.realized.usefulPer10Swaps;
-    const won = !stalled && tel.outcome === 'victory';
-    const finalLevel = tel.levelReached;
-
-    const outcome = stalled ? 'turnLimit' : won
-      ? finalLevel === GAME_LEVEL_CAP ? 'win' : 'capClear'
-      : 'death';
-    if (outcome === 'win') wins++;
-    if (outcome === 'capClear') capClears++;
-    if (outcome === 'turnLimit') turnLimitTruncations++;
-    maxObservedLevel = Math.max(maxObservedLevel, finalLevel);
-    runOutcomes.push({ outcome, finalLevel });
-    finalLevelHistogram[finalLevel] ??= { wins: 0, deaths: 0, capClears: 0, turnLimitTruncations: 0 };
-    const bucket = finalLevelHistogram[finalLevel];
-    if (outcome === 'win') bucket.wins++;
-    else if (outcome === 'death') bucket.deaths++;
-    else if (outcome === 'capClear') bucket.capClears++;
-    else bucket.turnLimitTruncations++;
-
-    totalLevelsReached += finalLevel;
-    totalTurnsAllRuns += tel.totalPlayerSwaps;
-
-    const uniqueDrafted = new Set(tel.powersDrafted);
-    for (const pid of uniqueDrafted) {
-      powerPickCounts[pid] = (powerPickCounts[pid] ?? 0) + 1;
-      if (powerWinCounts[pid] === undefined) {
-        powerWinCounts[pid] = 0;
-      }
-      if (outcome === 'win') {
-        powerWinCounts[pid] += 1;
-      }
-    }
+  } finally {
+    restore?.();
+    session.dispose();
   }
+  const usefulPer10 = totalTurnsAllRuns ? 10 * totalUseful / totalTurnsAllRuns : 0;
 
   const tableMaxLevel = maxLevel !== null ? maxLevel : maxObservedLevel;
   const deathsByLevel: Record<number, number> = {};
@@ -1671,16 +1696,18 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
     }
   }
 
-  const winRate = wins / runs;
-  const capClearRate = capClears / runs;
+  const completed = runs - turnLimitTruncations;
+  const winRate = completed ? +(wins / completed).toFixed(4) : null;
+  const capClearRate = completed ? +(capClears / completed).toFixed(4) : null;
   const levels = runOutcomes.map(run => run.finalLevel).sort((a, b) => a - b);
   const medianLevelReached = (levels[Math.floor((runs - 1) / 2)] + levels[Math.floor(runs / 2)]) / 2;
   const avgLevelReached = totalLevelsReached / runs;
   const avgTurnsPerRun = totalTurnsAllRuns / runs;
 
-  const survivalRateByLevel: Record<number, number> = {};
+  const survivalRateByLevel: BatchSimReport['survivalRateByLevel'] = {};
   for (let lv = 1; lv <= tableMaxLevel; lv++) {
-    survivalRateByLevel[lv] = +(survivedByLevel[lv] / runs).toFixed(4);
+    const censored = runOutcomes.filter(r => r.outcome === 'turnLimit' && r.finalLevel <= lv).length;
+    survivalRateByLevel[lv] = runs > censored ? +(survivedByLevel[lv] / (runs - censored)).toFixed(4) : null;
   }
 
   const capLabel = maxLevel !== null ? String(maxLevel) : String(GAME_LEVEL_CAP);
@@ -1690,10 +1717,10 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
     `- **Policy:** \`${policy}\` | **Tier Preference:** \`${tierPreference}\` | **Reroll Policy:** \`${rerollPolicy}\` | **Max Level:** \`${capLabel}\` | **Max Turns/Lv:** \`${maxTurnsPerLevel}\` | **Seed:** \`${seed ?? 'unseeded'}\``,
   );
   md.push(
-    `- **Win Rate:** **${(winRate * 100).toFixed(1)}%** (${wins}/${runs}) | **Cap Clears:** **${capClears}** | **Turn Limit Truncations:** **${turnLimitTruncations}** | **Avg Level Reached:** **${avgLevelReached.toFixed(2)}**${maxLevel !== null ? ` / ${maxLevel}` : ''} | **Median:** **${medianLevelReached}** | **Max Reached:** **${maxObservedLevel}** | **Avg Swaps/Run:** **${avgTurnsPerRun.toFixed(1)}**`,
+    `- **Win Rate:** **${winRate === null ? 'N/A' : (winRate * 100).toFixed(1) + '%'}** (${wins}/${completed} completed) | **Cap Clears:** **${capClears}** | **Turn Limit Truncations:** **${turnLimitTruncations}** | **Avg Level Reached:** **${avgLevelReached.toFixed(2)}**${maxLevel !== null ? ` / ${maxLevel}` : ''} | **Median:** **${medianLevelReached}** | **Max Reached:** **${maxObservedLevel}** | **Avg Swaps/Run:** **${avgTurnsPerRun.toFixed(1)}**`,
   );
   md.push(
-    `- **Gold:** avg earned **${(totalGoldEarned / runs).toFixed(1)}**, avg capped **${(totalGoldCapped / runs).toFixed(1)}**, runs affording 30g roll **${runsAffordingFirstReroll}/${runs}** | **Rerolls:** **${totalRerolls}** (${(totalGoldSpentOnRerolls / runs).toFixed(1)}g/run) | **Realized useful HP / 10 swaps:** **${(totalUsefulPer10Swaps / runs).toFixed(2)}**`,
+    `- **Gold:** avg earned **${(totalGoldEarned / runs).toFixed(1)}**, avg capped **${(totalGoldCapped / runs).toFixed(1)}**, first drafts affording 30g **${runsAffordingFirstReroll}/${draftsReached}** | **Rerolls:** **${totalRerolls}** (${(totalGoldSpentOnRerolls / runs).toFixed(1)}g/run) | **Realized useful HP / 10 swaps:** **${usefulPer10.toFixed(2)}**`,
   );
   md.push('');
   md.push('### Level-by-Level Survival & Death Distribution');
@@ -1701,9 +1728,10 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
   md.push('|---:|------:|--------:|--------:|-----------:|-------:|-----:|-----------:|-----------:|');
   for (let lv = 1; lv <= tableMaxLevel; lv++) {
     const stg = Math.ceil(lv / POWER_UNLOCK_INTERVAL);
-    const survPct = (survivalRateByLevel[lv] * 100).toFixed(1);
+    const rate = survivalRateByLevel[lv];
+    const survPct = rate === null ? 'N/A' : (rate * 100).toFixed(1) + '%';
     md.push(
-      `| ${lv} | ${stg} | ${reachedByLevel[lv]} | ${survivedByLevel[lv]} | ${survPct}% | ${deathsByLevel[lv]} | ${finalLevelHistogram[lv]?.wins ?? 0} | ${finalLevelHistogram[lv]?.capClears ?? 0} | ${finalLevelHistogram[lv]?.turnLimitTruncations ?? 0} |`,
+      `| ${lv} | ${stg} | ${reachedByLevel[lv]} | ${survivedByLevel[lv]} | ${survPct} | ${deathsByLevel[lv]} | ${finalLevelHistogram[lv]?.wins ?? 0} | ${finalLevelHistogram[lv]?.capClears ?? 0} | ${finalLevelHistogram[lv]?.turnLimitTruncations ?? 0} |`,
     );
   }
 
@@ -1742,14 +1770,14 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
     tierPreference,
     wins,
     capClears,
-    capClearRate: +capClearRate.toFixed(4),
+    capClearRate,
     turnLimitTruncations,
     finalLevelHistogram,
     seed,
     maxTurnsPerLevel,
     medianLevelReached,
     maxLevelReached: maxObservedLevel,
-    winRate: +winRate.toFixed(4),
+    winRate,
     avgLevelReached: +avgLevelReached.toFixed(2),
     avgTurnsPerRun: +avgTurnsPerRun.toFixed(2),
     deathsByLevel,
@@ -1760,8 +1788,10 @@ async function simulateBatch(opts: BatchSimOptions | undefined, seed: number | n
     totalGoldCapped,
     totalRerolls,
     totalGoldSpentOnRerolls,
+    draftsReached,
+    runOutcomes,
     runsAffordingFirstReroll,
-    avgUsefulPer10Swaps: +(totalUsefulPer10Swaps / runs).toFixed(2),
+    avgUsefulPer10Swaps: +usefulPer10.toFixed(2),
     summaryText: md.join('\n'),
   };
 }

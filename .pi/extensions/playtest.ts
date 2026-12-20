@@ -169,8 +169,9 @@ export default function playtestExtension(pi: ExtensionAPI): void {
       const parsedRuns = Number.parseInt(args.trim(), 10);
       const runs = Number.isFinite(parsedRuns) && parsedRuns > 0 ? Math.min(1000, parsedRuns) : 100;
       const report = await controller.runPlaytestSim(runs);
-      const pct = (report.capClearRate * 100).toFixed(1);
-      const msg = `Deadeye Sim (${report.runs} runs, Lv ${DEFAULT_MAX_LEVEL} cap, heuristic): ${pct}% cap clear rate (${report.capClears}/${report.runs}), avg Lv ${report.avgLevelReached.toFixed(1)}, avg ${report.avgTurnsPerRun.toFixed(1)} turns`;
+      const completed = report.runs - report.turnLimitTruncations;
+      const pct = report.capClearRate === null ? "N/A" : (report.capClearRate * 100).toFixed(1) + "%";
+      const msg = `Deadeye Sim (${report.runs} runs, Lv ${DEFAULT_MAX_LEVEL} cap, heuristic): ${pct} cap clear rate (${report.capClears}/${completed} completed, ${report.turnLimitTruncations} truncated), avg Lv ${report.avgLevelReached.toFixed(1)}, avg ${report.avgTurnsPerRun.toFixed(1)} turns`;
       if (ctx.hasUI) {
         ctx.ui.notify(msg, "info");
       }

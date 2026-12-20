@@ -312,7 +312,7 @@ src/
 └── main.ts                  # Browser bootstrap
 playtest/
 ├── ability-score.ts         # Diagnostic expected useful effect/gem + realized per-10-swap tracker
-├── paired-diagnostics.ts    # Paired next-boss clear comparisons from identical drafts
+├── paired-diagnostics.ts    # Paired stress tests and level 10 checkpoint forks
 └── redesign-diagnostics.ts  # CLI report for scoring, reroll economy and paired clears
 ```
 
@@ -325,9 +325,11 @@ npm run build         # Type-check game and playtests, then bundle to dist/
 npm run playtest:check # Type-check the headless playtest harness
 npm test  # Check shared card parity, four roles, gold rerolls, release compatibility, progression and scores
 npm run smoke         # CI heuristic batches (25 and 100 runs capped at level 15)
-node --import tsx playtest/redesign-diagnostics.ts # Scoring, reroll economy (caps 15/25) and paired boss diagnostics
+node --import tsx playtest/redesign-diagnostics.ts # Seeded scoring, boss fights, progression and reroll comparisons
 npm run preview       # Preview production build locally
 ```
+
+The [diagnostic methods and results](docs/ability-redesign-assumptions.md#ability-diagnostics) separate isolated fights from campaigns that resume from the same level 10 draft. Append `solo`, `pack`, `progression` or `economy` to the diagnostics command to run one section. The economy section tracks clears at 15 and 25 in the same campaigns. Invalid and censored outcomes are excluded from paired clear estimates.
 
 ### Orca worktrees
 

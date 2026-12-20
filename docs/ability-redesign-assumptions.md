@@ -88,23 +88,63 @@ Direct amounts scale through `powerAmount(base, caster.abilityMult, colorBonus)`
   - **Bleed**: +**5** damage on each of the next **3** attacks received by the target.
   - **Weak**: −**5** outgoing damage for the next **2** turns of the target's side (decremented when that side's turn settles).
 
-## Ability scoring (Milestone 7)
+## Ability diagnostics
 
-- Initial tuning compares **expected useful effect per charge gem** (realized HP damage, prevention or healing divided by charge cost, excluding overkill, overheal, unused casts and wasted charge).
-- Runtime diagnostics log **realized damage, prevention and healing per 10 own swaps** separately, attributed to the casting card and status trigger.
-- Paired next-boss clear comparisons run from identical draft states against legal alternatives under independent play policies (solo and pack encounters, different partners), keeping the score out of draft policy, enemy AI and tier odds.
+Run `node --import tsx playtest/redesign-diagnostics.ts` with Node 22. An optional final argument selects `solo`, `pack`, `progression` or `economy`. The CLI prints the direct-card table followed by JSON records. These are heuristic experiments. No Pi campaigns contributed to these results. The separate `npm run smoke` command runs unseeded 25- and 100-campaign CI checks at cap 15.
 
-## Observed heuristic diagnostics (not validated balance)
+### What counts as useful HP
 
-Generated with `node --import tsx playtest/redesign-diagnostics.ts` (seed `28028`, 100 runs/pairs per arm):
+- `scoreAbility` models a fresh cast, one ordinary outgoing hit and one incoming hit. The direct-card table assumes an 18-damage skull hit, 16 incoming damage, 180 max HP with 35% missing, 80 HP per opponent and no pre-existing bonuses or defenses. Pack damage weights a full blast by 2.5 targets. Guard applies before shield. Each Blue card can prevent only 16 here. Desperado gets one Bleed and one Weak opportunity. Provisional HP is reported separately. An optional direct partner estimates the marginal gain from support and power multiplier on a separate cast with fresh targets. Further turns, board changes, partner interactions and future boost value fall outside this estimate.
+- Realized totals include player cards only. Enemy records use caster ID, then card ID. For damage, apply defenses throughout and credit the direct hit, Strength and Bleed in that order. A skull contributes only the incremental bonus. Repeat owns its separate hit. For prevention, hold offense fixed and add Weak, Guard and shield in order, computing the difference in HP lost at each step. This handles rounding and lethal caps. Physical absorption can exceed the HP saved. A used Weak expiring naturally adds no unused expiry.
+- Charge, healing and direct damage belong to the casting card. The tracker follows statuses by recipient and trigger back to the caster, including an ally triggering Bleed. Support and stat modifiers stay embedded in the affected hit or heal. The report makes no separate causal estimate of their realized contribution. Batch useful HP per ten swaps is ten times total player card damage, prevention and healing divided by total player swaps.
 
-- **Smoke batches (cap 15, no reroll):** 25-run cap clear 20/25 (avg level 14.80, 0 truncations); 100-run cap clear 76/100 (avg level 14.59, 0 truncations). Average gold earned ~177/run; average capped gold ~4.2/run; 100/100 runs afforded the 30g first reroll by level 15.
-- **Blind reroll policies (100 runs, seed 28028):**
-  - Cap 15: `never` 74 clears (avg 14.74), `once` 77 clears (avg 14.77, 190 rolls, 5700g), `always` 86 clears (avg 14.83, 249 rolls, 8590g).
-  - Cap 25 (past first Keep at 15): `never` 62 clears (avg 21.69), `once` 61 clears (avg 21.21, 329 rolls, 9870g), `always` 57 clears (avg 21.02, 489 rolls, 18070g). Blindly rerolling good screens without checking loadout improvement wastes gold and slightly lowers progression past level 15; a selective reroll policy is needed for further economy tuning.
-- **Paired next-boss clears (100 pairs, identical-build control `sawed_off` vs `sawed_off` = 100/100 both arms, 0.00 pp, 0 discordant):**
-  - Level 5 and Level 10 alternatives cleared 96–100% in both policies (near ceiling).
-  - Level 15 three-enemy boss pack (`firecracker` + `sawed_off` base):
-    - `fan_hammer` vs `gatling_volley`: −13 pp lethal-first (47 vs 60, CI [−27.11, +1.11]); −20 pp survival-first (36 vs 56, CI [−33.36, −6.64]).
-    - `desperado` vs `ironclad_grit`: −34 pp lethal-first (55 vs 89, CI [−44.51, −23.49]); −50 pp survival-first (28 vs 78, CI [−61.32, −38.68]).
-  - Single-target Purple T3 (`desperado`) and Red T3 (`fan_hammer`) trailed sustain (Green heal / Blue prevention) against the three-enemy stage boss under both heuristic policies. These are heuristic diagnostics only; no paid Pi simulations were run.
+### Pairing and interpretation
+
+The seed is 28028 with 100 campaign indices per row and a limit of 240 player swaps per encounter. Campaign, encounter and source independently key board, blast, enemy AI, enemy ID, bounty, power offer and random policy streams. Extra rerolls cannot shift the next encounter or campaign. Different actions can still consume different numbers of board draws within a fight.
+
+Lethal-first attacks the lowest combined HP and shield, prioritizing finishing hits and Red charge. Survival-first targets threat from attack and charge, chains extra turns, seeks defensive casts and denies enemy power matches. They use separate combat selectors with distinct reward preferences. Neither reads the diagnostic score. The economy comparison uses Generalist throughout.
+
+A pair contributes to a clear comparison only if both arms have a known outcome at that endpoint. A clear requires winning the requested encounter, including a confirmed advance beyond an intermediate endpoint. Invalid choices, stalls and turn limits are separate from deaths. The CLI reports discordant pairs, two-sided exact McNemar p-values and conservative 95% intervals for percentage point differences. The intervals subtract simultaneous 97.5% Clopper–Pearson bounds on each discordant probability. With no complete pairs the estimate is null. Comparisons are exploratory with no adjustment across matchups.
+
+### Isolated fight stress tests
+
+The synthetic draft immediately precedes the selected encounter. The hero starts with 18 ATK, 1× powers and 65% of 180 HP before the standard 20% pick heal. Solo retains the lead opponent. Pack uses the shipped wave. Fan Hammer and Gatling Volley each add to Spur Jab. Desperado and Ironclad Grit each add to Firecracker.
+
+| Level 15 wave | Policy | Fan Hammer / Gatling Volley clears | Desperado / Ironclad Grit clears | Desperado zero casts | Bleed / Weak triggers |
+|---|---|---:|---:|---:|---:|
+| Solo | Lethal | 36 / 57 | 34 / 70 | 63 | 95 / 44 |
+| Solo | Survival | 34 / 61 | 43 / 70 | 23 | 198 / 75 |
+| Pack | Lethal | 1 / 17 | 5 / 39 | 55 | 102 / 34 |
+| Pack | Survival | 10 / 37 | 8 / 43 | 19 | 216 / 115 |
+
+All isolated comparisons completed 100 pairs. Level 5 identical Sawed Off controls had zero discordances under both policies, with a conservative interval of [−4.29, +4.29] pp. Other level 5 comparisons were also at ceiling. Level 10 arms cleared 87–99 times. At level 15 both sustain options led in these stress tests, with exact p below .005 in each row for both matchups. The frequency of a zero-cast Desperado depends strongly on move selection.
+
+### Campaign progression
+
+Each policy plays from level 1 without rolls. At the real level 10 power draft, the harness saves the checkpoint and restores it independently for each arm. It forces one unowned, productive, same-tier alternative onto a valid screen and applies the normal choice, preserving stats, wallet, charge, partners and healing rules. The policy plays through levels 11–25 including later replacements and Keep. This estimates the initial decision conditional on eligibility, including any same-color replacement. Natural offer frequency and isolated card strength cannot be inferred.
+
+Nine lethal-first and four survival-first campaigns died before the pick. The table excludes pairs where either alternative was already owned. The level 25 column additionally excludes pairs without both level 25 outcomes. Truncations are counts per arm among all attempted arms. The CLI also reports individual deaths and clear counts independently of pair eligibility.
+
+| Policy | Picks A / B | Invalid A / B | Clear 15 A / B (pairs) | Truncated A / B | Clear 25 A / B (pairs) | A only / B only at 25 | Difference at 25, pp (95% interval) | Exact p |
+|---|---|---:|---:|---:|---:|---:|---|---:|
+| Lethal | Fan Hammer / Gatling Volley | 1 / 0 | 30 / 41 (90) | 0 / 0 | 5 / 6 (90) | 2 / 3 | −1.11 [−10.24, +8.20] | 1 |
+| Lethal | Desperado / Ironclad Grit | 4 / 1 | 30 / 50 (86) | 0 / 0 | 7 / 17 (86) | 5 / 15 | −11.63 [−26.95, +4.90] | .041 |
+| Survival | Fan Hammer / Gatling Volley | 1 / 2 | 51 / 74 (93) | 3 / 12 | 17 / 30 (78) | 4 / 17 | −16.67 [−33.00, +1.54] | .007 |
+| Survival | Desperado / Ironclad Grit | 3 / 1 | 52 / 81 (92) | 9 / 18 | 19 / 30 (67) | 9 / 20 | −16.42 [−38.38, +7.52] | .061 |
+
+No arms stalled. The survival policy has substantial censoring after level 15. As a conservative sensitivity check, discard even the known arm of each incomplete pair and assign every missing pair to either extreme. Fan Hammer versus Gatling Volley then ranges from −28 to +2 net clears across 93 eligible pairs. Desperado versus Ironclad Grit ranges from −36 to +14 across 92. These are bounds on this sample, separate from sampling uncertainty.
+
+The starter occupies Red, so Red versus Blue never retained identical partners in progression. Among complete pairs retaining identical partners, Desperado versus Ironclad Grit cleared 25 in 1 versus 7 of 33 lethal pairs and 4 versus 10 of 21 survival pairs. These small subsets and the policy differences limit conclusions about individual cards. No ability values were changed.
+
+### Reroll economy
+
+Generalist played the same 100 indices per strategy from fresh starts with natural offers. Each campaign supplied both endpoints. All 100 reached the first power draft and 92 could afford 30 gold on entry, before deciding. Once rolls once per affordable draft. Always rolls while affordable. Selective rolls at most once and only on a screen without Tier III.
+
+| Strategy | Cleared 15 | Cleared 25 | Mean level reached | Rerolls | Spent | Mean earned / capped | Useful HP per 10 swaps | Clear 25 difference vs never, pp (95% interval) |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Never | 87 | 69 | 22.34 | 0 | 0 | 302.88 / 15.67 | 68.99 | reference |
+| Once | 76 | 58 | 21.18 | 329 | 9,870 | 282.62 / 12.20 | 67.32 | −11 [−29.18, +8.06] |
+| Always | 79 | 61 | 21.48 | 509 | 18,930 | 289.63 / 13.85 | 65.22 | −8 [−26.25, +10.90] |
+| Selective | 83 | 59 | 21.48 | 236 | 7,080 | 285.45 / 12.03 | 67.92 | −10 [−27.38, +8.19] |
+
+No economy runs truncated. Each level 25 interval includes gains and losses. These data do not establish that rerolling hurts progression or justify a price change.

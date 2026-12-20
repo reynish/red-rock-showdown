@@ -1,3 +1,4 @@
+import { draw } from '../engine/random';
 import { createDuelStats } from '../engine/state';
 import { createAbility } from './abilities';
 import { GAME_LEVEL_CAP, type Enemy, type EnemySpriteType } from '../types';
@@ -127,7 +128,7 @@ export function enemyIdentity(sprite: EnemySpriteType) {
 }
 
 export function makeEnemy(key: EnemySpriteType, level: number): Enemy {
-  const id = `enemy-${level}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = `enemy-${level}-${draw('identity').toString(36).slice(2, 6)}`;
   const d = ENEMY_DEFS[key];
   const scale = enemyDifficulty(level);
   const scaledHp = Math.round(d.hp * scale.hp);

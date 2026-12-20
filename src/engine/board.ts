@@ -1,3 +1,4 @@
+import { draw } from './random';
 import {
   COLS,
   ROWS,
@@ -10,7 +11,7 @@ import {
 import { state } from './state';
 
 export function randomTile(): TileType {
-  return TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
+  return TILE_TYPES[Math.floor(draw('board') * TILE_TYPES.length)];
 }
 
 export function swapCells(

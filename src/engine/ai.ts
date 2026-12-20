@@ -1,3 +1,4 @@
+import { draw } from './random';
 import type { CandidateMove, TileType } from '../types';
 import { state } from './state';
 
@@ -37,7 +38,7 @@ export function pickBestEnemyMove(moves: CandidateMove[]): CandidateMove {
         score += 22 * living.length * enemy.abilityMult * (1 + state.enemyPowerBonuses[card.color]);
       }
     }
-    score += Math.random() * 2;
+    score += draw('enemy') * 2;
     if (score > bestScore) {
       bestScore = score;
       best = move;

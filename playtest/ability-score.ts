@@ -1,12 +1,12 @@
 import { onCombatEffect } from '../src/engine/effects';
 import { powerAmount } from '../src/engine/power-amount';
-import type { AbilityColor, AbilityTier, CombatEffectEvent, HeroAbility, StatusEffects } from '../src/types';
+import type { AbilityColor, AbilityTier, CombatEffectEvent, HeroAbility, TurnSide } from '../src/types';
 
 // Diagnostic-only scoring. Never import this module from personas, enemy AI or
 // draft tier odds: the evaluation policy must stay independent of the score.
 
 export interface ScoreContext {
-  casterAtk: number;
+  partner?: HeroAbility;
   casterMaxHp: number;
   targetHp: number;
   opponents: number;
@@ -18,7 +18,6 @@ export interface ScoreContext {
 }
 
 export const DEFAULT_SCORE_CONTEXT: ScoreContext = {
-  casterAtk: 18,
   casterMaxHp: 180,
   targetHp: 80,
   opponents: 1.6,
@@ -39,6 +38,8 @@ export interface AbilityScore {
   expectedDamage: number;
   expectedPrevention: number;
   expectedHealing: number;
+  provisionalHp: number;
+  partnerGain: number;
   usefulPerGem: number;
 }
 
@@ -47,59 +48,45 @@ export function scoreAbility(
   context: Partial<ScoreContext> = {},
 ): AbilityScore {
   const ctx = { ...DEFAULT_SCORE_CONTEXT, ...context };
-  const scale = (base: number) => powerAmount(base, ctx.abilityMult, ctx.colorBonus);
-  let expectedDamage = 0;
-  let expectedPrevention = 0;
-  let expectedHealing = 0;
-  const base = card.scaling;
-
-  if (card.hasDirectEffect && base) {
-    if (base.damagePerGem && base.blastSize) {
-      const perTarget = Math.min(ctx.targetHp, scale(base.damagePerGem * base.blastSize * base.blastSize));
-      expectedDamage += perTarget * ctx.opponents;
-    }
-    if (base.healFraction) {
-      const rawHeal = scale(ctx.casterMaxHp * base.healFraction);
-      expectedHealing += Math.min(rawHeal, ctx.casterMaxHp * ctx.missingHpFraction);
-    }
-    if (base.shield) {
-      expectedPrevention += Math.min(scale(base.shield), ctx.expectedIncomingHit);
-    }
-    if (base.guard) {
-      const guardedHit = Math.round(ctx.expectedIncomingHit * (1 - base.guard));
-      expectedPrevention += Math.max(0, ctx.expectedIncomingHit - guardedHit);
-    }
-    if (base.strength) {
-      const boosted = scale(base.strength);
-      expectedDamage += Math.min(ctx.targetHp, ctx.expectedSkullHit + boosted) - Math.min(ctx.targetHp, ctx.expectedSkullHit);
-    }
-    if (base.repeat) {
-      const firstHit = Math.min(ctx.targetHp, ctx.expectedSkullHit);
-      expectedDamage += Math.min(Math.max(0, ctx.targetHp - firstHit), ctx.expectedSkullHit);
-    }
-    if (base.bleedDamage && base.bleedAttacks) {
-      expectedDamage += Math.min(ctx.targetHp, scale(base.bleedDamage) * base.bleedAttacks);
-      expectedPrevention += Math.min(ctx.expectedIncomingHit, scale(base.weakAmount ?? 0)) * (base.weakTurns ?? 0);
-    }
+  // One cast, one ordinary outgoing hit and one incoming hit. A fresh boost
+  // applies before direct effects. Provisional HP is capacity, never healing.
+  const boost = (stat: string) => card.boost?.stat === stat ? card.boost.amount : 0;
+  const multiplier = ctx.abilityMult + boost('abilityMult');
+  const scale = (base: number) => powerAmount(base, multiplier, ctx.colorBonus);
+  const provisionalHp = boost('maxHp');
+  const base = card.hasDirectEffect ? card.scaling : null;
+  const missing = ctx.casterMaxHp * ctx.missingHpFraction;
+  const expectedHealing = base?.healFraction
+    ? Math.min(missing, scale((ctx.casterMaxHp + provisionalHp) * base.healFraction)) : 0;
+  const incoming = Math.max(0, ctx.expectedIncomingHit - scale(base?.weakAmount ?? 0));
+  const hit = incoming > 0 ? Math.max(1, Math.round(incoming * (1 - (base?.guard ?? 0)) * (1 - boost('defense')))) : 0;
+  const expectedPrevention = ctx.expectedIncomingHit - Math.max(0, hit - scale(base?.shield ?? 0));
+  const blast = base?.damagePerGem && base.blastSize ? scale(base.damagePerGem * base.blastSize ** 2) : 0;
+  const skull = ctx.expectedSkullHit + boost('atk');
+  const extra = scale(base?.strength ?? 0) + scale(base?.bleedDamage ?? 0) + (base?.repeat ? skull : 0);
+  const remaining = Math.max(0, ctx.targetHp - blast);
+  const expectedDamage = Math.min(ctx.targetHp, blast) * ctx.opponents
+    + Math.min(remaining, skull + extra)
+    - Math.min(remaining, ctx.expectedSkullHit);
+  // A partner is a separate cast opportunity with its own fresh target/hit.
+  let partnerGain = 0;
+  if (ctx.partner?.hasDirectEffect) {
+    const partner = ctx.partner;
+    const value = (abilityMult: number, colorBonus: number) => {
+      const score = scoreAbility(partner, { ...ctx, partner: undefined, abilityMult, colorBonus });
+      return score.expectedDamage + score.expectedHealing + score.expectedPrevention;
+    };
+    const support = card.support?.target === partner.color ? card.support.amount : 0;
+    partnerGain = value(multiplier, ctx.colorBonus + support) - value(ctx.abilityMult, ctx.colorBonus);
   }
-
-  if (card.boost && !card.hasDirectEffect && !card.support) {
-    if (card.boost.stat === 'atk') {
-      expectedDamage += Math.min(ctx.targetHp, ctx.expectedSkullHit + card.boost.amount) - Math.min(ctx.targetHp, ctx.expectedSkullHit);
-    } else if (card.boost.stat === 'defense') {
-      expectedPrevention += Math.round(ctx.expectedIncomingHit * card.boost.amount) * 2;
-    } else if (card.boost.stat === 'maxHp') {
-      expectedHealing += Math.min(card.boost.amount, ctx.casterMaxHp * ctx.missingHpFraction);
-    }
-  }
-
-  const useful = expectedDamage + expectedPrevention + expectedHealing;
+  const useful = expectedDamage + expectedPrevention + expectedHealing + partnerGain;
   return {
     id: card.id,
     baseId: card.baseId,
     color: card.color,
     tier: card.tier,
     cost: card.max,
+    provisionalHp, partnerGain,
     hasDirectEffect: card.hasDirectEffect,
     expectedDamage: +expectedDamage.toFixed(2),
     expectedPrevention: +expectedPrevention.toFixed(2),
@@ -112,6 +99,9 @@ export interface CardRealizedStats {
   cardId: string;
   baseId: string;
   color: AbilityColor | null;
+  casterId: string;
+  side: TurnSide;
+  triggers: Partial<Record<'strength' | 'bleed' | 'guard' | 'weak' | 'repeat' | 'shield', number>>;
   casts: number;
   gemsSpent: number;
   overflowWasted: number;
@@ -144,12 +134,14 @@ export interface RealizedSummary {
   goldSpentOnRerolls: number;
   tier3ScreensSeen: number;
   powerScreensSeen: number;
+  firstDraftGold: number | null;
+  enemyByActor: Record<string, Record<string, CardRealizedStats>>;
   byCard: Record<string, CardRealizedStats>;
 }
 
-function emptyCard(cardId: string, baseId: string, color: AbilityColor | null): CardRealizedStats {
+function emptyCard(side: TurnSide, casterId: string, cardId: string, baseId: string, color: AbilityColor | null): CardRealizedStats {
   return {
-    cardId, baseId, color,
+    side, casterId, triggers: {}, cardId, baseId, color,
     casts: 0, gemsSpent: 0, overflowWasted: 0,
     damage: 0, overkill: 0, statusBonusDamage: 0, repeatDamage: 0,
     prevention: 0, shieldGranted: 0, shieldAbsorbed: 0, shieldExpired: 0,
@@ -162,8 +154,7 @@ function emptyCard(cardId: string, baseId: string, color: AbilityColor | null): 
 export class RealizedEffectTracker {
   private unsubscribe: (() => void) | null = null;
   private summary: RealizedSummary = RealizedEffectTracker.empty();
-  private statuses = new Map<string, StatusEffects>();
-  private shieldOwners = new Map<string, string | null>();
+  private statuses = new Map<string, { card: CardRealizedStats; used: boolean }>();
 
   static empty(): RealizedSummary {
     return {
@@ -173,7 +164,7 @@ export class RealizedEffectTracker {
       usefulPerGem: 0,
       goldFromTiles: 0, goldCapped: 0, rerolls: 0, goldSpentOnRerolls: 0,
       tier3ScreensSeen: 0, powerScreensSeen: 0,
-      byCard: {},
+      firstDraftGold: null, enemyByActor: {}, byCard: {},
     };
   }
 
@@ -190,16 +181,20 @@ export class RealizedEffectTracker {
   reset(): void {
     this.summary = RealizedEffectTracker.empty();
     this.statuses.clear();
-    this.shieldOwners.clear();
   }
 
   recordPlayerSwap(): void {
     this.summary.ownSwaps += 1;
   }
 
-  recordPowerScreen(offers: readonly { tier: AbilityTier }[]): void {
+  recordPowerScreen(wallet: number, offers: readonly { tier: AbilityTier }[]): void {
+    this.summary.firstDraftGold ??= wallet;
     this.summary.powerScreensSeen += 1;
     if (offers.some((offer) => offer.tier === 3)) this.summary.tier3ScreensSeen += 1;
+  }
+
+  getGold() {
+    return { goldFromTiles: this.summary.goldFromTiles, goldCapped: this.summary.goldCapped };
   }
 
   getSummary(): RealizedSummary {
@@ -221,81 +216,87 @@ export class RealizedEffectTracker {
       healingPer10Swaps: per10(totalHealing),
       usefulPer10Swaps: per10(useful),
       usefulPerGem: gems > 0 ? +(useful / gems).toFixed(3) : 0,
-      byCard: Object.fromEntries(Object.entries(s.byCard).map(([id, card]) => [id, { ...card }])),
+      byCard: structuredClone(s.byCard),
+      enemyByActor: structuredClone(s.enemyByActor),
     };
   }
 
-  private card(cardId: string, baseId = cardId, color: AbilityColor | null = null): CardRealizedStats {
-    const existing = this.summary.byCard[cardId] ?? emptyCard(cardId, baseId, color);
-    this.summary.byCard[cardId] = existing;
-    return existing;
+  private card(side: TurnSide, casterId: string, cardId: string, baseId = cardId, color: AbilityColor | null = null) {
+    const cards = side === 'player' ? this.summary.byCard : (this.summary.enemyByActor[casterId] ??= {});
+    return cards[cardId] ??= emptyCard(side, casterId, cardId, baseId, color);
   }
 
   private handle(event: CombatEffectEvent): void {
     const s = this.summary;
     switch (event.type) {
       case 'cast': {
-        const card = this.card(event.cardId, event.baseId, event.color);
-        card.casts += 1;
+        const card = this.card(event.side, event.casterId, event.cardId, event.baseId, event.color);
+        card.casts++;
         card.gemsSpent += event.cost;
         card.overflowWasted += event.overflowWasted;
         break;
       }
       case 'damage': {
+        const { side, casterId, targetId } = event;
         if (event.cardId) {
-          const card = this.card(event.cardId, event.baseId ?? event.cardId);
-          card.damage += event.hpLost;
+          const card = this.card(side, casterId, event.cardId, event.baseId ?? event.cardId);
           card.overkill += event.overkill;
-          if (event.origin === 'repeat') card.repeatDamage += event.hpLost;
+          if (event.origin === 'repeat') {
+            card.repeatDamage += event.hpLost;
+            card.damage += event.hpLost;
+            card.triggers.repeat = (card.triggers.repeat ?? 0) + 1;
+            this.statuses.delete(casterId + ':repeat');
+          } else card.damage += event.baselineHpLost;
         }
-        for (const source of event.bonusSources) {
-          this.card(source).statusBonusDamage += event.bonusDamage;
-        }
-        if (event.absorbed > 0) {
-          const owner = event.targetId === 'hero'
-            ? this.shieldOwners.get('hero')
-            : this.shieldOwners.get(event.targetId);
-          if (owner) this.card(owner).shieldAbsorbed += event.absorbed;
-        }
-        for (const source of event.preventedSources) {
-          this.card(source).prevention += event.prevented;
+        for (const { trigger, amount, cardId } of event.contributions) {
+          const onAttacker = trigger === 'strength' || trigger === 'weak';
+          const offensive = trigger === 'strength' || trigger === 'bleed';
+          const key = (onAttacker ? casterId : targetId) + ':' + trigger;
+          const status = this.statuses.get(key);
+          const ownerSide = offensive ? side : side === 'player' ? 'enemy' : 'player';
+          const card = status?.card.cardId === cardId ? status.card
+            : this.card(ownerSide, offensive ? casterId : targetId, cardId);
+          if (status) status.used = true;
+          card.triggers[trigger] = (card.triggers[trigger] ?? 0) + 1;
+          if (offensive) {
+            card.statusBonusDamage += amount;
+            card.damage += amount;
+          } else if (trigger === 'shield') card.shieldAbsorbed += amount;
+          else card.prevention += amount;
         }
         break;
       }
       case 'heal': {
-        const card = this.card(event.cardId, event.baseId);
+        const card = this.card(event.side, event.casterId, event.cardId, event.baseId);
         card.healing += event.restored;
         card.overheal += event.wasted;
         break;
       }
-      case 'shield': {
-        const card = this.card(event.cardId, event.baseId);
-        card.shieldGranted += event.granted;
-        this.shieldOwners.set(event.casterId, event.cardId);
+      case 'shield':
+        this.card(event.side, event.casterId, event.cardId, event.baseId).shieldGranted += event.granted;
         break;
-      }
-      case 'shieldExpired': {
-        if (event.cardId) this.card(event.cardId).shieldExpired += event.amount;
-        this.shieldOwners.set(event.casterId, null);
+      case 'shieldExpired':
+        if (event.cardId) this.card(event.side, event.casterId, event.cardId).shieldExpired += event.amount;
         break;
-      }
       case 'status': {
-        this.statuses.set(`${event.targetId}:${event.status}`, {
-          ...this.statuses.get(`${event.targetId}:${event.status}`),
-          source: event.cardId,
-        } as unknown as StatusEffects);
+        const card = this.card(event.side, event.casterId, event.cardId, event.baseId);
+        const key = event.targetId + ':' + event.status;
+        const previous = this.statuses.get(key);
+        if (previous && !previous.used) previous.card.unusedStatusExpiries++;
+        this.statuses.set(key, { card, used: false });
         break;
       }
       case 'statusExpired': {
-        if (event.cardId) this.card(event.cardId).unusedStatusExpiries += 1;
+        const key = event.casterId + ':' + event.status;
+        const status = this.statuses.get(key);
+        if (status && !status.used) status.card.unusedStatusExpiries++;
+        this.statuses.delete(key);
         break;
       }
       case 'gold':
-        s.goldFromTiles += event.goldGained;
-        s.goldCapped += event.capped;
-        break;
       case 'blast':
         s.goldFromTiles += event.goldGained;
+        s.goldCapped += event.capped;
         break;
       case 'reroll':
         s.rerolls += 1;

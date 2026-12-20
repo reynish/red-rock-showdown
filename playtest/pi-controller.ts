@@ -248,6 +248,7 @@ export function createPlaytestToolController(
     },
 
     clearSession(): void {
+      session?.dispose();
       session = null;
     },
   };
