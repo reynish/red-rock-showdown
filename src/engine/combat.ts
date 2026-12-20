@@ -1,9 +1,8 @@
 import { SoundFX } from '../audio/sound-fx';
 import {
   createStarterAbilities,
-  productivePowerSlots,
+  legalPowerSlots,
   rollPowerDraftChoices,
-  applyPowerSupport,
 } from '../data/abilities';
 import { rollBountyChoices } from '../data/bounties';
 import { getEncounterWave, makeEnemy } from '../data/enemies';
@@ -63,11 +62,10 @@ import {
   type TurnState,
 } from './turn';
 import {
-  applyDuelBoost,
-  clearDuelBoosts,
+  chargeMatchedCards,
+  clearDuelEffects,
   clearShieldWithEvent,
   createHero,
-  createPowerBonuses,
   currentResolutionEpoch,
   getTargetEnemy,
   invalidateResolution,
@@ -75,6 +73,8 @@ import {
   state,
   wait,
 } from './state';
+
+export { chargeMatchedCards } from './state';
 
 const RUN_KEY = 'deadeye_current_run';
 
@@ -106,8 +106,8 @@ function renderGame(): void {
 
 function applyMatchWrite(write: MatchWrite): void {
   switch (write.type) {
-    case 'CLEAR_DUEL_BOOSTS':
-      clearDuelBoosts();
+    case 'CLEAR_DUEL_EFFECTS':
+      clearDuelEffects();
       break;
     case 'RENDER_HUD':
       renderHeroHUD();
@@ -136,9 +136,6 @@ function applyMatchWrite(write: MatchWrite): void {
       state.pendingBounties = [];
       state.pendingPowers = [];
       state.powerDraftRerolls = 0;
-      break;
-    case 'RESET_ENEMY_SUPPORT':
-      state.enemyPowerBonuses = createPowerBonuses();
       break;
     case 'RESET_HERO_SHIELD_AND_CHARGE':
       clearShieldWithEvent(state.hero, 'hero', 'player');
@@ -176,9 +173,6 @@ function applyMatchWrite(write: MatchWrite): void {
 function applyStageWrites(writes: readonly StageWrite[]): void {
   for (const write of writes) {
     switch (write.type) {
-      case 'RESET_STAGE_SUPPORT':
-        state.hero.powerBonuses = createPowerBonuses();
-        break;
       case 'SAVE_BEST':
         saveBestEncounter(write.encounter);
         break;
@@ -330,16 +324,9 @@ function activeCards(): { card: HeroAbility; caster?: Enemy }[] {
     .flatMap(caster => caster.abilities.map(card => ({ card, caster })));
 }
 
-// Only the active side charges, and only equipped colours gain charge. Gold tiles
-// and unowned colours never charge the player.
-export function chargeMatchedCards(counts: Partial<Record<TileType, number>>): void {
-  for (const { card } of activeCards()) {
-    card.current += counts[card.color] ?? 0;
-  }
-}
-
 export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Promise<void> {
-  // Each card fires once per pass; newly charged cards fire in the next pass.
+  // Each card fires once per pass; newly charged cards fire in the next pass,
+  // which also bounds Red self-charge from captured dynamite to one cast per pass.
   let pending = activeCards();
   while (pending.length && epoch === currentResolutionEpoch()) {
     const ready = pending.filter(({ card }) => card.current >= card.max);
@@ -353,15 +340,12 @@ export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Prom
         side: caster ? 'enemy' : 'player',
         casterId: caster ? caster.id : 'hero',
         cardId: card.id,
-        baseId: card.baseId,
         color: card.color,
         tier: card.tier,
         cost: card.max,
         overflowWasted,
         encounter: state.encounter,
       });
-      applyPowerSupport(card, caster);
-      applyDuelBoost(card, caster);
     }
     if (state.turn === 'player') {
       renderHeroHUD();
@@ -644,7 +628,7 @@ export function choosePower(
     type: 'PICK_POWER',
     choiceIndex,
     replaceSlotIndex,
-    legalPowerSlots: productivePowerSlots,
+    legalPowerSlots: (cards, card) => legalPowerSlots(cards, card.color),
   });
   if (step.kind === 'advanced') {
     resetTurnAuthority();

@@ -85,7 +85,6 @@ export function deriveStage(
 }
 
 export type StageOwnWrite =
-  | { type: 'RESET_STAGE_SUPPORT' }
   | { type: 'SAVE_BEST'; encounter: number }
   | { type: 'ROLL_OFFERS'; draft: DraftKind }
   | { type: 'APPLY_BOUNTY'; bounty: BountyReward }
@@ -147,7 +146,6 @@ export type StageTransition =
       view: StageView;
       previousStage: number;
       crossedStage: boolean;
-      resetStageSupport: boolean;
       writes: readonly StageWrite[];
     }
   | {
@@ -156,7 +154,6 @@ export type StageTransition =
       outcome: 'won' | 'lost';
       stop: true;
       stageCleared: boolean;
-      resetStageSupport: boolean;
       nextPhase: GamePhase;
       draft: DraftKind | null;
       terminal: StageTerminal | null;
@@ -171,7 +168,6 @@ export type StageTransition =
       nextEncounter: number;
       nextStage: number;
       crossedStage: boolean;
-      resetStageSupport: boolean;
       writes: readonly StageWrite[];
     }
   | {
@@ -191,14 +187,11 @@ function encounterEntryWrites(
   const nextStage = stageForEncounter(encounter);
   const crossedStage = nextStage !== game.stage;
   const writes: StageWrite[] = [
-    { type: 'CLEAR_DUEL_BOOSTS' },
+    { type: 'CLEAR_DUEL_EFFECTS' },
     { type: 'SET_ENCOUNTER', encounter, stage: nextStage },
   ];
   if (encounter > game.bestEncounter) {
     writes.push({ type: 'SAVE_BEST', encounter });
-  }
-  if (crossedStage) {
-    writes.push({ type: 'RESET_STAGE_SUPPORT' });
   }
   const matchEntry = transitionMatch(game, { type: 'ENTER', encounter });
   if (matchEntry.kind === 'entered') writes.push(...matchEntry.writes);
@@ -241,7 +234,6 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
         },
         previousStage: game.stage,
         crossedStage,
-        resetStageSupport: crossedStage,
         writes,
       };
     }
@@ -258,12 +250,11 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
           outcome: 'lost',
           stop: true,
           stageCleared: false,
-          resetStageSupport: false,
           nextPhase: 'defeat',
           draft: null,
           terminal: 'defeat',
           writes: [
-            { type: 'CLEAR_DUEL_BOOSTS' },
+            { type: 'CLEAR_DUEL_EFFECTS' },
             { type: 'RENDER_HUD' },
             { type: 'SET_BUSY', isBusy: true },
           ],
@@ -272,14 +263,13 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
 
       const stageCleared = isStageFinalLevel(game.encounter);
       const capped = game.encounter >= view.effectiveCap;
-      const writes: StageWrite[] = [{ type: 'SET_BUSY', isBusy: true }];
-      if (stageCleared) writes.push({ type: 'RESET_STAGE_SUPPORT' });
-      writes.push(
-        { type: 'CLEAR_DUEL_BOOSTS' },
+      const writes: StageWrite[] = [
+        { type: 'SET_BUSY', isBusy: true },
+        { type: 'CLEAR_DUEL_EFFECTS' },
         { type: 'RENDER_HUD' },
         { type: 'SOUND', sound: 'victory' },
         { type: 'SAVE_BEST', encounter: game.encounter },
-      );
+      ];
 
       if (capped) {
         return {
@@ -288,7 +278,6 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
           outcome: 'won',
           stop: true,
           stageCleared,
-          resetStageSupport: stageCleared,
           nextPhase: 'victory',
           draft: null,
           terminal: 'victory',
@@ -310,7 +299,6 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
         outcome: 'won',
         stop: true,
         stageCleared,
-        resetStageSupport: stageCleared,
         nextPhase,
         draft,
         terminal: null,
@@ -338,7 +326,6 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
         nextEncounter,
         nextStage: entry.nextStage,
         crossedStage: entry.crossedStage,
-        resetStageSupport: entry.crossedStage,
         writes: [
           { type: 'APPLY_BOUNTY', bounty },
           { type: 'HEAL_FROM_BOUNTY' },
@@ -399,7 +386,6 @@ export function transitionStage(game: GameState, event: StageEvent): StageTransi
         nextEncounter,
         nextStage: entry.nextStage,
         crossedStage: entry.crossedStage,
-        resetStageSupport: entry.crossedStage,
         writes,
       };
     }

@@ -1,9 +1,7 @@
-import { draw } from './random';
 import {
   COLS,
   GOLD_PER_ENCOUNTER_CAP,
   ROWS,
-  type BlastFocus,
   type DamageOrigin,
   type DamageEffectEvent,
   type Enemy,
@@ -14,10 +12,10 @@ import {
 import { applyGravityAndRefill } from './board';
 import { emitCombatEffect } from './effects';
 import { powerAmount } from './power-amount';
-import { currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
+import { chargeMatchedCards, currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
-import { renderEnemies, renderHeroHUD } from '../ui/hud';
+import { renderAbilityTray, renderEnemies, renderHeroHUD } from '../ui/hud';
 
 export function calculateSkullHit(atk: number, skulls: number, combo = 1): SkullHit {
   const sizeMult = skulls === 4 ? 1.45 : skulls >= 5 ? 1.9 : 1;
@@ -37,7 +35,6 @@ export interface AttackOptions {
   origin?: DamageOrigin;
   caster?: Hero | Enemy;
   cardId?: string | null;
-  baseId?: string | null;
   combo?: number;
   isRepeat?: boolean;
   repeatSource?: string | null;
@@ -79,7 +76,7 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
   const shieldBefore = target.shield;
   const hpBefore = target.hp;
   const hitFor = (amount: number, reduction: number) =>
-    amount > 0 ? calculateHitDamage(amount * (1 - reduction), target.defense) : 0;
+    amount > 0 ? calculateHitDamage(amount * (1 - reduction)) : 0;
   const loss = (amount: number, reduction = guard, shield = shieldBefore) =>
     Math.min(hpBefore, Math.max(0, hitFor(amount, reduction) - shield));
   const hit = hitFor(raw, guard);
@@ -111,7 +108,6 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
 
   target.shield = shieldBefore - absorbed;
   if (target.shield === 0) target.status.shieldSource = null;
-  target.provisionalHp = Math.max(0, target.provisionalHp - hpLost);
   target.hp = Math.max(0, hpBefore - hpLost);
 
   if (canModify && attacker && attacker.status.strength > 0) {
@@ -139,7 +135,6 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
     targetId: actorId(target),
     origin: isRepeat ? 'repeat' : options.origin ?? 'power',
     cardId: isRepeat ? options.repeatSource ?? null : options.cardId ?? null,
-    baseId: isRepeat ? null : options.baseId ?? null,
     raw,
     hpLost,
     baselineHpLost,
@@ -228,7 +223,7 @@ export function dealDamageToHero(amount: number | SkullHit, options: AttackOptio
 export function healActor(
   actor: Combatant,
   amount: number,
-  source: { cardId: string; baseId: string },
+  source: { cardId: string },
 ): { restored: number; wasted: number } {
   const restored = Math.max(0, Math.min(actor.maxHp, actor.hp + amount) - actor.hp);
   actor.hp += restored;
@@ -237,7 +232,6 @@ export function healActor(
     side: actorSide(actor),
     casterId: actorId(actor),
     cardId: source.cardId,
-    baseId: source.baseId,
     amount,
     restored,
     wasted: Math.max(0, amount - restored),
@@ -245,31 +239,26 @@ export function healActor(
   return { restored, wasted: Math.max(0, amount - restored) };
 }
 
-export function scoreBlastOrigin(r0: number, c0: number, size: 2 | 3 | 4, focus: BlastFocus): number {
-  if (focus === 'random') return 0;
+export function scoreBlastOrigin(r0: number, c0: number, size: 2 | 3 | 4): number {
   let count = 0;
   for (let r = r0; r < r0 + size; r++) {
     for (let c = c0; c < c0 + size; c++) {
-      if (state.board[r][c] === focus) count++;
+      if (state.board[r][c] === 'skull') count++;
     }
   }
   return count;
 }
 
-export function pickBlastOrigin(size: 2 | 3 | 4, focus: BlastFocus): { r0: number; c0: number } {
+// Pick the size×size window with the most skulls. Row-major scan with a strict
+// improvement check gives a stable top-left tie-break, including zero-skull boards.
+export function pickBlastOrigin(size: 2 | 3 | 4): { r0: number; c0: number } {
   const maxR = ROWS - size;
   const maxC = COLS - size;
-  if (focus === 'random') {
-    return {
-      r0: Math.floor(draw('blast') * (maxR + 1)),
-      c0: Math.floor(draw('blast') * (maxC + 1)),
-    };
-  }
   let best = { r0: 0, c0: 0 };
   let bestCount = -1;
   for (let r0 = 0; r0 <= maxR; r0++) {
     for (let c0 = 0; c0 <= maxC; c0++) {
-      const count = scoreBlastOrigin(r0, c0, size, focus);
+      const count = scoreBlastOrigin(r0, c0, size);
       if (count > bestCount) {
         bestCount = count;
         best = { r0, c0 };
@@ -282,10 +271,14 @@ export function pickBlastOrigin(size: 2 | 3 | 4, focus: BlastFocus): { r0: numbe
 export async function destroyRandomArea(
   size: 2 | 3 | 4,
   epoch = currentResolutionEpoch(),
-  options: { focus?: BlastFocus; caster?: Hero | Enemy; cardId?: string; baseId?: string; damagePerGem?: number } = {},
+  options: {
+    caster?: Hero | Enemy;
+    cardId?: string;
+    blastSkullDamage?: number;
+    blastOtherDamage?: number;
+  } = {},
 ): Promise<void> {
-  const focus = options.focus ?? 'random';
-  const { r0, c0 } = pickBlastOrigin(size, focus);
+  const { r0, c0 } = pickBlastOrigin(size);
   if (typeof document !== 'undefined') {
     for (let r = r0; r < r0 + size; r++) {
       for (let c = c0; c < c0 + size; c++) {
@@ -318,15 +311,20 @@ export async function destroyRandomArea(
     ({ gained: goldGained, capped } = awardGoldForPlayerTiles(capturedByType.gold));
   }
 
-  if (options.cardId && options.baseId) {
+  // Captured tiles behave like an ordinary clear for the active side: eligible
+  // colours charge equipped cards once, and player Gold pays the capped wallet once.
+  chargeMatchedCards(capturedByType);
+  renderAbilityTray();
+  renderEnemies();
+
+  if (options.cardId) {
     emitCombatEffect({
       type: 'blast',
       side,
       casterId: actorId(caster),
       cardId: options.cardId,
-      baseId: options.baseId,
       size,
-      focus,
+      focus: 'skull',
       captured,
       capturedByType,
       capped,
@@ -341,13 +339,14 @@ export async function destroyRandomArea(
   await wait(220);
   if (epoch !== currentResolutionEpoch()) return;
 
-  // Captured gems deal damage once per living opponent after summing. They never
-  // charge powers, grant extra turns or trigger another blast recursively.
-  if (options.damagePerGem && captured > 0) {
-    const bonus = side === 'player' ? state.hero.powerBonuses.dynamite : state.enemyPowerBonuses.dynamite;
-    const damage = powerAmount(options.damagePerGem * captured, caster.abilityMult, bonus);
-    // A blast is a single attack: Repeat duplicates its damage across every living
-    // opponent once, without a second board clear or recursive status procs.
+  // Captured skulls deal blastSkullDamage and every other captured tile deals
+  // blastOtherDamage, summed once per living opponent after power scaling.
+  // Captures never fire a bonus skull attack, grant extra turns or charge twice
+  // per opponent. Repeat duplicates the attack damage once across the wave.
+  const skulls = capturedByType.skull ?? 0;
+  const baseDamage = skulls * (options.blastSkullDamage ?? 0) + (captured - skulls) * (options.blastOtherDamage ?? 0);
+  if (baseDamage > 0) {
+    const damage = powerAmount(baseDamage, caster.abilityMult);
     const repeatSource = caster.status.repeat ? caster.status.repeatSource : null;
     if (repeatSource) {
       caster.status.repeat = false;
@@ -363,15 +362,10 @@ export async function destroyRandomArea(
         origin: 'blast',
         caster,
         cardId: options.cardId ?? null,
-        baseId: options.baseId ?? null,
         repeatSource,
       });
       if (didRepeat) repeated = true;
     }
     if (repeatSource && !repeated) expireUnusedRepeat(caster, repeatSource);
   }
-}
-
-export async function destroyRandom3x3(epoch = currentResolutionEpoch()): Promise<void> {
-  return destroyRandomArea(3, epoch);
 }

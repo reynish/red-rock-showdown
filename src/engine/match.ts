@@ -23,7 +23,7 @@ export function findLivingEnemy<T extends { id: string; hp: number }>(
 }
 
 export type MatchWrite =
-  | { type: 'CLEAR_DUEL_BOOSTS' }
+  | { type: 'CLEAR_DUEL_EFFECTS' }
   | { type: 'RENDER_HUD' }
   | { type: 'SET_PHASE'; phase: GamePhase }
   | { type: 'SET_TURN'; turn: TurnSide }
@@ -32,7 +32,6 @@ export type MatchWrite =
   | { type: 'SET_BUSY'; isBusy: boolean }
   | { type: 'CLEAR_SELECTION' }
   | { type: 'CLEAR_OFFERS' }
-  | { type: 'RESET_ENEMY_SUPPORT' }
   | { type: 'RESET_HERO_SHIELD_AND_CHARGE' }
   | { type: 'RESET_ENCOUNTER_GOLD' }
   | { type: 'SPAWN_WAVE'; encounter: number }
@@ -70,7 +69,6 @@ export function transitionMatch(game: MatchGameView, event: MatchEvent): MatchTr
           { type: 'SET_BUSY', isBusy: false },
           { type: 'CLEAR_SELECTION' },
           { type: 'CLEAR_OFFERS' },
-          { type: 'RESET_ENEMY_SUPPORT' },
           { type: 'RESET_HERO_SHIELD_AND_CHARGE' },
           { type: 'RESET_ENCOUNTER_GOLD' },
           { type: 'SPAWN_WAVE', encounter: event.encounter },
