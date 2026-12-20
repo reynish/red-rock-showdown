@@ -1542,6 +1542,9 @@ export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchS
   let totalGoldSpentOnRerolls = 0;
   let runsAffordingFirstReroll = 0;
   let totalUseful = 0;
+  let totalCasts = 0;
+  let totalGemsSpent = 0;
+  let totalOverflowWasted = 0;
   let draftsReached = 0;
 
   const session = new HeadlessPlaytestSession({
@@ -1586,6 +1589,11 @@ export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchS
         if (tel.realized.firstDraftGold >= powerRerollPrice(0)) runsAffordingFirstReroll++;
       }
       totalUseful += tel.realized.totalDamage + tel.realized.totalPrevention + tel.realized.totalHealing;
+      for (const card of Object.values(tel.realized.byCard)) {
+        totalCasts += card.casts;
+        totalGemsSpent += card.gemsSpent;
+        totalOverflowWasted += card.overflowWasted;
+      }
       const won = !truncated && tel.outcome === 'victory';
       const finalLevel = tel.levelReached;
 
@@ -1675,6 +1683,9 @@ export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchS
   md.push(
     `- **Gold:** avg earned **${(totalGoldEarned / runs).toFixed(1)}**, avg capped **${(totalGoldCapped / runs).toFixed(1)}**, first drafts affording 30g **${runsAffordingFirstReroll}/${draftsReached}** | **Rerolls:** **${totalRerolls}** (${(totalGoldSpentOnRerolls / runs).toFixed(1)}g/run) | **Realized useful HP / 10 swaps:** **${usefulPer10.toFixed(2)}**`,
   );
+  md.push(
+    `- **Hero casts:** **${totalCasts}** (${(totalCasts / runs).toFixed(1)}/run) | **Gems spent:** **${totalGemsSpent}** | **Overflow wasted:** **${totalOverflowWasted}**`,
+  );
   md.push('');
   md.push('### Level-by-Level Survival & Death Distribution');
   md.push('| Lv | Stage | Reached | Cleared | Survival % | Deaths | Wins | Cap Clears | Turn Limit |');
@@ -1745,6 +1756,9 @@ export async function runBatchSimulation(opts?: BatchSimOptions): Promise<BatchS
     runOutcomes,
     runsAffordingFirstReroll,
     avgUsefulPer10Swaps: +usefulPer10.toFixed(2),
+    totalCasts,
+    totalGemsSpent,
+    totalOverflowWasted,
     summaryText: md.join('\n'),
   };
 }

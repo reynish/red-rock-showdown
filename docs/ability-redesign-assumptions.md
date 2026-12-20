@@ -117,7 +117,43 @@ A pair contributes to a clear comparison only if both arms have a known outcome 
 
 Both arms use seed **28028**, **100 campaigns** per reroll strategy (`never`, `once`, `always`, `selective`) capped at level **25** with a 240-swap turn limit. The "before" arm ran in a clean `origin/main` worktree at `e193bc3` (#28, 76 cards); the "after" arm ran on the #29 branch (12 core cards). These are heuristic bot diagnostics, not model playtests.
 
-<!-- MATCHED_DIAGNOSTICS -->
+#### Campaign clears, charge and reroll economy (seed 28028, 100 campaigns/arm, cap 25)
+
+| Reroll policy | Arm | Clear Lv 15 | Clear Lv 25 | Mean lv | Hero casts (/run) | Gems spent | Useful HP / 10 swaps | Avg gold earned / capped | Tier III picks | Lv 25 diff vs never, pp (95% CI) | Exact p |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| never | #28 before | 87 | 69 | 22.34 | 7,304 (73.0) | 62,541 | 68.99 | 302.88 / 15.67 | 83/314 (26.4%) | reference | 1 |
+| never | #29 after | 98 | 95 | 24.70 | 14,227 (142.3) | 121,928 | 61.29 | 420.80 / 66.00 | 77/378 (20.4%) | reference | 1 |
+| once | #28 before | 76 | 58 | 21.18 | 6,620 (66.2) | 55,608 | 67.32 | 282.62 / 12.20 | 76/297 (25.6%) | −11 [−29.18, +8.06] | .117 |
+| once | #29 after | 97 | 94 | 24.61 | 12,821 (128.2) | 117,569 | 59.37 | 421.47 / 67.26 | 175/389 (45.0%) | −1 [−12.27, +10.38] | 1 |
+| always | #28 before | 79 | 61 | 21.48 | 6,699 (67.0) | 56,731 | 65.22 | 289.63 / 13.85 | 86/306 (28.1%) | −8 [−26.25, +10.90] | .268 |
+| always | #29 after | 100 | 94 | 24.78 | 13,770 (137.7) | 122,694 | 61.07 | 422.21 / 69.22 | 123/384 (32.0%) | −1 [−11.39, +9.51] | 1 |
+| selective | #28 before | 83 | 59 | 21.48 | 6,346 (63.5) | 55,536 | 67.92 | 285.45 / 12.03 | 122/311 (39.2%) | −10 [−27.38, +8.19] | .133 |
+| selective | #29 after | 98 | 96 | 24.74 | 12,723 (127.2) | 119,297 | 59.67 | 427.45 / 66.31 | 203/389 (52.2%) | +1 [−9.51, +11.39] | 1 |
+
+#### Isolated Lv 15 pack boss picks (100 pairs per cell)
+
+| Policy | Pick A vs Pick B | #28 clears A / B | #29 clears A / B | #29 diff, pp (95% CI) | #29 casts A / B | Exact p |
+|---|---|---:|---:|---:|---:|---:|
+| lethal-first | fan_hammer vs bulwark_tonic | n/a (renamed) | 8 / 49 | −41 [−55.20, −23.37] | 140 / 296 | 2.46e-10 |
+| lethal-first | desperado vs ironclad_grit | 5 / 39 | 6 / 65 | −59 [−70.00, −43.02] | 99 / 311 | 3.47e-18 |
+| survival-first | fan_hammer vs bulwark_tonic | n/a (renamed) | 21 / 89 | −68 [−80.68, −49.86] | 133 / 551 | 3.59e-17 |
+| survival-first | desperado vs ironclad_grit | 8 / 43 | 10 / 91 | −81 [−89.76, −65.53] | 191 / 531 | 1.74e-23 |
+
+#### Level 10 → 25 campaign progression forks (100 pairs attempted)
+
+| Policy | Pick A vs Pick B | #28 clears A / B (pairs) | #29 clears A / B (pairs) | #29 diff, pp (95% CI) | #29 casts A / B | Exact p |
+|---|---|---:|---:|---:|---:|---:|
+| lethal-first | fan_hammer vs bulwark_tonic | n/a (renamed) | 23 / 20 (79) | +3.8 [−9.39, +16.47] | 597 / 345 | .508 |
+| lethal-first | desperado vs ironclad_grit | 7 / 17 (86) | 15 / 52 (76) | −48.68 [−64.26, −27.75] | 349 / 884 | 7.84e-10 |
+| survival-first | fan_hammer vs bulwark_tonic | n/a (renamed) | 11 / 13 (16) | −12.5 [−49.14, +30.68] | 1,991 / 1,272 | .625 |
+| survival-first | desperado vs ironclad_grit | 19 / 30 (67) | 5 / 11 (12) | −50 [−81.74, +12.33] | 1,186 / 1,395 | .0312 |
+
+**Interpretation and limitations (heuristic only):**
+
+- **Campaign clears rose sharply through level 25** (`never`: Lv 15 87 → 98, Lv 25 69 → 95; mean level 22.34 → 24.70) even though nominal useful HP per 10 swaps fell (68.99 → 61.29). Removing dead support-only/boost-only picks means all three slots fire direct effects, and Red-blast capture charge nearly doubled hero casts per campaign (73.0 → 142.3/run).
+- **Rerolling now reliably buys Tier III access without a clear-rate penalty at cap 25.** Selective rerolling raised Tier III picks from 20.4% to 52.2% (vs 26.4% → 39.2% in #28), and all four strategies sit at 94–96 Lv 25 clears (a ceiling effect at cap 25; differences of ±1 pp have p = 1). Longer runs also earn more gold (420.80 vs 302.88/run), hitting the 25/encounter cap more often (66.00 vs 15.67 capped/run).
+- **Reusable sustain now dominates damage/status picks at Lv 15+.** Without first-cast ATK/PWR boosts or stage support, `bulwark_tonic` and `ironclad_grit` outperform `fan_hammer` and `desperado` in every Lv 15 isolated cell and in lethal-first progression (`ironclad_grit` 52 vs `desperado` 15 at Lv 25, −48.68 pp). Survival-first progression has heavy censoring (only 12–16 complete pairs). Per scope, **no card, enemy or economy values were retuned** in #29; these shifts are flagged for independent balance review.
+- **CI smoke batches (unseeded, cap 15):** local 25/100 runs cleared 24/25 and 99/100 (vs 22/25 and 84/100 at `e193bc3`); GitHub Actions on `d39c7b6` cleared 25/25 and 99/100 with zero truncations or errors.
 
 ### Historical #28 isolated stress tests and progression (superseded rules)
 

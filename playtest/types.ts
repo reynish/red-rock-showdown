@@ -166,5 +166,8 @@ export interface BatchSimReport {
   runOutcomes: { outcome: 'win' | 'death' | 'capClear' | 'turnLimit'; finalLevel: number }[];
   runsAffordingFirstReroll: number;
   avgUsefulPer10Swaps: number;
+  totalCasts: number;
+  totalGemsSpent: number;
+  totalOverflowWasted: number;
   summaryText: string;
 }

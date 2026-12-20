@@ -34,7 +34,7 @@ if (section === 'all' || section === 'economy') {
     const report = await runBatchSimulation({ runs, maxLevel: 25, seed, rerollPolicy, maxTurnsPerLevel: 240 });
     const { draftsReached, runsAffordingFirstReroll, totalRerolls, totalGoldSpentOnRerolls,
       totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached, deathsByLevel,
-      turnLimitTruncations, powerPickCounts } = report;
+      turnLimitTruncations, powerPickCounts, totalCasts, totalGemsSpent, totalOverflowWasted } = report;
     const totalPicks = Object.values(powerPickCounts).reduce((sum, n) => sum + n, 0);
     for (const level of [15, 25]) {
       const clears = report.runOutcomes.map(({ finalLevel, outcome }) =>
@@ -44,7 +44,8 @@ if (section === 'all' || section === 'economy') {
     }
     console.log(JSON.stringify({ rerollPolicy, draftsReached, runsAffordingFirstReroll, totalRerolls,
       totalGoldSpentOnRerolls, totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached,
-      totalPicks, tier3Picks: ['fan_hammer', 'bulwark_tonic', 'ironclad_grit', 'desperado']
+      totalCasts, totalGemsSpent, totalOverflowWasted,
+      totalPicks, tier3Picks: ['fan_hammer', 'bulwark_tonic', 'ironclad_grit', 'desperado', 'gatling_volley']
         .reduce((sum, id) => sum + (powerPickCounts[id] ?? 0), 0),
       powerPickCounts, deathsByLevel, turnLimitTruncations }));
   }
