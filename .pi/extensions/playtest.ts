@@ -39,7 +39,7 @@ const actTool = defineTool({
   name: "deadeye_act",
   label: "Deadeye Act",
   description:
-    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 keep with replaceSlot 0..2 for a productive slot or a full 3-power tray), 'reroll' (spend gold to reroll all three power-draft offers; costs 30/50/70/90 gold within the draft), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state, including gold, shields, Guard, statuses, powers, first-cast stat boosts and color bonuses on both sides).",
+    "Execute a turn or draft action in Red Rock Redemption: 'move' (by legal move index, with optional targetIndex to switch target in same step), 'tmove' (focus targetIndex then play move index), 'pick' (bounty 0..2, or power draft 0..2 / -1 keep with replaceSlot 0..2 for a matching-color slot or a full 3-power tray), 'reroll' (spend gold to reroll all three power-draft offers; costs 30/50/70/90 gold within the draft), 'target' (focus enemy index), 'swap' ([r1,c1,r2,c2]), or 'state' (inspect current state, including gold, shields, Guard, statuses and powers on both sides).",
   promptSnippet: "Take a combat move, draft pick, paid reroll, or target switch in Red Rock Redemption",
   executionMode: "sequential",
   parameters: Type.Object({
@@ -59,7 +59,7 @@ const actTool = defineTool({
     ),
     replaceSlot: Type.Optional(
       Type.Number({
-        description: "Equipped power slot 0..2 to replace for a productive slot or a full 3-power tray during 'pick' in power_draft",
+        description: "Equipped power slot 0..2 to replace for a matching-color slot or a full 3-power tray during 'pick' in power_draft",
       }),
     ),
     swap: Type.Optional(

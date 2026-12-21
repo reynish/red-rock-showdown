@@ -4,7 +4,7 @@ import { createAbility, getAllAbilities } from '../src/data/abilities';
 import { dealDamageToEnemy, dealDamageToHero, destroyRandomArea, healActor } from '../src/engine/actions';
 import { fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
 import { emitCombatEffect, onCombatEffect } from '../src/engine/effects';
-import { clearDuelBoosts, state } from '../src/engine/state';
+import { clearDuelEffects, state } from '../src/engine/state';
 import { scoreAbility, RealizedEffectTracker } from './ability-score';
 import { HeadlessPlaytestSession, runBatchSimulation } from './headless';
 import { pairedStats } from './paired-stats';
@@ -13,13 +13,18 @@ import { draw } from '../src/engine/random';
 import { comparePairedBossPicks } from './paired-diagnostics';
 
 test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   state.instantMode = true;
   state.maxLevelCap = null;
   startNewGame();
 });
 
+test.afterEach(() => {
+  test.mock.restoreAll();
+});
+
 test('expected useful effect per gem matches worked examples and stays out of bot policies', () => {
-  // Milestone 7 example: an 18 HP heal restoring 7 HP at a cost of 6 gives 1.17 useful HP per gem.
   const healScore = scoreAbility(createAbility('dust_cloak'), {
     casterMaxHp: 150,
     missingHpFraction: 7 / 150,
@@ -28,26 +33,23 @@ test('expected useful effect per gem matches worked examples and stays out of bo
   assert.equal(healScore.expectedHealing, 7);
   assert.equal(healScore.usefulPerGem, 1.167);
 
-  // Red 2x2 = 16 base damage per enemy at cost 7; overkill on an 8 HP target caps at 8.
-  const redSolo = scoreAbility(createAbility('firecracker'), { targetHp: 100, opponents: 1 });
-  const redPack = scoreAbility(createAbility('firecracker'), { targetHp: 100, opponents: 3 });
-  const redOverkill = scoreAbility(createAbility('firecracker'), { targetHp: 8, opponents: 1 });
-  assert.equal(redSolo.usefulPerGem, +(16 / 7).toFixed(3));
-  assert.equal(redPack.usefulPerGem, +(48 / 7).toFixed(3));
+  // Red 2x2 with 50% skulls = 4 gems * (0.5*3 + 0.5*1) = 8 base damage per enemy at cost 7.
+  const redSolo = scoreAbility(createAbility('firecracker'), { targetHp: 100, opponents: 1, blastSkullFraction: 0.5 });
+  const redPack = scoreAbility(createAbility('firecracker'), { targetHp: 100, opponents: 3, blastSkullFraction: 0.5 });
+  const redOverkill = scoreAbility(createAbility('firecracker'), { targetHp: 8, opponents: 1, blastSkullFraction: 0.5 });
+  assert.equal(redSolo.expectedDamage, 8);
+  assert.equal(redSolo.usefulPerGem, +(8 / 7).toFixed(3));
+  assert.equal(redPack.usefulPerGem, +(24 / 7).toFixed(3));
   assert.equal(redOverkill.expectedDamage, 8);
 
-  // Guard prevents 4 of 9, leaving only 5 for shield.
-  const blue = scoreAbility(createAbility('sawed_off'), { expectedIncomingHit: 9 });
+  const blue = scoreAbility(createAbility('tonic_shield'), { expectedIncomingHit: 9 });
   assert.equal(blue.expectedPrevention, 9);
 
-  // Every base card produces a finite, non-negative useful-per-gem score.
-  const baseIds = ['firecracker', 'dynamite_toss', 'fan_hammer', 'sawed_off', 'buckshot', 'gatling_volley',
-    'dust_cloak', 'cover', 'ironclad_grit', 'spur_jab', 'quickdraw', 'desperado'];
-  for (const id of baseIds) {
+  for (const { id } of getAllAbilities()) {
     const score = scoreAbility(createAbility(id));
     assert.ok(Number.isFinite(score.usefulPerGem) && score.usefulPerGem > 0, id);
   }
-  assert.equal(getAllAbilities().length, 76);
+  assert.equal(getAllAbilities().length, 12);
 });
 
 test('realized tracker logs damage, prevention and healing per 10 swaps with delayed status attribution', async () => {
@@ -63,22 +65,19 @@ test('realized tracker logs damage, prevention and healing per 10 swaps with del
     state.hero.hp = 50;
     state.hero.maxHp = 180;
 
-    // Green heal: 18 cast while missing 7 restores 7 and wastes 11.
     state.hero.hp = 173;
-    healActor(state.hero, 18, { cardId: 'dust_cloak', baseId: 'dust_cloak' });
+    healActor(state.hero, 18, { cardId: 'dust_cloak' });
     tracker.recordPlayerSwap();
 
-    // Purple Strength +8 consumed on a 10 hit against 14 HP target -> +4 realized bonus.
     state.hero.status.strength = 8;
     state.hero.status.strengthSource = 'spur_jab';
     enemy.hp = 14;
     dealDamageToEnemy(enemy, 10);
     tracker.recordPlayerSwap();
 
-    // Blue Guard halves a 20 hit against 6 shield -> saves 10 HP and absorbs 6 with shield.
     enemy.hp = enemy.maxHp = 200;
     state.turn = 'player';
-    state.hero.abilities = [createAbility('sawed_off')];
+    state.hero.abilities = [createAbility('tonic_shield')];
     state.hero.abilities[0].current = 7;
     await fireReadyAbilities();
     state.hero.shield = 6;
@@ -91,7 +90,7 @@ test('realized tracker logs damage, prevention and healing per 10 swaps with del
     assert.equal(summary.totalHealing, 7);
     assert.equal(summary.byCard.dust_cloak.overheal, 11);
     assert.equal(summary.byCard.spur_jab.statusBonusDamage, 4);
-    assert.equal(summary.byCard.sawed_off.prevention, 10);
+    assert.equal(summary.byCard.tonic_shield.prevention, 10);
     assert.equal(summary.totalDamage, 4, 'only the marginal Strength bonus counts');
     assert.equal(summary.totalPrevention, 16, '10 Guard prevention + 6 shield absorption');
     assert.equal(summary.healingPer10Swaps, +(10 * 7 / 3).toFixed(2));
@@ -105,7 +104,7 @@ test('realized tracker logs damage, prevention and healing per 10 swaps with del
 
 test('identical builds agree exactly in paired boss diagnostics across independent policies', async () => {
   for (const policy of ['lethal-first', 'survival-first'] as const) {
-    const result = await comparePairedBossPicks('sawed_off', 'sawed_off', {
+    const result = await comparePairedBossPicks('tonic_shield', 'tonic_shield', {
       bossLevel: 5,
       pairs: 12,
       seed: 99,
@@ -121,14 +120,13 @@ test('identical builds agree exactly in paired boss diagnostics across independe
 });
 
 test('paired boss diagnostics compare legal same-tier alternatives from identical draft states', async () => {
-  const result = await comparePairedBossPicks('sawed_off', 'spur_jab', {
+  const result = await comparePairedBossPicks('tonic_shield', 'spur_jab', {
     bossLevel: 5,
     pairs: 16,
     seed: 2026,
     policy: 'lethal-first',
   });
   assert.equal(result.pairs, 16);
-  assert.equal(result.clearsA + result.clearsB >= 0, true);
   assert.equal(result.bothClear + result.aOnly + result.bOnly + result.bothFail, 16);
   assert.ok(result.ci95LowPp !== null && result.meanDiffPp !== null && result.ci95HighPp !== null);
   assert.ok(result.ci95LowPp <= result.meanDiffPp && result.meanDiffPp <= result.ci95HighPp);
@@ -144,18 +142,17 @@ test('combat effect stream is inert when no listener is attached', async () => {
   assert.equal(state.phase, 'power_draft');
 });
 
-test('one-hit estimates include fresh boosts and marginal partner support', () => {
-  for (const id of ['sawed_off', 'buckshot', 'gatling_volley']) {
+test('one-hit estimates model mitigation, statuses and configurable blast skull share', () => {
+  for (const id of ['tonic_shield', 'barrier_tonic', 'bulwark_tonic']) {
     assert.equal(scoreAbility(createAbility(id)).expectedPrevention, 16);
   }
   const purple = scoreAbility(createAbility('desperado'));
   assert.equal(purple.expectedDamage, 5);
   assert.equal(purple.expectedPrevention, 5);
-  const hp = scoreAbility(createAbility('firecracker_boost_maxHp'));
-  assert.equal(hp.expectedHealing, 0);
-  assert.ok(hp.provisionalHp > 0);
-  const support = createAbility('sawed_off_dynamite');
-  assert.equal(scoreAbility(support, { partner: createAbility('firecracker'), opponents: 1 }).partnerGain, 2);
+  const allSkulls = scoreAbility(createAbility('fan_hammer'), { opponents: 1, blastSkullFraction: 1 });
+  const noSkulls = scoreAbility(createAbility('fan_hammer'), { opponents: 1, blastSkullFraction: 0 });
+  assert.equal(allSkulls.expectedDamage, 48);
+  assert.equal(noSkulls.expectedDamage, 16);
 });
 
 test('conserve each side’s marginal HP across weak, guard, shield, strength, bleed and direct damage', async t => {
@@ -164,14 +161,14 @@ test('conserve each side’s marginal HP across weak, guard, shield, strength, b
   t.after(() => tracker.stop());
   const enemy = state.enemies[0];
   enemy.hp = enemy.maxHp = 200;
-  await createAbility('sawed_off').execute();
+  await createAbility('tonic_shield').execute();
   await createAbility('desperado').execute();
   dealDamageToHero(50, { caster: enemy, cardId: 'firecracker' });
   let s = tracker.getSummary();
   assert.equal(s.totalPrevention, 45);
   assert.equal(s.byCard.desperado.prevention, 5);
-  assert.equal(s.byCard.sawed_off.prevention, 22);
-  assert.equal(s.byCard.sawed_off.shieldAbsorbed, 18);
+  assert.equal(s.byCard.tonic_shield.prevention, 22);
+  assert.equal(s.byCard.tonic_shield.shieldAbsorbed, 18);
   assert.equal(s.enemyByActor[enemy.id].firecracker.damage, 5);
   assert.equal(s.totalDamage, 0);
   enemy.status.weakTurns = 0;
@@ -187,12 +184,12 @@ test('conserve each side’s marginal HP across weak, guard, shield, strength, b
   assert.equal(s.totalDamage, 21);
 
   tracker.reset();
-  await createAbility('sawed_off').execute();
+  await createAbility('tonic_shield').execute();
   state.hero.hp = 2;
   dealDamageToHero(20, { caster: enemy });
   assert.equal(tracker.getSummary().totalPrevention, 2);
-  clearDuelBoosts();
-  assert.equal(tracker.getSummary().byCard.sawed_off.shieldExpired, 8);
+  clearDuelEffects();
+  assert.equal(tracker.getSummary().byCard.tonic_shield.shieldExpired, 8);
 });
 
 test('enemy casts and ally-triggered bleed retain caster identity across sessions', async t => {
@@ -222,7 +219,7 @@ test('blast cap and pre-draft wallet are measured at the event', async t => {
   t.after(() => tracker.stop());
   state.goldEarnedThisEncounter = 25;
   state.board.forEach(row => row.fill('gold'));
-  await destroyRandomArea(4, undefined, { cardId: 'fan_hammer', baseId: 'fan_hammer' });
+  await destroyRandomArea(4, undefined, { cardId: 'fan_hammer' });
   assert.equal(tracker.getSummary().goldCapped, 16);
   tracker.recordPowerScreen(29, []);
   tracker.recordPowerScreen(80, []);
@@ -233,12 +230,7 @@ test('blast cap and pre-draft wallet are measured at the event', async t => {
 });
 
 test('invalid picks and censored pairs are never clears or deaths', async () => {
-  const illegal = await comparePairedBossPicks('sawed_off_cactus', 'spur_jab', { bossLevel: 15, pairs: 5, seed: 28043 });
-  assert.equal(illegal.armA.invalid, 5);
-  assert.equal(illegal.completed, 0);
-  assert.equal(illegal.clearsA, 0);
-  assert.equal(illegal.meanDiffPp, null);
-  const owned = await comparePairedBossPicks('firecracker', 'sawed_off', { pairs: 1 });
+  const owned = await comparePairedBossPicks('firecracker', 'tonic_shield', { pairs: 1 });
   assert.equal(owned.armA.invalid, 1);
   await assert.rejects(comparePairedBossPicks('desperado', 'cover'), /same tier/);
   const short = await comparePairedBossPicks('desperado', 'ironclad_grit', { bossLevel: 15, pairs: 2, maxTurns: 1 });
@@ -307,7 +299,7 @@ test('batch useful HP pools effects and swaps before division', async () => {
 });
 
 test('expected prevention compares both HP losses at lethal damage', () => {
-  const blue = createAbility('sawed_off');
+  const blue = createAbility('tonic_shield');
   const atTwoHp = { casterMaxHp: 180, missingHpFraction: 178 / 180 };
   for (const [expectedIncomingHit, saved] of [[20, 2], [38, 1], [40, 0]]) {
     const score = scoreAbility(blue, { ...atTwoHp, expectedIncomingHit });
@@ -343,13 +335,14 @@ test('a blast consumes Repeat once across all targets, including when the first 
   for (const allLethal of [false, true]) {
     startEncounter(3);
     tracker.reset();
+    state.board.forEach(row => row.fill('gold'));
     state.enemies[0].hp = 1;
-    state.enemies[1].hp = allLethal ? 1 : 32;
+    state.enemies[1].hp = allLethal ? 1 : 8;
     await createAbility('quickdraw').execute();
-    await destroyRandomArea(2, undefined, { focus: 'gold', damagePerGem: 4 });
+    await destroyRandomArea(2, undefined, { cardId: 'firecracker', blastSkullDamage: 3, blastOtherDamage: 1 });
     const stats = tracker.getSummary().byCard.quickdraw;
     assert.equal(stats.unusedStatusExpiries, allLethal ? 1 : 0);
-    assert.equal(stats.repeatDamage, allLethal ? 0 : 16);
+    assert.equal(stats.repeatDamage, allLethal ? 0 : 4);
     assert.deepEqual(state.enemies.map(e => e.hp), [0, 0]);
   }
 });

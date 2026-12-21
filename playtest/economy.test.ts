@@ -1,7 +1,7 @@
 import { showPowerDraftModal } from '../src/ui/modals';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAbility, isValidDraftScreen, productivePowerSlots, rollPowerDraftChoices } from '../src/data/abilities';
+import { createAbility, getAllAbilities, isValidDraftScreen, legalPowerSlots, rollPowerDraftChoices } from '../src/data/abilities';
 import {
   attemptSwap,
   bootGame,
@@ -57,13 +57,11 @@ test.afterEach(() => {
 test('gold income counts player matches, cascades and captures up to 25 per encounter and resets next level', async () => {
   startEncounter(1);
   state.board = calmBoard();
-  // 3 gold tiles matched by the player.
   state.board[0].splice(0, 4, 'gold', 'gold', 'star', 'gold');
   await attemptSwap(0, 2, 0, 3);
   assert.equal(state.goldEarnedThisEncounter, 3);
   assert.equal(state.gold, 3);
 
-  // Player Red blast captures 4 gold tiles.
   state.turn = 'player';
   state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
   state.hero.abilities = [createAbility('firecracker')];
@@ -72,7 +70,6 @@ test('gold income counts player matches, cascades and captures up to 25 per enco
   await fireReadyAbilities();
   assert.equal(state.gold, 7);
 
-  // Cap at 25 per encounter: clearing 30 more gold tiles awards only 18 and strands 12.
   state.board = calmBoard();
   for (let r = 0; r < 5; r++) state.board[r].splice(0, 7, 'gold', 'gold', 'star', 'gold', 'gold', 'star', 'gold');
   state.board[5][0] = 'star';
@@ -82,14 +79,12 @@ test('gold income counts player matches, cascades and captures up to 25 per enco
   assert.equal(state.goldEarnedThisEncounter, 25);
   assert.equal(state.gold, 25);
 
-  // Enemy-cleared gold tiles grant zero gold.
   state.turn = 'enemy';
   state.board = calmBoard();
   state.board[0].splice(0, 4, 'gold', 'gold', 'star', 'gold');
   await attemptSwap(0, 2, 0, 3);
   assert.equal(state.gold, 25);
 
-  // Encounter entry resets the per-encounter counter while keeping the wallet.
   startEncounter(2);
   assert.equal(state.goldEarnedThisEncounter, 0);
   assert.equal(state.gold, 25);
@@ -144,13 +139,11 @@ test('reroll rejects insufficient gold, wrong phase and unchanged screens withou
   assert.equal(encodeCheckpoint(state), draftSave);
   assert.equal(runWrites, writesBefore);
 
-  // Unchanged offer screen is rejected atomically even with plenty of gold.
   state.gold = 100;
   const unchanged = transitionStage(state, {
     type: 'REROLL_POWER',
     rollOffers: (owned) => rollPowerDraftChoices(owned),
   });
-  // Force identical offers through the roller to verify the unchanged guard.
   const same = transitionStage(state, {
     type: 'REROLL_POWER',
     rollOffers: () => state.pendingPowers.map(card => createAbility(card.id)),
@@ -187,72 +180,74 @@ test('reload during a rerolled power draft restores exact offers, wallet and rer
   assert.equal(encodeCheckpoint(state), saved);
 });
 
-test('productive offer filtering checks the post-pick tray, same-colour swaps and boost-only utility', () => {
-  // Support-only card targeting Green is productive only while a Green direct card survives the pick.
+test('reduced 12-card pools produce legal distinct-colour offers and repeated rerolls never hang or mischarge', () => {
   const tray = ['firecracker', 'dust_cloak', 'spur_jab'].map(createAbility);
-  const greenSupport = createAbility('sawed_off_cactus');
-  assert.deepEqual(productivePowerSlots(tray, greenSupport), [0, 2], 'replacing Green dust_cloak leaves no Green direct target');
+  assert.deepEqual(legalPowerSlots(tray, 'dynamite'), [0]);
+  assert.deepEqual(legalPowerSlots(tray, 'tonic'), [0, 1, 2]);
+  assert.deepEqual(legalPowerSlots(tray.slice(0, 2), 'tonic'), [2]);
 
-  // Same-colour swap: replacing Red firecracker with Red support-only targeting Blue is unproductive
-  // when no Blue direct card exists, even though Blue is a legal colour.
-  const redSupportToBlue = createAbility('firecracker_tonic');
-  assert.deepEqual(productivePowerSlots(tray, redSupportToBlue), []);
-
-  // abilityMult boost-only is unproductive when the post-pick tray has no direct card.
-  const allSupport = ['firecracker_tonic', 'dust_cloak_star', 'spur_jab_tonic'].map(createAbility);
-  const multBoost = createAbility('firecracker_boost_abilityMult');
-  assert.deepEqual(productivePowerSlots(allSupport, multBoost), []);
-  assert.ok(productivePowerSlots(tray, multBoost).length > 0);
-
-  // Rolled screens always contain three distinct, productive colours.
-  for (let i = 0; i < 25; i++) {
-    const offers = rollPowerDraftChoices(tray, { excludeIds: ['sawed_off'] });
+  for (let i = 0; i < 30; i++) {
+    const offers = rollPowerDraftChoices(tray, { excludeIds: ['tonic_shield', 'barrier_tonic'] });
     assert.equal(isValidDraftScreen(offers, tray), true);
     assert.equal(new Set(offers.map(card => card.color)).size, 3);
+    assert.ok(offers.every(card => !tray.some(owned => owned.id === card.id)));
   }
 
-  // Exhausting prior IDs still falls back to eligible direct cards rather than failing.
-  const allIds = ['firecracker', 'dust_cloak', 'spur_jab', 'sawed_off', 'dynamite_toss', 'buckshot', 'cover', 'quickdraw'];
-  const fallbackOffers = rollPowerDraftChoices([createAbility('firecracker')], { excludeIds: allIds });
-  assert.equal(fallbackOffers.length, 3);
-});
-
-test('unproductive replacement slots are rejected by PICK_POWER without advancing or healing', () => {
+  // Full tray with two colours exhausted by ownership: the two unowned colours plus Purple always fill 3 slots.
   state.phase = 'power_draft';
   state.isBusy = true;
   state.encounter = 15;
   state.hero.lv = 15;
-  state.hero.hp = 50;
-  state.hero.abilities = ['firecracker', 'dust_cloak', 'spur_jab'].map(createAbility);
+  state.hero.abilities = ['fan_hammer', 'bulwark_tonic', 'ironclad_grit'].map(createAbility);
   state.enemies.forEach(enemy => { enemy.hp = 0; });
-  const support = createAbility('sawed_off_cactus');
-  state.pendingPowers = [support];
-  choosePower(0, 1);
-  assert.equal(state.encounter, 15);
-  assert.equal(state.hero.hp, 50);
-  assert.equal(state.hero.abilities[1].id, 'dust_cloak');
-  choosePower(0, 2);
-  assert.equal(state.encounter, 16);
-  assert.equal(state.hero.abilities[2].id, 'sawed_off_cactus');
+  state.gold = 2000;
+  let sawDesperado = false;
+  for (let i = 0; i < 20; i++) {
+    state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
+    assert.equal(isValidDraftScreen(state.pendingPowers, state.hero.abilities), true);
+    sawDesperado ||= state.pendingPowers.some(card => card.id === 'desperado');
+  }
+  assert.ok(sawDesperado, 'unowned Purple card appears whenever Purple is one of the three rolled colours');
+  state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
+
+  let expectedGold = 2000;
+  let previousIds = state.pendingPowers.map(card => card.id);
+  for (let roll = 0; roll < 8; roll++) {
+    const price = powerRerollPrice(roll);
+    const writesBefore = runWrites;
+    assert.equal(rerollPowerDraft(), true, `reroll ${roll + 1} succeeds on a reduced pool`);
+    expectedGold -= price;
+    assert.equal(state.gold, expectedGold);
+    assert.equal(runWrites, writesBefore + 1);
+    const ids = state.pendingPowers.map(card => card.id);
+    assert.equal(isValidDraftScreen(state.pendingPowers, state.hero.abilities), true);
+    assert.equal(new Set(ids).size, 3);
+    assert.notDeepEqual(ids, previousIds);
+    previousIds = ids;
+  }
+
+  // Every single card in the catalog can be offered when unowned and fits a legal slot.
+  for (const card of getAllAbilities()) {
+    assert.ok(legalPowerSlots([], card.color).length > 0, card.id);
+  }
 });
 
-test('valid draft screens reject duplicate colours, equipped IDs and unproductive offers', () => {
+test('valid draft screens reject duplicate colours, equipped IDs and short screens', () => {
   const owned = [createAbility('firecracker')];
   assert.equal(isValidDraftScreen([
-    createAbility('sawed_off'),
-    createAbility('buckshot'),
+    createAbility('tonic_shield'),
+    createAbility('barrier_tonic'),
     createAbility('spur_jab'),
   ], owned), false, 'two Blue offers on one screen are invalid');
   assert.equal(isValidDraftScreen([
     createAbility('firecracker'),
-    createAbility('sawed_off'),
+    createAbility('tonic_shield'),
     createAbility('spur_jab'),
   ], owned), false, 'equipped ID cannot be offered');
   assert.equal(isValidDraftScreen([
-    createAbility('sawed_off_cactus'),
+    createAbility('tonic_shield'),
     createAbility('dust_cloak'),
-    createAbility('spur_jab'),
-  ], owned), false, 'support-only with no post-pick Green target is invalid');
+  ], owned), false, 'short screen is invalid');
 });
 
 test('reroll anchors the footer, ignores repeat keys and guards the second tap across draft controls', () => {
@@ -287,7 +282,7 @@ test('reroll anchors the footer, ignores repeat keys and guards the second tap a
     state.gold = 81;
     state.hero.abilities = [createAbility('firecracker')];
     function render() {
-      showPowerDraftModal([createAbility('sawed_off')], index => { picked = index; }, () => {
+      showPowerDraftModal([createAbility('tonic_shield')], index => { picked = index; }, () => {
         state.gold -= powerRerollPrice(state.powerDraftRerolls++);
         render();
         return true;

@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { ABILITY_COLORS, type AbilityColor, type Enemy, type GameState, type Hero, type HeroAbility, type PowerBoost } from '../types';
+import { type Enemy, type GameState, type Hero, type HeroAbility, type TileType } from '../types';
 import { emitCombatEffect, createStatusEffects } from './effects';
 import { findLivingEnemy } from './match';
 import { readSave, writeSave } from './storage';
@@ -11,16 +11,9 @@ function loadBestEncounter(): number {
   return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
 }
 
-export function createPowerBonuses(): Record<AbilityColor, number> {
-  return Object.fromEntries(ABILITY_COLORS.map((color) => [color, 0])) as Record<AbilityColor, number>;
-}
-
 export function createDuelStats() {
   return {
     abilityMult: 1,
-    defense: 0,
-    boostedCards: new Map<string, PowerBoost>(),
-    provisionalHp: 0,
     status: createStatusEffects(),
   };
 }
@@ -34,21 +27,8 @@ export function createHero(abilities: HeroAbility[]): Hero {
     lv: 1,
     hp: HERO_BASE_STATS.maxHp,
     shield: 0,
-    powerBonuses: createPowerBonuses(),
     abilities,
   };
-}
-
-export function applyDuelBoost(card: HeroAbility, caster?: Enemy): void {
-  const actor = caster ?? state.hero;
-  const boost = card.boost;
-  if (!boost || actor.boostedCards.has(card.id)) return;
-  actor.boostedCards.set(card.id, boost);
-  actor[boost.stat] += boost.amount;
-  if (boost.stat === 'maxHp') {
-    actor.hp += boost.amount;
-    actor.provisionalHp += boost.amount;
-  }
 }
 
 function expireUnusedStatuses(actor: Hero | Enemy, casterId: string, side: 'player' | 'enemy'): void {
@@ -66,25 +46,6 @@ function expireUnusedStatuses(actor: Hero | Enemy, casterId: string, side: 'play
   actor.status = createStatusEffects();
 }
 
-// Remove card bonuses and duel statuses without turning temporary HP into a permanent heal.
-export function clearDuelBoosts(): void {
-  const actors: { actor: Hero | Enemy; casterId: string; side: 'player' | 'enemy' }[] = [
-    { actor: state.hero, casterId: 'hero', side: 'player' },
-    ...state.enemies.map((enemy) => ({ actor: enemy, casterId: enemy.id, side: 'enemy' as const })),
-  ];
-  for (const { actor, casterId, side } of actors) {
-    clearShieldWithEvent(actor, casterId, side);
-    expireUnusedStatuses(actor, casterId, side);
-    if (!actor.boostedCards.size) continue;
-    for (const { stat, amount } of actor.boostedCards.values()) {
-      actor[stat] = Number((actor[stat] - amount).toFixed(10));
-    }
-    actor.hp = Math.min(actor.maxHp, Math.max(0, actor.hp - actor.provisionalHp));
-    actor.provisionalHp = 0;
-    actor.boostedCards.clear();
-  }
-}
-
 export function clearShieldWithEvent(actor: Hero | Enemy, casterId: string, side: 'player' | 'enemy'): void {
   if (actor.shield > 0) {
     emitCombatEffect({
@@ -97,6 +58,17 @@ export function clearShieldWithEvent(actor: Hero | Enemy, casterId: string, side
   }
   actor.shield = 0;
   actor.status.shieldSource = null;
+}
+
+export function clearDuelEffects(): void {
+  const actors: { actor: Hero | Enemy; casterId: string; side: 'player' | 'enemy' }[] = [
+    { actor: state.hero, casterId: 'hero', side: 'player' },
+    ...state.enemies.map((enemy) => ({ actor: enemy, casterId: enemy.id, side: 'enemy' as const })),
+  ];
+  for (const { actor, casterId, side } of actors) {
+    clearShieldWithEvent(actor, casterId, side);
+    expireUnusedStatuses(actor, casterId, side);
+  }
 }
 
 export const state: GameState = {
@@ -116,7 +88,6 @@ export const state: GameState = {
   dragStart: null,
   hero: createHero([]),
   enemies: [],
-  enemyPowerBonuses: createPowerBonuses(),
   targetEnemyId: null,
   gold: 0,
   goldEarnedThisEncounter: 0,
@@ -158,4 +129,15 @@ export function getTargetEnemy(): Enemy | null {
   const nextId = target ? target.id : null;
   if (nextId !== state.targetEnemyId) state.targetEnemyId = nextId;
   return target;
+}
+
+// Only the active side charges, and only equipped colours gain charge. Gold tiles
+// and unowned colours never charge the player.
+export function chargeMatchedCards(counts: Partial<Record<TileType, number>>): void {
+  const cards = state.turn === 'player'
+    ? state.hero.abilities
+    : state.enemies.filter(enemy => enemy.hp > 0).flatMap(enemy => enemy.abilities);
+  for (const card of cards) {
+    card.current += counts[card.color] ?? 0;
+  }
 }

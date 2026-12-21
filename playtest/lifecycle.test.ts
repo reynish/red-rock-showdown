@@ -17,7 +17,7 @@ import {
 } from '../src/engine/combat';
 import { decodeCheckpoint } from '../src/engine/checkpoint';
 import { loadHighScores } from '../src/engine/scores';
-import { applyDuelBoost, createPowerBonuses, state } from '../src/engine/state';
+import { state } from '../src/engine/state';
 import { renderEnemies } from '../src/ui/hud';
 import { showPowerDraftModal } from '../src/ui/modals';
 import { initSettings } from '../src/ui/settings';
@@ -147,17 +147,18 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.notDeepEqual(state.board, afterBountyBoard, 'turn authority resets to player_ready after bounty pick');
 
   state.turn = 'player';
-  state.hero.powerBonuses.dynamite = 0.22;
-  applyDuelBoost(createAbility('dust_cloak_boost_maxHp'));
+  state.hero.shield = 18;
+  state.hero.status.guard = 0.5;
+  state.hero.status.guardSource = 'tonic_shield';
   state.hero.abilities = ['firecracker', 'dust_cloak'].map(createAbility);
   state.hero.abilities[0].current = state.hero.abilities[0].max;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   await fireReadyAbilities();
   assert.equal(state.phase, 'power_draft');
-  assert.deepEqual(state.hero.powerBonuses, createPowerBonuses());
-  assert.equal(state.hero.provisionalHp, 0);
+  assert.equal(state.hero.shield, 0);
+  assert.equal(state.hero.status.guard, 0);
 
-  state.pendingPowers = [createAbility('dynamite_toss_tonic'), createAbility('sawed_off'), createAbility('spur_jab')];
+  state.pendingPowers = [createAbility('dynamite_toss'), createAbility('tonic_shield'), createAbility('spur_jab')];
   const offers = state.pendingPowers.map(card => card.id);
   choosePower(0, 1);
   assert.equal(state.phase, 'power_draft');
@@ -165,7 +166,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   choosePower(0);
   assert.equal(state.encounter, 6);
   assert.equal(state.stage, 2);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss_tonic', 'dust_cloak']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss', 'dust_cloak']);
   const afterPowerBoard = structuredClone(state.board);
   const afterPowerSwap = findFirstLegalSwap();
   assert.ok(afterPowerSwap);
@@ -384,7 +385,7 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   state.isBusy = true;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   state.hero.abilities = ['firecracker', 'dust_cloak'].map(createAbility);
-  state.pendingPowers = [createAbility('dynamite_toss_tonic'), createAbility('sawed_off'), createAbility('spur_jab')];
+  state.pendingPowers = [createAbility('dynamite_toss'), createAbility('tonic_shield'), createAbility('spur_jab')];
 
   const dialog = Object.assign(new EventTarget(), {
     returnValue: '', setAttribute() {}, showModal() {}, remove() {},
@@ -428,7 +429,7 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   dialog.dispatchEvent(new Event('close'));
   assert.equal(picked, -1);
   assert.equal(state.phase, 'power_draft');
-  assert.deepEqual(state.pendingPowers.map(card => card.id), ['dynamite_toss_tonic', 'sawed_off', 'spur_jab']);
+  assert.deepEqual(state.pendingPowers.map(card => card.id), ['dynamite_toss', 'tonic_shield', 'spur_jab']);
 });
 
 function installControlledTimers(t: test.TestContext) {

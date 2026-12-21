@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SoundFX } from '../src/audio/sound-fx';
-import { createAbility, productivePowerSlots } from '../src/data/abilities';
+import { createAbility, legalPowerSlots } from '../src/data/abilities';
 import { BOUNTY_REWARDS } from '../src/data/bounties';
 import {
   attemptSwap,
@@ -12,7 +12,7 @@ import {
   startNewGame,
 } from '../src/engine/combat';
 import { loadHighScores } from '../src/engine/scores';
-import { applyDuelBoost, createPowerBonuses, state } from '../src/engine/state';
+import { state } from '../src/engine/state';
 import { readSave } from '../src/engine/storage';
 import {
   computeBountyHeal,
@@ -31,6 +31,7 @@ import {
   ROWS,
   TILE_TYPES,
   type GamePhase,
+  type HeroAbility,
 } from '../src/types';
 
 const RUN_KEY = 'deadeye_current_run';
@@ -65,7 +66,6 @@ function resetHarness(seed = 42): void {
   state.speedMult = 1;
   state.maxLevelCap = null;
   state.bestEncounter = 1;
-  state.enemyPowerBonuses = createPowerBonuses();
 }
 
 test.beforeEach(() => resetHarness());
@@ -110,7 +110,7 @@ test('stage derivation covers boundaries 1..100 and phase views', () => {
   }
 });
 
-test('CHECK routing table separates draft, cap terminal and stage support reset', () => {
+test('CHECK routing table separates draft, cap terminal and duel effect cleanup', () => {
   const cases: {
     level: number;
     cap: number | null;
@@ -119,24 +119,23 @@ test('CHECK routing table separates draft, cap terminal and stage support reset'
     draft: 'bounty' | 'power' | null;
     terminal: 'victory' | 'defeat' | null;
     stageCleared: boolean;
-    resetStageSupport: boolean;
   }[] = [
-    { level: 1, cap: null, outcome: 'continue', kind: 'continue', draft: null, terminal: null, stageCleared: false, resetStageSupport: false },
-    { level: 1, cap: null, outcome: 'won', kind: 'settled', draft: 'bounty', terminal: null, stageCleared: false, resetStageSupport: false },
-    { level: 4, cap: null, outcome: 'won', kind: 'settled', draft: 'bounty', terminal: null, stageCleared: false, resetStageSupport: false },
-    { level: 5, cap: null, outcome: 'won', kind: 'settled', draft: 'power', terminal: null, stageCleared: true, resetStageSupport: true },
-    { level: 6, cap: null, outcome: 'won', kind: 'settled', draft: 'bounty', terminal: null, stageCleared: false, resetStageSupport: false },
-    { level: 95, cap: null, outcome: 'won', kind: 'settled', draft: 'power', terminal: null, stageCleared: true, resetStageSupport: true },
-    { level: 99, cap: null, outcome: 'won', kind: 'settled', draft: 'bounty', terminal: null, stageCleared: false, resetStageSupport: false },
-    { level: 100, cap: null, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: true, resetStageSupport: true },
-    { level: 100, cap: 100, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: true, resetStageSupport: true },
-    { level: 100, cap: null, outcome: 'lost', kind: 'settled', draft: null, terminal: 'defeat', stageCleared: false, resetStageSupport: false },
-    { level: 3, cap: 3, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: false, resetStageSupport: false },
-    { level: 4, cap: 3, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: false, resetStageSupport: false },
-    { level: 5, cap: 5, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: true, resetStageSupport: true },
-    { level: 10, cap: 10, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: true, resetStageSupport: true },
-    { level: 5, cap: 5, outcome: 'lost', kind: 'settled', draft: null, terminal: 'defeat', stageCleared: false, resetStageSupport: false },
-    { level: 5, cap: null, outcome: 'lost', kind: 'settled', draft: null, terminal: 'defeat', stageCleared: false, resetStageSupport: false },
+    { level: 1, cap: null, outcome: 'continue', kind: 'continue', draft: null, terminal: null, stageCleared: false },
+    { level: 1, cap: null, outcome: 'won', kind: 'settled', draft: 'bounty', terminal: null, stageCleared: false },
+    { level: 4, cap: null, outcome: 'won', kind: 'settled', draft: 'bounty', terminal: null, stageCleared: false },
+    { level: 5, cap: null, outcome: 'won', kind: 'settled', draft: 'power', terminal: null, stageCleared: true },
+    { level: 6, cap: null, outcome: 'won', kind: 'settled', draft: 'bounty', terminal: null, stageCleared: false },
+    { level: 95, cap: null, outcome: 'won', kind: 'settled', draft: 'power', terminal: null, stageCleared: true },
+    { level: 99, cap: null, outcome: 'won', kind: 'settled', draft: 'bounty', terminal: null, stageCleared: false },
+    { level: 100, cap: null, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: true },
+    { level: 100, cap: 100, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: true },
+    { level: 100, cap: null, outcome: 'lost', kind: 'settled', draft: null, terminal: 'defeat', stageCleared: false },
+    { level: 3, cap: 3, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: false },
+    { level: 4, cap: 3, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: false },
+    { level: 5, cap: 5, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: true },
+    { level: 10, cap: 10, outcome: 'won', kind: 'settled', draft: null, terminal: 'victory', stageCleared: true },
+    { level: 5, cap: 5, outcome: 'lost', kind: 'settled', draft: null, terminal: 'defeat', stageCleared: false },
+    { level: 5, cap: null, outcome: 'lost', kind: 'settled', draft: null, terminal: 'defeat', stageCleared: false },
   ];
 
   for (const c of cases) {
@@ -154,15 +153,11 @@ test('CHECK routing table separates draft, cap terminal and stage support reset'
     assert.equal(step.draft, c.draft);
     assert.equal(step.terminal, c.terminal);
     assert.equal(step.stageCleared, c.stageCleared);
-    assert.equal(step.resetStageSupport, c.resetStageSupport, `resetStageSupport at ${c.level}/${c.cap}`);
     assert.equal(step.stop, true);
+    assert.ok(step.writes.some(w => w.type === 'CLEAR_DUEL_EFFECTS'), 'match end clears shields and statuses');
+    assert.ok(!step.writes.some(w => (w.type as string).includes('SUPPORT') || (w.type as string).includes('BOOST')));
     if (c.terminal) {
       assert.ok(!step.writes.some(w => w.type === 'ROLL_OFFERS'), 'terminal wins never roll offers');
-    }
-    if (c.resetStageSupport) {
-      const resetIdx = step.writes.findIndex(w => w.type === 'RESET_STAGE_SUPPORT');
-      const clearIdx = step.writes.findIndex(w => w.type === 'CLEAR_DUEL_BOOSTS');
-      assert.ok(resetIdx >= 0 && resetIdx < clearIdx, 'stage support resets before duel cleanup');
     }
   }
 
@@ -178,27 +173,26 @@ test('CHECK routing table separates draft, cap terminal and stage support reset'
   }
 });
 
-test('ENTER crosses stage boundaries 4->5->6, 95->96 and 99->100 with BEST tracking', () => {
+test('ENTER crosses stage boundaries 4->5->6, 95->96 and 99->100 with BEST tracking and duel cleanup', () => {
   const base = { ...state, bestEncounter: 10 };
   const cases = [
-    { from: 4, to: 5, fromStage: 1, toStage: 1, crossed: false, saveBest: true },
-    { from: 5, to: 6, fromStage: 1, toStage: 2, crossed: true, saveBest: false },
-    { from: 95, to: 96, fromStage: 19, toStage: 20, crossed: true, saveBest: true },
-    { from: 99, to: 100, fromStage: 20, toStage: 20, crossed: false, saveBest: true },
-    { from: 1, to: 20, fromStage: 1, toStage: 4, crossed: true, saveBest: true },
+    { from: 4, to: 5, fromStage: 1, toStage: 1, crossed: false },
+    { from: 5, to: 6, fromStage: 1, toStage: 2, crossed: true },
+    { from: 95, to: 96, fromStage: 19, toStage: 20, crossed: true },
+    { from: 99, to: 100, fromStage: 20, toStage: 20, crossed: false },
+    { from: 1, to: 20, fromStage: 1, toStage: 4, crossed: true },
   ];
   for (const c of cases) {
     const step = transitionStage(
-      { ...base, encounter: c.from, stage: c.fromStage, bestEncounter: c.to === 6 ? 10 : 10 },
+      { ...base, encounter: c.from, stage: c.fromStage, bestEncounter: 10 },
       { type: 'ENTER', encounter: c.to },
     );
     assert.equal(step.kind, 'entered');
     if (step.kind !== 'entered') continue;
     assert.equal(step.crossedStage, c.crossed, `${c.from}->${c.to}`);
-    assert.equal(step.resetStageSupport, c.crossed);
     assert.equal(step.view.stage, c.toStage);
     assert.equal(step.writes.some(w => w.type === 'SAVE_BEST'), c.to > 10);
-    assert.equal(step.writes.some(w => w.type === 'RESET_STAGE_SUPPORT'), c.crossed);
+    assert.equal(step.writes[0]?.type, 'CLEAR_DUEL_EFFECTS');
   }
   for (const bad of [0, -1, 1.5, NaN, Infinity, GAME_LEVEL_CAP + 1]) {
     const step = transitionStage(base, { type: 'ENTER', encounter: bad });
@@ -241,7 +235,6 @@ test('bounty picks guard phase and index and order apply before heal and progres
   assert.equal(step.nextEncounter, 5);
   assert.equal(step.nextStage, 1);
   assert.equal(step.crossedStage, false);
-  assert.equal(step.resetStageSupport, false);
   const types = step.writes.map(w => w.type);
   assert.deepEqual(types.slice(0, 6), [
     'APPLY_BOUNTY', 'HEAL_FROM_BOUNTY', 'INCREMENT_LV', 'SOUND', 'CLEAR_OFFERS', 'HIDE_MODAL',
@@ -266,15 +259,15 @@ test('bounty picks guard phase and index and order apply before heal and progres
   assert.equal(crossStage.nextEncounter, 16);
   assert.equal(crossStage.nextStage, 4);
   assert.equal(crossStage.crossedStage, true);
-  assert.equal(crossStage.resetStageSupport, true);
+  assert.equal(crossStage.writes.filter(w => w.type === 'CLEAR_DUEL_EFFECTS').length, 1);
 });
 
 test('power picks guard keep, matching colors, open slots, full-tray defaults and cancel', () => {
   const snap = createAbility('firecracker');
   const cloak = createAbility('dust_cloak');
   const jab = createAbility('spur_jab');
-  const off = createAbility('sawed_off');
-  const offers = [createAbility('sawed_off_dynamite'), createAbility('cover_dynamite'), createAbility('dynamite_toss_star')];
+  const off = createAbility('tonic_shield');
+  const offers = [createAbility('tonic_shield'), createAbility('cover'), createAbility('dynamite_toss')];
   const base = {
     ...state,
     encounter: 5,
@@ -283,9 +276,9 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
     pendingPowers: offers,
   };
   const resolverCalls: string[] = [];
-  const countingResolver = (cards: Parameters<typeof productivePowerSlots>[0], card: Parameters<typeof productivePowerSlots>[1]) => {
+  const countingResolver = (cards: readonly HeroAbility[], card: HeroAbility) => {
     resolverCalls.push(card.color);
-    return productivePowerSlots(cards, card);
+    return legalPowerSlots(cards, card.color);
   };
 
   for (const bad of [-2, 3, 99, NaN, 1.5]) {
@@ -300,7 +293,7 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
   for (const count of [1, 2]) {
     const cards = [snap, cloak, jab].slice(0, count);
     const step = transitionStage({ ...base, hero: { ...state.hero, abilities: cards } }, {
-      type: 'PICK_POWER', choiceIndex: -1, legalPowerSlots: productivePowerSlots,
+      type: 'PICK_POWER', choiceIndex: -1, legalPowerSlots: countingResolver,
     });
     assert.equal(step.kind, 'ignored');
     if (step.kind === 'ignored') assert.equal(step.reason, 'keep_requires_full_loadout');
@@ -308,7 +301,7 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
 
   const full = [snap, cloak, jab];
   const keep = transitionStage({ ...base, hero: { ...state.hero, abilities: full } }, {
-    type: 'PICK_POWER', choiceIndex: -1, replaceSlotIndex: 2, legalPowerSlots: productivePowerSlots,
+    type: 'PICK_POWER', choiceIndex: -1, replaceSlotIndex: 2, legalPowerSlots: countingResolver,
   });
   assert.equal(keep.kind, 'advanced');
   if (keep.kind === 'advanced') {
@@ -321,15 +314,15 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
   }
 
   // Matching color forces the matching slot even with open slots or a full tray.
-  const matchingOffers = [createAbility('dynamite_toss_tonic'), createAbility('cover_dynamite'), createAbility('dynamite_toss_star')];
+  const matchingOffers = [createAbility('dynamite_toss'), createAbility('cover'), createAbility('spur_jab')];
   for (const cards of [[snap, cloak], full]) {
     const game = { ...base, hero: { ...state.hero, abilities: cards }, pendingPowers: matchingOffers };
-    const auto = transitionStage(game, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots: productivePowerSlots });
+    const auto = transitionStage(game, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots: countingResolver });
     assert.equal(auto.kind, 'advanced');
     if (auto.kind === 'advanced') assert.equal(auto.slot, 0);
     for (const badSlot of [1, 2, 3, -1, NaN, 0.5]) {
       const step = transitionStage(game, {
-        type: 'PICK_POWER', choiceIndex: 0, replaceSlotIndex: badSlot, legalPowerSlots: productivePowerSlots,
+        type: 'PICK_POWER', choiceIndex: 0, replaceSlotIndex: badSlot, legalPowerSlots: countingResolver,
       });
       assert.equal(step.kind, 'ignored', `matching slot ${badSlot}`);
       if (step.kind === 'ignored') assert.equal(step.reason, 'invalid_slot');
@@ -338,24 +331,24 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
 
   // New color fills the next open slot and rejects replacing an occupied slot while space remains.
   const openGame = { ...base, hero: { ...state.hero, abilities: [snap, cloak] } };
-  const append = transitionStage(openGame, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots: productivePowerSlots });
+  const append = transitionStage(openGame, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots: countingResolver });
   assert.equal(append.kind, 'advanced');
   if (append.kind === 'advanced') assert.equal(append.slot, 2);
   const badAppend = transitionStage(openGame, {
-    type: 'PICK_POWER', choiceIndex: 0, replaceSlotIndex: 0, legalPowerSlots: productivePowerSlots,
+    type: 'PICK_POWER', choiceIndex: 0, replaceSlotIndex: 0, legalPowerSlots: countingResolver,
   });
   assert.equal(badAppend.kind, 'ignored');
   if (badAppend.kind === 'ignored') assert.equal(badAppend.reason, 'invalid_slot');
 
-  // Full tray with a new color (cactus offer, no cactus equipped) defaults to lowest tier or explicit slot.
+  // Full tray with a new color defaults to lowest tier or explicit slot.
   const fullNewColor = {
     ...base,
     hero: {
       ...state.hero,
-      abilities: [createAbility('dynamite_toss_tonic'), jab, off],
+      abilities: [createAbility('dynamite_toss'), jab, off],
     },
   };
-  const defaultPick = transitionStage(fullNewColor, { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots: productivePowerSlots });
+  const defaultPick = transitionStage(fullNewColor, { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots: countingResolver });
   assert.equal(defaultPick.kind, 'advanced');
   if (defaultPick.kind === 'advanced') assert.equal(defaultPick.slot, 1);
   const tiePick = transitionStage(
@@ -363,21 +356,21 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
       ...fullNewColor,
       hero: {
         ...state.hero,
-        abilities: [createAbility('dynamite_toss_tonic'), off, jab],
+        abilities: [createAbility('dynamite_toss'), off, jab],
       },
     },
-    { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots: productivePowerSlots },
+    { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots: countingResolver },
   );
   assert.equal(tiePick.kind, 'advanced');
   if (tiePick.kind === 'advanced') assert.equal(tiePick.slot, 1);
   const explicit = transitionStage(fullNewColor, {
-    type: 'PICK_POWER', choiceIndex: 1, replaceSlotIndex: 2, legalPowerSlots: productivePowerSlots,
+    type: 'PICK_POWER', choiceIndex: 1, replaceSlotIndex: 2, legalPowerSlots: countingResolver,
   });
   assert.equal(explicit.kind, 'advanced');
   if (explicit.kind === 'advanced') assert.equal(explicit.slot, 2);
   for (const badSlot of [-1, 3, NaN, 2.5]) {
     const step = transitionStage(fullNewColor, {
-      type: 'PICK_POWER', choiceIndex: 1, replaceSlotIndex: badSlot, legalPowerSlots: productivePowerSlots,
+      type: 'PICK_POWER', choiceIndex: 1, replaceSlotIndex: badSlot, legalPowerSlots: countingResolver,
     });
     assert.equal(step.kind, 'ignored');
   }
@@ -400,7 +393,7 @@ test('heal helpers round and clamp power and bounty heals', () => {
   assert.equal(computeBountyHeal({ hp: 200, maxHp: 210, bountyHealPct: 25 }), 210);
 });
 
-test('live combat entry points cover 4->5->6 bounty and power progression, support reset and provisional HP', async () => {
+test('live combat entry points cover 4->5->6 bounty and power progression with duel cleanup', async () => {
   // 1. Level 4 bounty with iron_constitution heals using updated max HP.
   startNewGame();
   startEncounter(4);
@@ -416,28 +409,22 @@ test('live combat entry points cover 4->5->6 bounty and power progression, suppo
   assert.equal(state.encounter, 5);
   assert.equal(state.stage, 1);
 
-  // 2. Level 5 win with banked stage support, active duel boosts and provisional HP.
+  // 2. Level 5 win expires shield and unused statuses before the power draft save.
   startEncounter(5);
   state.hero.lv = 5;
-  state.hero.abilities = [
-    createAbility('firecracker'),
-    createAbility('firecracker_boost_maxHp'),
-    createAbility('sawed_off_dynamite'),
-  ];
-  state.hero.powerBonuses.cactus = 0.2;
-  applyDuelBoost(state.hero.abilities[1]);
-  assert.equal(state.hero.maxHp, 240);
-  state.hero.hp = 240;
+  state.hero.abilities = [createAbility('firecracker'), createAbility('tonic_shield')];
   state.hero.shield = 18;
+  state.hero.status.guard = 0.5;
+  state.hero.status.guardSource = 'tonic_shield';
   state.enemies.forEach((e, i) => { e.hp = i === 0 ? 1 : 0; });
-  state.hero.abilities.forEach(a => { a.current = a.max; });
+  state.hero.abilities[0].current = state.hero.abilities[0].max;
   trace.length = 0;
   await fireReadyAbilities();
   assert.equal(state.phase, 'power_draft');
-  assert.deepEqual(state.hero.powerBonuses, createPowerBonuses());
   assert.equal(state.hero.maxHp, 210);
-  assert.equal(state.hero.hp, 210);
-  assert.equal(state.hero.provisionalHp, 0);
+  assert.equal(state.hero.hp, 33, 'winning before the draft does not heal');
+  assert.equal(state.hero.shield, 0);
+  assert.equal(state.hero.status.guard, 0);
   assert.equal(JSON.parse(readSave(RUN_KEY)!).hero.shield, 0);
   assert.equal(trace.filter(t => t === `save:${RUN_KEY}`).length, 1, 'power draft saves offers exactly once');
 
@@ -462,13 +449,11 @@ test('live combat entry points cover 4->5->6 bounty and power progression, suppo
 });
 
 test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a fifth level', async () => {
-  // 95 -> 96: power draft clears stage 19 support, then entering 96 opens stage 20.
+  // 95 -> 96: power draft then entering stage 20.
   startNewGame();
   startEncounter(95);
-  state.hero.powerBonuses.tonic = 0.3;
   await winCurrentEncounter();
   assert.equal(state.phase, 'power_draft');
-  assert.equal(state.hero.powerBonuses.tonic, 0, 'stage 19 support reset on fifth win');
   assert.equal(state.encounter, 95);
   assert.equal(state.stage, 19);
   choosePower(0);
@@ -484,54 +469,48 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   chooseBounty(0);
   assert.equal(state.encounter, 100);
   assert.equal(state.stage, 20);
-  state.hero.powerBonuses.dynamite = 0.1;
   await winCurrentEncounter();
   assert.equal(state.phase, 'victory');
-  assert.equal(state.hero.powerBonuses.dynamite, 0, 'level 100 win resets stage 20 support even at cap');
   assert.equal(readSave(RUN_KEY), null);
   assert.deepEqual(loadHighScores().map(s => s.level), [100]);
 
-  // Cap 3: mid-stage win ends the run immediately without a draft or stage-support reset.
+  // Cap 3: mid-stage win ends the run immediately without a draft.
   resetHarness();
   startNewGame();
   state.maxLevelCap = 3;
   startEncounter(3);
-  state.hero.powerBonuses.dynamite = 0.2;
   await winCurrentEncounter();
   assert.equal(state.phase, 'victory');
-  assert.equal(state.hero.powerBonuses.dynamite, 0.2);
   assert.equal(state.pendingBounties.length, 0);
   assert.equal(readSave(RUN_KEY), null);
   assert.deepEqual(loadHighScores(), []);
 
-  // Cap 5: fifth-level win ends the run immediately AND resets stage support.
+  // Cap 5: fifth-level win ends the run immediately without a draft.
   resetHarness();
   startNewGame();
   state.maxLevelCap = 5;
   startEncounter(5);
-  state.hero.powerBonuses.dynamite = 0.3;
   await winCurrentEncounter();
   assert.equal(state.phase, 'victory');
-  assert.deepEqual(state.hero.powerBonuses, createPowerBonuses());
   assert.equal(state.pendingPowers.length, 0);
   assert.equal(readSave(RUN_KEY), null);
   assert.deepEqual(loadHighScores(), []);
 
-  // Loss on a fifth level aborts without resetting stage support or opening a draft.
+  // Loss on a fifth level opens no draft and clears shields/statuses.
   resetHarness();
   startNewGame();
   startEncounter(5);
-  state.hero.powerBonuses.star = 0.15;
   state.hero.hp = 1;
+  state.hero.shield = 10;
   state.turn = 'enemy';
-  const enemyShot = createAbility('firecracker');
+  const enemyShot = createAbility('fan_hammer');
   enemyShot.current = enemyShot.max;
   state.enemies[0].abilities = [enemyShot];
   state.board = Array.from({ length: ROWS }, (_, r) =>
     Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r * 3 + c * 2) % TILE_TYPES.length]));
   await fireReadyAbilities();
   assert.equal(state.phase, 'defeat');
-  assert.equal(state.hero.powerBonuses.star, 0.15);
+  assert.equal(state.hero.shield, 0);
   assert.equal(state.pendingPowers.length, 0);
   assert.equal(readSave(RUN_KEY), null);
   assert.deepEqual(loadHighScores().map(s => s.level), [5]);
@@ -540,7 +519,6 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   resetHarness();
   startNewGame();
   startEncounter(5);
-  state.hero.powerBonuses.star = 0.15;
   state.hero.hp = 1;
   state.board = Array.from({ length: ROWS }, (_, r) =>
     Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r + c) % TILE_TYPES.length]));
@@ -548,25 +526,5 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   state.board[6].splice(0, 4, 'skull', 'skull', 'star', 'skull');
   await attemptSwap(0, 2, 0, 3);
   assert.equal(state.phase, 'defeat');
-  assert.equal(state.hero.powerBonuses.star, 0.15);
   assert.equal(state.isBusy, true);
-});
-
-test('live fireReadyAbilities expires support at the 19->20 stage boundary', async () => {
-  for (const [level, expectedPhase, expectedRed] of [
-    [19, 'bounty_draft', 0.2],
-    [20, 'power_draft', 0],
-  ] as const) {
-    resetHarness();
-    startNewGame();
-    state.hero.abilities = [createAbility('firecracker'), createAbility('sawed_off_dynamite')];
-    startEncounter(level);
-    state.hero.powerBonuses.dynamite = 0.1;
-    state.enemies.forEach((e, i) => { e.hp = i === 0 ? 1 : 0; });
-    state.hero.abilities[0].current = 7;
-    state.hero.abilities[1].current = 7;
-    await fireReadyAbilities();
-    assert.equal(state.phase, expectedPhase);
-    assert.equal(state.hero.powerBonuses.dynamite, expectedRed, `level ${level}`);
-  }
 });

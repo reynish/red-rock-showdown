@@ -1,4 +1,4 @@
-import { createAbility } from '../src/data/abilities';
+import { createAbility, getAllAbilities } from '../src/data/abilities';
 import { runBatchSimulation } from './headless';
 import { scoreAbility } from './ability-score';
 import { comparePairedBossPicks } from './paired-diagnostics';
@@ -6,7 +6,7 @@ import { pairedStats } from './paired-stats';
 
 const BASE_IDS = [
   'firecracker', 'dynamite_toss', 'fan_hammer',
-  'sawed_off', 'buckshot', 'gatling_volley',
+  'tonic_shield', 'barrier_tonic', 'bulwark_tonic',
   'dust_cloak', 'cover', 'ironclad_grit',
   'spur_jab', 'quickdraw', 'desperado',
 ];
@@ -30,11 +30,16 @@ console.log(`\nHeuristic diagnostics, seed ${seed}, ${runs} attempted campaigns 
 
 if (section === 'all' || section === 'economy') {
   const reference = new Map<number, (boolean | null)[]>();
+  const tierById = new Map(getAllAbilities().map(card => [card.id, card.tier]));
   for (const rerollPolicy of ['never', 'once', 'always', 'selective'] as const) {
     const report = await runBatchSimulation({ runs, maxLevel: 25, seed, rerollPolicy, maxTurnsPerLevel: 240 });
     const { draftsReached, runsAffordingFirstReroll, totalRerolls, totalGoldSpentOnRerolls,
-      totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached, deathsByLevel,
-      turnLimitTruncations } = report;
+      totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached, totalPlayerSwaps, deathsByLevel,
+      turnLimitTruncations, powerDraftPickCounts, totalCasts, totalGemsSpent, totalOverflowWasted } = report;
+    const picks = Object.entries(powerDraftPickCounts);
+    const totalPicks = picks.reduce((sum, [, count]) => sum + count, 0);
+    const tier3Picks = picks.reduce((sum, [id, count]) => sum + (tierById.get(id) === 3 ? count : 0), 0);
+    const castsPer10Swaps = totalPlayerSwaps ? 10 * totalCasts / totalPlayerSwaps : 0;
     for (const level of [15, 25]) {
       const clears = report.runOutcomes.map(({ finalLevel, outcome }) =>
         finalLevel > level ? true : outcome === 'turnLimit' ? null : outcome === 'capClear');
@@ -43,7 +48,8 @@ if (section === 'all' || section === 'economy') {
     }
     console.log(JSON.stringify({ rerollPolicy, draftsReached, runsAffordingFirstReroll, totalRerolls,
       totalGoldSpentOnRerolls, totalGoldEarned, totalGoldCapped, avgUsefulPer10Swaps, avgLevelReached,
-      deathsByLevel, turnLimitTruncations }));
+      totalCasts, castsPer10Swaps, totalGemsSpent, totalOverflowWasted,
+      totalPicks, tier3Picks, powerDraftPickCounts, deathsByLevel, turnLimitTruncations }));
   }
 }
 
@@ -51,14 +57,14 @@ for (const scenario of ['solo', 'pack', 'progression'] as const) {
   if (section !== 'all' && section !== scenario) continue;
   for (const policy of ['lethal-first', 'survival-first'] as const) {
     const comparisons: [number, string, string, string][] = [
-      [15, 'fan_hammer', 'gatling_volley', 'spur_jab'],
+      [15, 'fan_hammer', 'bulwark_tonic', 'spur_jab'],
       [15, 'desperado', 'ironclad_grit', 'firecracker'],
     ];
     if (scenario === 'pack') comparisons.push(
-      [5, 'sawed_off', 'sawed_off', 'firecracker'],
-      [5, 'sawed_off', 'spur_jab', 'firecracker'],
-      [5, 'dust_cloak', 'sawed_off', 'firecracker'],
-      [10, 'dynamite_toss', 'buckshot', 'spur_jab'],
+      [5, 'tonic_shield', 'tonic_shield', 'firecracker'],
+      [5, 'tonic_shield', 'spur_jab', 'firecracker'],
+      [5, 'dust_cloak', 'tonic_shield', 'firecracker'],
+      [10, 'dynamite_toss', 'barrier_tonic', 'spur_jab'],
       [10, 'quickdraw', 'cover', 'firecracker'],
     );
     for (const [level, a, b, partner] of comparisons) {

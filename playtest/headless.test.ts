@@ -44,8 +44,9 @@ async function withSafeRefill<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-test('calculateSkullDamage and calculateHitDamage avoid double-rounding before defense and leave a 40 HP boss at 1 HP', async () => {
+test('calculateSkullDamage and calculateHitDamage round once and leave a 44 HP boss at 1 HP after a 4-skull hit', async () => {
   assert.equal(calculateSkullDamage(30, 4), 43.5);
+  assert.equal(calculateHitDamage(43.5), 44);
   assert.equal(calculateHitDamage(43.5, 0.1), 39);
   assert.equal(calculateHitDamage(Math.round(43.5), 0.1), 40);
 
@@ -54,9 +55,8 @@ test('calculateSkullDamage and calculateHitDamage avoid double-rounding before d
   state.hero.abilities = [];
   const boss = state.enemies[0];
   boss.isBoss = true;
-  boss.hp = boss.maxHp = 40;
+  boss.hp = boss.maxHp = 45;
   boss.shield = 0;
-  boss.defense = 0.1;
   state.enemies = [boss];
   state.targetEnemyId = boss.id;
   state.board = makeCalmBoard();
@@ -70,8 +70,8 @@ test('calculateSkullDamage and calculateHitDamage avoid double-rounding before d
   assert.equal(boss.hp, 1);
 });
 
-test('ranked legal moves and heuristic bot skip lethal bonus at 40 HP and take lethal 4-skull at 39 HP', async () => {
-  for (const hp of [40, 39] as const) {
+test('ranked legal moves and heuristic bot skip lethal bonus at 45 HP and take lethal 4-skull at 44 HP', async () => {
+  for (const hp of [45, 44] as const) {
     const session = new HeadlessPlaytestSession({ maxLevel: 15 });
     state.hero.atk = 30;
     const spurJab = createAbility('spur_jab');
@@ -82,7 +82,6 @@ test('ranked legal moves and heuristic bot skip lethal bonus at 40 HP and take l
     boss.isBoss = true;
     boss.hp = boss.maxHp = hp;
     boss.shield = 0;
-    boss.defense = 0.1;
     state.enemies = [boss];
     state.targetEnemyId = boss.id;
     state.board = makeCalmBoard({ includeFourStar: true });
@@ -94,7 +93,7 @@ test('ranked legal moves and heuristic bot skip lethal bonus at 40 HP and take l
     assert.equal(skullMove.estimatedSkullDamage, 43.5);
     assert.match(skullMove.label, /4X ~44dmg/);
 
-    if (hp === 40) {
+    if (hp === 45) {
       assert.equal(ranked[0].countsByType.star, 4);
       const res = await withSafeRefill(() => session.stepAuto(1, 'heuristic'));
       assert.equal(res.ok, true);
@@ -110,8 +109,8 @@ test('ranked legal moves and heuristic bot skip lethal bonus at 40 HP and take l
   }
 });
 
-test('heuristic target selection ignores false 40 HP lethal under 10% defense and KOs at 39 HP', async () => {
-  for (const hp of [40, 39] as const) {
+test('heuristic target selection counts shield in lethal checks and KOs an unshielded target at 44 HP', async () => {
+  for (const shield of [1, 0] as const) {
     const session = new HeadlessPlaytestSession({ maxLevel: 15 });
     state.hero.atk = 30;
     state.hero.abilities = [];
@@ -124,10 +123,7 @@ test('heuristic target selection ignores false 40 HP lethal under 10% defense an
       maxHp: 200,
       atk: 80,
       shield: 0,
-      defense: 0,
-      provisionalHp: 0,
       abilityMult: 1,
-      boostedCards: new Map(),
       abilities: [createAbility('spur_jab'), createAbility('firecracker')],
     };
     threat.abilities.forEach((ab) => {
@@ -137,15 +133,12 @@ test('heuristic target selection ignores false 40 HP lethal under 10% defense an
     const decoy = {
       ...state.enemies[0],
       id: 'decoy-1',
-      name: 'Armored Decoy',
-      hp,
-      maxHp: hp,
+      name: 'Shielded Decoy',
+      hp: 44,
+      maxHp: 44,
       atk: 5,
-      shield: 0,
-      defense: 0.1,
-      provisionalHp: 0,
+      shield,
       abilityMult: 1,
-      boostedCards: new Map(),
       abilities: [],
     };
 
@@ -155,10 +148,10 @@ test('heuristic target selection ignores false 40 HP lethal under 10% defense an
 
     await withSafeRefill(() => session.stepAuto(1, 'heuristic'));
 
-    if (hp === 40) {
+    if (shield === 1) {
       assert.equal(state.targetEnemyId, threat.id);
-      assert.equal(threat.hp, 200 - calculateHitDamage(43.5, 0));
-      assert.equal(decoy.hp, 40);
+      assert.equal(threat.hp, 200 - 44);
+      assert.equal(decoy.hp, 44);
     } else {
       assert.equal(decoy.hp, 0);
       assert.equal(threat.hp, 200);
@@ -170,23 +163,23 @@ test('a full draft rejects the wrong slot and defaults to replacing the matching
   const session = new HeadlessPlaytestSession({ maxLevel: 100 });
   state.hero.abilities = ['spur_jab', 'firecracker', 'dust_cloak'].map(createAbility);
   state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('dynamite_toss_tonic')];
+  state.pendingPowers = [createAbility('dynamite_toss')];
   assert.equal(session.stepDraftChoice(0, 0).ok, false);
   assert.equal(state.phase, 'power_draft');
   assert.equal(session.stepDraftChoice(0).ok, true);
   assert.deepEqual(state.hero.abilities.map(card => card.id),
-    ['spur_jab', 'dynamite_toss_tonic', 'dust_cloak']);
+    ['spur_jab', 'dynamite_toss', 'dust_cloak']);
 });
 
 test('a matching color replaces its slot before the tray is full and leaves room for another color', () => {
   const session = new HeadlessPlaytestSession({ maxLevel: 100 });
   state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('dynamite_toss_tonic')];
+  state.pendingPowers = [createAbility('dynamite_toss')];
   assert.equal(session.stepDraftChoice(0, 1).ok, false);
   assert.equal(session.stepDraftChoice(0, 0).ok, true);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss_tonic']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss']);
   state.phase = 'power_draft';
   state.pendingPowers = [createAbility('spur_jab')];
   assert.equal(session.stepDraftChoice(0).ok, true);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss_tonic', 'spur_jab']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss', 'spur_jab']);
 });

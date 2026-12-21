@@ -10,7 +10,6 @@ export type AbilityColor = Exclude<TileType, 'skull' | 'gold'>;
 export type AbilityTier = 1 | 2 | 3;
 export type TurnSide = 'player' | 'enemy';
 export type GamePhase = 'combat' | 'bounty_draft' | 'power_draft' | 'victory' | 'defeat';
-export type BlastFocus = 'random' | 'skull' | 'gold' | 'cactus';
 
 export const ABILITY_COLORS: readonly AbilityColor[] = ['dynamite', 'tonic', 'cactus', 'star'];
 
@@ -33,16 +32,6 @@ export type EnemySpriteType =
   | 'brute'
   | 'boss';
 
-export interface PowerSupport {
-  target: AbilityColor;
-  amount: number;
-}
-
-export interface PowerBoost {
-  stat: 'atk' | 'defense' | 'abilityMult' | 'maxHp';
-  amount: number;
-}
-
 export interface StatusEffects {
   strength: number;
   strengthSource: string | null;
@@ -61,9 +50,6 @@ export interface StatusEffects {
 
 interface DuelActor {
   abilityMult: number;
-  defense: number;
-  boostedCards: Map<string, PowerBoost>;
-  provisionalHp: number;
   status: StatusEffects;
 }
 
@@ -75,9 +61,9 @@ export interface SkullHit {
 }
 
 export interface DirectScaling {
-  damagePerGem?: number;
+  blastSkullDamage?: number;
+  blastOtherDamage?: number;
   blastSize?: 2 | 3 | 4;
-  blastFocus?: BlastFocus;
   healFraction?: number;
   shield?: number;
   guard?: number;
@@ -91,7 +77,6 @@ export interface DirectScaling {
 
 export interface HeroAbility {
   id: string;
-  baseId: string;
   name: string;
   color: AbilityColor;
   tier: AbilityTier;
@@ -101,15 +86,9 @@ export interface HeroAbility {
   barClass: string;
   icon: string;
   desc: string;
-  directName: string | null;
   enemyDesc: string;
-  heroEffectNotes: string;
-  enemyEffectNotes: string;
-  hasDirectEffect: boolean;
-  scaling: Readonly<DirectScaling> | null;
-  support: PowerSupport | null;
-  boost: PowerBoost | null;
-  execute: (options?: { supportAlreadyApplied?: boolean; caster?: Enemy }) => Promise<void>;
+  scaling: Readonly<DirectScaling>;
+  execute: (options?: { caster?: Enemy }) => Promise<void>;
 }
 
 export interface Hero extends DuelActor {
@@ -119,7 +98,6 @@ export interface Hero extends DuelActor {
   atk: number;
   shield: number;
   bountyHealPct: number;
-  powerBonuses: Record<AbilityColor, number>;
   abilities: HeroAbility[];
 }
 
@@ -190,7 +168,6 @@ export interface GameState {
   dragStart: DragStartState | null;
   hero: Hero;
   enemies: Enemy[];
-  enemyPowerBonuses: Record<AbilityColor, number>;
   targetEnemyId: string | null;
   gold: number;
   goldEarnedThisEncounter: number;
@@ -208,7 +185,6 @@ export interface DamageEffectEvent {
   targetId: string;
   origin: DamageOrigin;
   cardId: string | null;
-  baseId: string | null;
   raw: number;
   hpLost: number;
   baselineHpLost: number;
@@ -234,7 +210,6 @@ export type CombatEffectEvent =
       side: TurnSide;
       casterId: string;
       cardId: string;
-      baseId: string;
       color: AbilityColor;
       tier: AbilityTier;
       cost: number;
@@ -246,7 +221,6 @@ export type CombatEffectEvent =
       side: TurnSide;
       casterId: string;
       cardId: string;
-      baseId: string;
       amount: number;
       restored: number;
       wasted: number;
@@ -256,7 +230,6 @@ export type CombatEffectEvent =
       side: TurnSide;
       casterId: string;
       cardId: string;
-      baseId: string;
       granted: number;
     }
   | {
@@ -271,9 +244,8 @@ export type CombatEffectEvent =
       side: TurnSide;
       casterId: string;
       cardId: string;
-      baseId: string;
       size: 2 | 3 | 4;
-      focus: BlastFocus;
+      focus: 'skull';
       captured: number;
       capped: number;
       capturedByType: Partial<Record<TileType, number>>;
@@ -292,7 +264,6 @@ export type CombatEffectEvent =
       casterId: string;
       targetId: string;
       cardId: string;
-      baseId: string;
       status: 'strength' | 'repeat' | 'bleed' | 'weak' | 'guard';
       amount: number;
       duration: number;

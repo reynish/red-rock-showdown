@@ -413,7 +413,7 @@ test('live attemptSwap covers invalid reversal, awaited enemy turn, single save,
   shot.current = shot.max;
   scenario();
   state.hero.shield = 18;
-  state.hero.status.shieldSource = 'sawed_off';
+  state.hero.status.shieldSource = 'tonic_shield';
   const expired: unknown[] = [];
   const unsubscribe = onCombatEffect(event => {
     if (event.type === 'shieldExpired') expired.push(event);
@@ -424,7 +424,7 @@ test('live attemptSwap covers invalid reversal, awaited enemy turn, single save,
     unsubscribe();
   }
   assert.deepEqual(expired, [
-    { type: 'shieldExpired', side: 'player', casterId: 'hero', cardId: 'sawed_off', amount: 18 },
+    { type: 'shieldExpired', side: 'player', casterId: 'hero', cardId: 'tonic_shield', amount: 18 },
   ]);
   assert.equal(state.phase, 'bounty_draft');
   assert.equal(shot.current, shot.max, 'lethal skull ends combat before ready cards fire');
@@ -544,9 +544,10 @@ test('power-created rematch re-enters Clearing with fresh local extra, matching 
     state.board[1][2] = 'gold';
   };
   const idx = (tile: TileType) => TILE_TYPES.indexOf(tile) / TILE_TYPES.length;
+  // Skull-focused blast placement consumes no random draws: after the swap refill,
+  // (0,0) holds 2 skulls and wins the row-major tie against (0,5).
   const draws = [
     idx('skull'), idx('skull'), idx('tonic'), idx('gold'),
-    0, 0,
     idx('cactus'), idx('tonic'), idx('cactus'), idx('tonic'),
     idx('gold'), idx('skull'), idx('dynamite'),
   ];

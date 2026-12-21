@@ -49,6 +49,12 @@ test('production worker installs the complete Pages build with matching integrit
   }
   assert.deepEqual(new Map(requests.map(r => [r.url, r.integrity])), expected);
   assert.ok(expected.has(scope + 'art/boss.webp'));
+  for (const id of ['tonic_shield', 'barrier_tonic', 'bulwark_tonic']) {
+    assert.ok(expected.has(scope + `art/powers/${id}.webp`), `precaches ${id}.webp`);
+  }
+  for (const id of ['snap_shot', 'sawed_off', 'buckshot', 'gatling_volley']) {
+    assert.ok(!expected.has(scope + `art/powers/${id}.webp`), `does not precache removed ${id}.webp`);
+  }
   assert.ok([...expected.keys()].some(url => url.endsWith('.js')));
   assert.ok([...expected.keys()].some(url => url.endsWith('.css')));
 });

@@ -1,20 +1,41 @@
-import { renderAbilityTray, renderEnemies } from '../src/ui/hud';
+import { renderAbilityTray, renderEnemies, renderTopHUD } from '../src/ui/hud';
 import { initSettings } from '../src/ui/settings';
-import { showHeroStats, showPowerDraftModal } from '../src/ui/modals';
+import { showFieldGuide, showHeroStats, showPowerDraftModal } from '../src/ui/modals';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAbility } from '../src/data/abilities';
+import { createAbility, rollPowerDraftChoices } from '../src/data/abilities';
 import { BOUNTY_REWARDS } from '../src/data/bounties';
-import { chargeMatchedCards, fireReadyAbilities, startEncounter, startNewGame } from '../src/engine/combat';
+import {
+  attemptSwap,
+  bootGame,
+  chargeMatchedCards,
+  fireReadyAbilities,
+  rerollPowerDraft,
+  startEncounter,
+  startNewGame,
+} from '../src/engine/combat';
 import { calculateSkullHit, dealDamageToHero } from '../src/engine/actions';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
+import { initBoard } from '../src/engine/board';
+import { installRandom } from '../src/engine/random';
 import { summarizeHero } from '../src/ui/hero-display';
-import { applyDuelBoost, state } from '../src/engine/state';
+import { state } from '../src/engine/state';
+import { COLS, ROWS, TILE_TYPES, type TileType } from '../src/types';
+
+test.beforeEach(() => {
+  let seed = 42;
+  test.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+});
+
+test.afterEach(() => {
+  test.mock.restoreAll();
+});
 
 interface FakeElement {
   id: string;
   textContent: string;
   innerHTML: string;
+  title: string;
   hidden: boolean;
   style: { width: string };
   classList: {
@@ -38,6 +59,7 @@ function createFakeElement(id: string): FakeElement {
     id,
     textContent: '',
     innerHTML: '',
+    title: '',
     hidden: false,
     style: { width: '' },
     classList: {
@@ -57,21 +79,22 @@ function createFakeElement(id: string): FakeElement {
 }
 
 async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Promise<void>): Promise<void> {
-  // Intentionally omit FX IDs (hero-sprite-wrap, hero-muzzle-flash, callout-layer,
-  // hero-stage, enemy-wrap-*, board-grid) so no stray FX timers are scheduled.
   const ids = [
     'hero-hp-fill',
     'hero-hp-text',
     'hero-atk-val',
     'btn-hero-stats',
-    'hero-atk-bonus',
+    'stage-banner-text',
+    'encounter-pips',
+    'gold-wallet',
+    'gold-wallet-val',
     'hero-shield-badge',
-    'hero-mitigation-badge',
+    'hero-status-badges',
     'ability-tray',
     'next-power',
     'enemy-stage',
-    'enemy-power-bonuses',
     'enemy-shield-badge',
+    'enemy-status-badge',
     'enemy-ability-row',
     'enemy-name',
     'enemy-atk-val',
@@ -106,71 +129,46 @@ async function withMockHudDom(fn: (elements: Record<string, FakeElement>) => Pro
   }
 }
 
-test('hero display summary preserves run upgrades, stage support and match boosts across restore and reset', async () => {
+test('hero display summary reflects bounty upgrades, shield and statuses across restore and reset', async () => {
   await withMockHudDom(async (el) => {
     state.instantMode = true;
     state.maxLevelCap = null;
     startNewGame();
     assert.equal(el['hero-atk-val'].textContent, '18');
     assert.equal(el['hero-hp-text'].textContent, '180 / 180');
-    assert.ok(el['hero-atk-bonus'].hidden && el['hero-shield-badge'].hidden && el['hero-mitigation-badge'].hidden);
+    assert.ok(el['hero-shield-badge'].hidden && el['hero-status-badges'].hidden);
 
     for (const reward of BOUNTY_REWARDS) reward.apply();
     startEncounter(19);
     const h = state.hero;
-    h.abilities = ['firecracker_boost_atk', 'sawed_off_dynamite'].map(createAbility);
+    h.abilities = ['firecracker', 'tonic_shield'].map(createAbility);
     for (const card of h.abilities) card.current = card.max;
     await fireReadyAbilities();
 
     const summary = summarizeHero(h);
-    assert.deepEqual(summary.run, { atk: 22, maxHp: 210, abilityMult: 1.25, bountyHealPct: 20 });
-    assert.equal(summary.stageSupport.dynamite, 0.1);
-    assert.equal(summary.match.atk, 4);
+    assert.deepEqual(summary, {
+      hp: 180, maxHp: 210, hpPercent: (180 / 210) * 100,
+      atk: 22, shield: 23, abilityMult: 1.25, bountyHealPct: 20,
+    });
     assert.equal(el['hero-atk-val'].textContent, '22');
-    assert.equal(el['hero-atk-bonus'].textContent, '+4');
-    assert.match(el['btn-hero-stats'].attributes['aria-label'], /Attack 26, including 4 this match/);
+    assert.equal(el['hero-shield-badge'].textContent, 'Shield 23');
+    assert.equal(el['hero-status-badges'].textContent, 'GUARD 50%');
+    assert.match(el['btn-hero-stats'].attributes['aria-label'], /Attack 22\. Shield 23\. GUARD 50%/);
 
+    initBoard();
     const restored = decodeCheckpoint(encodeCheckpoint(state));
     assert.ok(restored);
     assert.deepEqual(summarizeHero(restored.hero), summary);
 
     startEncounter(20);
-    assert.ok(el['hero-atk-bonus'].hidden);
-    assert.equal(summarizeHero(h).stageSupport.dynamite, 0.1);
-    startEncounter(21);
-    assert.equal(summarizeHero(h).stageSupport.dynamite, 0);
-    assert.deepEqual(summarizeHero(h).run, summary.run);
+    assert.ok(el['hero-shield-badge'].hidden && el['hero-status-badges'].hidden);
+    assert.equal(summarizeHero(h).shield, 0);
     startNewGame();
     assert.equal(el['hero-atk-val'].textContent, '18');
   });
 });
 
-test('compact HUD sums match ATK and updates shield, mitigation and provisional health', async () => {
-  await withMockHudDom(async (el) => {
-    state.instantMode = true;
-    startNewGame();
-    const h = state.hero;
-    for (const id of ['firecracker_boost_atk', 'sawed_off_boost_atk', 'firecracker_boost_maxHp', 'firecracker_boost_defense']) {
-      applyDuelBoost(createAbility(id));
-    }
-    h.shield = 35;
-
-    dealDamageToHero(11.6); // 10 after mitigation and rounding, entirely absorbed.
-    assert.equal(el['hero-atk-val'].textContent, '18');
-    assert.equal(el['hero-atk-bonus'].textContent, '+8');
-    assert.equal(el['hero-hp-text'].textContent, '210 / 210');
-    assert.equal(el['hero-shield-badge'].textContent, 'Shield 25');
-    assert.equal(el['hero-mitigation-badge'].textContent, 'DMG −10%');
-
-    dealDamageToHero(40); // 36 arrives at the shield, leaving 11 for HP.
-    assert.ok(el['hero-shield-badge'].hidden);
-    assert.equal(el['hero-hp-text'].textContent, '199 / 210');
-    assert.equal(el['hero-hp-fill'].style.width, `${(199 / 210) * 100}%`);
-    assert.equal(summarizeHero(h).match.provisionalHp, 19);
-  });
-});
-
-test('reward screen repaints hero HUD and ability tray with unboosted stats matching the bounty modal', async () => {
+test('reward screen repaints hero HUD and ability tray with cleared shield and statuses', async () => {
   await withMockHudDom(async (el) => {
     state.instantMode = true;
     state.maxLevelCap = null;
@@ -179,45 +177,31 @@ test('reward screen repaints hero HUD and ability tray with unboosted stats matc
 
     const h = state.hero;
     h.hp = 140;
-    h.maxHp = 180;
-    h.atk = 18;
-    h.bountyHealPct = 15;
-    h.abilityMult = 1;
-    h.defense = 0;
-
-    // Three duel boosts plus a lethal Red blast in the same wave.
-    h.abilities = [
-      createAbility('firecracker_boost_atk'),
-      createAbility('firecracker_boost_maxHp'),
-      createAbility('firecracker'),
-    ];
-
-    const lastEnemy = state.enemies[0];
-    lastEnemy.hp = 10;
-    state.enemies = [lastEnemy];
-    state.targetEnemyId = lastEnemy.id;
+    h.abilities = [createAbility('tonic_shield'), createAbility('firecracker')];
+    state.enemies = [state.enemies[0]];
+    state.enemies[0].hp = 6;
+    state.targetEnemyId = state.enemies[0].id;
     state.board = Array.from({ length: 7 }, (_, r) =>
       Array.from({ length: 8 }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
 
-    chargeMatchedCards({ dynamite: 21 });
+    chargeMatchedCards({ tonic: 7, dynamite: 7 });
     await fireReadyAbilities();
 
     assert.equal(state.phase, 'bounty_draft');
-    assert.equal(h.boostedCards.size, 0);
-
+    assert.equal(h.shield, 0);
+    assert.equal(h.status.guard, 0);
     assert.equal(el['hero-atk-val'].textContent, '18');
     assert.equal(el['hero-hp-text'].textContent, '140 / 180');
-    assert.equal(el['hero-hp-fill'].style.width, `${(140 / 180) * 100}%`);
-    assert.ok(el['hero-atk-bonus'].hidden && el['hero-mitigation-badge'].hidden);
+    assert.ok(el['hero-shield-badge'].hidden && el['hero-status-badges'].hidden);
     assert.ok(
       el['modal-content'].innerHTML.includes('HP 140/180 · ATK 18 · Heal 15% · Power 1.00×'),
-      `expected bounty modal to match unboosted hero HUD, got:\n${el['modal-content'].innerHTML}`,
+      `expected bounty modal to match hero HUD, got:\n${el['modal-content'].innerHTML}`,
     );
-    assert.equal(el['ability-tray'].innerHTML.includes('Boost active.'), false);
+    assert.doesNotMatch(el['ability-tray'].innerHTML, /GUARD|Support|Boost/);
   });
 });
 
-test('defeat screen repaints hero and living enemy HUD/trays with unboosted stats and clears Boost active.', async () => {
+test('defeat screen repaints hero and living enemy HUD/trays with expired shields and statuses', async () => {
   await withMockHudDom(async (el) => {
     state.instantMode = true;
     state.maxLevelCap = null;
@@ -225,70 +209,58 @@ test('defeat screen repaints hero and living enemy HUD/trays with unboosted stat
     startEncounter(20);
 
     const h = state.hero;
-    h.hp = 180;
-    h.maxHp = 180;
-    h.atk = 18;
-    h.bountyHealPct = 15;
-    h.abilityMult = 1;
-    h.defense = 0;
-    h.abilities = [
-      createAbility('firecracker_boost_atk'),
-      createAbility('firecracker_boost_maxHp'),
-      createAbility('firecracker_boost_defense'),
-    ];
+    h.hp = 5;
+    h.abilities = [createAbility('firecracker')];
 
     const killer = state.enemies[0];
-    const baseEnemyAtk = 20;
-    const baseEnemyHp = 150;
-    const baseEnemyMaxHp = 200;
-    killer.atk = baseEnemyAtk;
-    killer.hp = baseEnemyHp;
-    killer.maxHp = baseEnemyMaxHp;
-    killer.abilityMult = 1;
-    killer.defense = 0;
-    killer.abilities = [
-      createAbility('spur_jab_boost_atk'),
-      createAbility('spur_jab_boost_maxHp'),
-      createAbility('fan_hammer_tonic'),
-    ];
+    killer.hp = 150;
+    killer.maxHp = 200;
+    killer.abilities = [createAbility('bulwark_tonic'), createAbility('fan_hammer')];
     state.enemies = [killer];
     state.targetEnemyId = killer.id;
     state.board = Array.from({ length: 7 }, (_, r) =>
       Array.from({ length: 8 }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
 
-    // Activate hero boosts first and confirm boosted HUD/tray rendering before defeat.
-    state.turn = 'player';
-    chargeMatchedCards({ dynamite: 21 });
-    await fireReadyAbilities();
-    assert.equal(el['hero-atk-val'].textContent, '18');
-    assert.equal(el['hero-atk-bonus'].textContent, '+4');
-    assert.equal(el['hero-hp-text'].textContent, '210 / 210');
-    assert.equal(el['hero-mitigation-badge'].textContent, 'DMG −10%');
-    assert.equal(el['ability-tray'].innerHTML.includes('Boost active.'), true);
-
-    // Leave hero at lethal range, then let enemy activate boosts and kill hero in one pass.
-    h.hp = 5;
-    h.provisionalHp = 0;
     state.turn = 'enemy';
-    chargeMatchedCards({ star: 14, dynamite: 16 });
+    chargeMatchedCards({ tonic: 15, dynamite: 16 });
     await fireReadyAbilities();
 
     assert.equal(state.phase, 'defeat');
-    assert.equal(h.boostedCards.size, 0);
-    assert.equal(killer.boostedCards.size, 0);
-
-    // Hero HUD & ability tray reverted to unboosted values.
-    assert.equal(el['hero-atk-val'].textContent, '18');
+    assert.equal(h.hp, 0);
+    assert.equal(killer.shield, 0);
+    assert.equal(killer.status.guard, 0);
     assert.equal(el['hero-hp-text'].textContent, '0 / 180');
     assert.equal(el['hero-hp-fill'].style.width, '0%');
-    assert.ok(el['hero-atk-bonus'].hidden && el['hero-mitigation-badge'].hidden);
-    assert.equal(el['ability-tray'].innerHTML.includes('Boost active.'), false);
+    assert.ok(el['hero-shield-badge'].hidden && el['hero-status-badges'].hidden);
+    assert.equal(el['enemy-atk-val'].textContent, String(killer.atk));
+    assert.equal(el['enemy-hp-text'].textContent, '150 / 200');
+    assert.equal(el['enemy-shield-badge'].hidden, true);
+    assert.equal(el['enemy-status-badge'].hidden, true);
+  });
+});
 
-    // Living enemy HUD & ability row reverted to unboosted values.
-    assert.equal(el['enemy-atk-val'].textContent, String(baseEnemyAtk));
-    assert.equal(el['enemy-hp-text'].textContent, `${baseEnemyHp} / ${baseEnemyMaxHp}`);
-    assert.equal(el['enemy-hp-fill'].style.width, `${(baseEnemyHp / baseEnemyMaxHp) * 100}%`);
-    assert.equal(el['enemy-ability-row'].innerHTML.includes('Boost active.'), false);
+test('Blue draft cards and Field Guide show tonic/shield names, icons and no boost/support text', async () => {
+  await withMockHudDom(async (el) => {
+    startNewGame();
+    state.hero.abilities = ['tonic_shield', 'barrier_tonic', 'bulwark_tonic'].map(createAbility);
+    renderAbilityTray();
+    for (const id of ['tonic_shield', 'barrier_tonic', 'bulwark_tonic']) {
+      assert.ok(el['ability-tray'].innerHTML.includes(`./art/powers/${id}.webp`), id);
+    }
+    assert.doesNotMatch(el['ability-tray'].innerHTML, /SAWED-OFF|BUCKSHOT|GATLING|Support|Boost/i);
+
+    showPowerDraftModal(['tonic_shield', 'barrier_tonic', 'bulwark_tonic'].map(createAbility), () => {});
+    for (const name of ['TONIC SHIELD', 'BARRIER TONIC', 'BULWARK TONIC']) {
+      assert.ok(el['modal-content'].innerHTML.includes(name), name);
+    }
+    assert.doesNotMatch(el['modal-content'].innerHTML, /SAWED-OFF|BUCKSHOT|GATLING|productive/i);
+
+    showFieldGuide();
+    const guide = el['modal-content'].innerHTML;
+    assert.match(guide, /12 core powers/);
+    assert.match(guide, /3 damage and every other captured tile deals 1 damage/);
+    assert.match(guide, /Tonic Shield, Barrier Tonic, Bulwark Tonic/);
+    assert.doesNotMatch(guide, /first-cast|Duel boosts|Stage support|team bonuses/i);
   });
 });
 
@@ -303,7 +275,7 @@ test('Red replacement waits for confirmation and cancellation keeps the draft op
     Object.assign(document, { createElement: () => dialog });
     Object.assign(content, { append() {}, querySelectorAll: () => [pick] });
     const picks: unknown[][] = [];
-    const offer = createAbility('dynamite_toss_tonic');
+    const offer = createAbility('dynamite_toss');
     showPowerDraftModal([offer], (...args) => picks.push(args));
     assert.match(content.innerHTML, /REPLACE FIRECRACKER/);
     pick.dispatchEvent(new Event('click'));
@@ -330,10 +302,10 @@ test('a full draft shows Keep up front and asks for a slot after selecting a new
     const dialog = Object.assign(new EventTarget(), {
       innerHTML: '', returnValue: '', setAttribute() {}, showModal() {}, remove() {},
     });
-    Object.assign(document, { createElement: () => dialog });
     Object.assign(content, { append() {}, querySelector: (selector: string) => selector === '#btn-keep-loadout' ? keep : null, querySelectorAll: () => [offer] });
+    Object.assign(document, { createElement: () => dialog });
     const picks: unknown[][] = [];
-    const show = () => showPowerDraftModal([createAbility('sawed_off')], (...args) => picks.push(args));
+    const show = () => showPowerDraftModal([createAbility('tonic_shield')], (...args) => picks.push(args));
 
     show();
     assert.match(content.innerHTML, /Keep your powers · Heal 35% and gain 3 ATK/);
@@ -413,19 +385,15 @@ test('stats are read-only during player input and never replace a draft or inter
     assert.equal(modal.innerHTML, 'Offers');
     state.isBusy = false;
     const h = state.hero;
-    h.abilities = ['firecracker_boost_atk', 'dust_cloak_boost_maxHp', 'spur_jab_boost_defense'].map(createAbility);
-    for (const card of h.abilities) applyDuelBoost(card);
-    h.powerBonuses.dynamite = 0.22;
+    h.abilities = ['firecracker', 'dust_cloak', 'spur_jab'].map(createAbility);
     h.bountyHealPct = 30;
     dealDamageToHero(10);
     const before = encodeCheckpoint(state);
     showHeroStats();
     assert.deepEqual(encodeCheckpoint(state), before);
     const text = modal.innerHTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    assert.match(text, /Stats HP 201 \/ 210 Attack 22 Power ×1.00 Shield 0 Damage reduction 10% Statuses None Gold wallet 0 \(0\/25 this encounter\) After bounty pick Heal 30%/);
-    assert.doesNotMatch(text, /This run/i);
-    assert.doesNotMatch(text, /Color support/i);
-    assert.doesNotMatch(text, /Boosts this match|Provisional HP/);
+    assert.match(text, /Stats HP 170 \/ 180 Attack 18 Power ×1.00 Shield 0 Statuses None Gold wallet 0 \(0\/25 this encounter\) After bounty pick Heal 30%/);
+    assert.doesNotMatch(text, /Damage reduction|TempHP|Provisional|Color support|Boosts/i);
   });
 });
 
@@ -438,30 +406,26 @@ test('equipped powers show only their current direct scaling across the four rol
     h.abilities[0].current = 3;
     renderAbilityTray();
     assert.equal(el['next-power'].textContent, 'Next power after Lv 5');
-    assert.doesNotMatch(tray.innerHTML, /locked-ability/);
     assert.match(tray.innerHTML, /3\/7/);
     assert.match(tray.innerHTML, /Fires automatically at 7 dynamite gems/);
-    assert.match(tray.innerHTML, /Deals 4 damage per captured gem to each outlaw/);
-    assert.match(tray.innerHTML, /Full blast deals 16 per outlaw before defenses/);
+    assert.match(tray.innerHTML, /Deals 3 per skull \+ 1 per other tile to each outlaw/);
+    assert.match(tray.innerHTML, /Full 2×2 blast deals 4–12 per outlaw before defenses/);
     assert.doesNotMatch(tray.innerHTML, /Power ×|DYNAMITE ×/);
     h.abilityMult = 1.25;
-    h.powerBonuses.dynamite = 0.1;
-    h.powerBonuses.cactus = 0.22;
-    h.abilities = ['fan_hammer_tonic', 'dust_cloak', 'spur_jab', 'sawed_off_dynamite'].map(createAbility);
+    h.abilities = ['fan_hammer', 'dust_cloak', 'spur_jab', 'tonic_shield'].map(createAbility);
     renderAbilityTray();
     assert.ok(el['next-power'].hidden);
-    assert.match(tray.innerHTML, /Deals 3 damage per captured gem to each outlaw/);
-    assert.match(tray.innerHTML, /Full blast deals 55 per outlaw before defenses/);
-    assert.match(tray.innerHTML, /Max HP 180 × 0.12 · Power ×1.25 · CACTUS ×1.22/);
-    assert.match(tray.innerHTML, /Restores up to 33 HP/);
+    assert.match(tray.innerHTML, /Deals 4 per skull \+ 1 per other tile to each outlaw/);
+    assert.match(tray.innerHTML, /Full 4×4 blast deals 20–60 per outlaw before defenses/);
+    assert.match(tray.innerHTML, /Max HP 180 × 0.12 · Power ×1.25/);
+    assert.match(tray.innerHTML, /Restores up to 27 HP/);
     assert.match(tray.innerHTML, /Next attack deals \+10 damage/);
     assert.equal(tray.innerHTML.match(/Power ×/g)?.length, 4);
     const enemy = state.enemies[0];
-    enemy.abilities = [createAbility('fan_hammer_tonic')];
-    state.enemyPowerBonuses.dynamite = 0.15;
+    enemy.abilities = [createAbility('fan_hammer')];
     renderEnemies();
-    assert.ok(el['enemy-ability-row'].innerHTML.includes('DYNAMITE ×1.15'));
-    assert.doesNotMatch(el['enemy-ability-row'].innerHTML, /Power ×/);
+    assert.ok(el['enemy-ability-row'].innerHTML.includes('3 damage per captured skull'));
+    assert.doesNotMatch(el['enemy-ability-row'].innerHTML, /Power ×|support/i);
   });
 });
 
@@ -469,4 +433,134 @@ test('skull feedback carries the same unrounded size and combo factors as the hi
   assert.deepEqual(calculateSkullHit(18, 3), { atk: 18, sizeMult: 1, comboMult: 1, damage: 18 });
   assert.deepEqual(calculateSkullHit(30, 4, 2), { atk: 30, sizeMult: 1.45, comboMult: 1.2, damage: 43.5 * 1.2 });
   assert.equal(calculateSkullHit(18, 6).sizeMult, 1.9);
+});
+
+test('top HUD gold wallet and X/25 tooltip stay live across matches, blasts, cap, rerolls, reload and reset', async () => {
+  await withMockHudDom(async (el) => {
+    const RUN_KEY = 'deadeye_current_run';
+    const storage = new Map<string, string>();
+    let runWrites = 0;
+    const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, value: string) => {
+            if (key === RUN_KEY) runWrites++;
+            storage.set(key, value);
+          },
+          removeItem: (key: string) => storage.delete(key),
+        },
+      },
+    });
+
+    const assertWallet = (gold: number, earned: number) => {
+      assert.equal(state.gold, gold);
+      assert.equal(state.goldEarnedThisEncounter, earned);
+      assert.equal(el['gold-wallet-val'].textContent, String(gold));
+      assert.ok(
+        el['gold-wallet'].title.includes(`(${earned}/25 earned this encounter)`),
+        `expected tooltip to show ${earned}/25, got: ${el['gold-wallet'].title}`,
+      );
+    };
+
+    try {
+      state.maxLevelCap = null;
+      startNewGame();
+      assertWallet(0, 0);
+
+      // A three-gold match refills into a second three-gold match.
+      startEncounter(1);
+      assertWallet(0, 0);
+      const calm: TileType[][] = Array.from({ length: ROWS }, (_, r) =>
+        Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r * 3 + c * 2) % TILE_TYPES.length]));
+      calm[0].splice(0, 4, 'gold', 'gold', 'star', 'gold');
+      state.board = calm;
+      const refill: TileType[] = ['gold', 'gold', 'gold', 'skull', 'gold', 'tonic'];
+      const restoreRandom = installRandom(source => {
+        const tile = source === 'board' ? refill.shift() : undefined;
+        return tile ? (TILE_TYPES.indexOf(tile) + 0.5) / TILE_TYPES.length : Math.random();
+      });
+      try {
+        await attemptSwap(0, 2, 0, 3);
+        assertWallet(6, 6);
+      } finally {
+        restoreRandom();
+      }
+
+      // Dynamite 4x4 capture awards only the remaining 3 gold up to the 25 cap.
+      state.turn = 'player';
+      state.enemies.forEach(e => { e.hp = e.maxHp = 500; });
+      state.gold = 22;
+      state.goldEarnedThisEncounter = 22;
+      state.hero.abilities = [createAbility('fan_hammer')];
+      state.hero.abilities[0].current = 16;
+      state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
+      renderTopHUD();
+      assertWallet(22, 22);
+      await fireReadyAbilities();
+      assertWallet(25, 25);
+
+      // Further captures at the cap neither add gold nor corrupt the tooltip.
+      state.turn = 'player';
+      state.hero.abilities[0].current = 16;
+      state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
+      await fireReadyAbilities();
+      assertWallet(25, 25);
+
+      // Enemy captures pay nothing and leave the player HUD unchanged.
+      startEncounter(5);
+      assertWallet(25, 0);
+      state.turn = 'enemy';
+      state.enemies[0].abilities = [createAbility('fan_hammer')];
+      state.enemies[0].abilities[0].current = 16;
+      state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
+      await fireReadyAbilities();
+      assertWallet(25, 0);
+
+      // Draft reroll debits 200 -> 170 once and updates the top HUD behind the modal.
+      state.phase = 'power_draft';
+      state.isBusy = true;
+      state.enemies.forEach(e => { e.hp = 0; });
+      state.targetEnemyId = null;
+      state.gold = 200;
+      state.goldEarnedThisEncounter = 12;
+      state.powerDraftRerolls = 0;
+      state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
+      renderTopHUD();
+      assertWallet(200, 12);
+
+      const writesBeforeReroll = runWrites;
+      assert.equal(rerollPowerDraft(), true);
+      assertWallet(170, 12);
+      assert.equal(runWrites, writesBeforeReroll + 1, 'reroll persists debit, counter and offers in one save');
+      const rerolledOffers = state.pendingPowers.map(card => card.id);
+
+      // Insufficient gold cannot debit again or write another checkpoint.
+      state.gold = 20;
+      renderTopHUD();
+      const writesBeforeReject = runWrites;
+      assert.equal(rerollPowerDraft(), false);
+      assertWallet(20, 12);
+      assert.equal(runWrites, writesBeforeReject);
+
+      // Reload restores the exact rerolled wallet, offers and counter without extra writes.
+      const writesBeforeReload = runWrites;
+      assert.equal(bootGame(), true);
+      assert.equal(state.powerDraftRerolls, 1);
+      assert.deepEqual(state.pendingPowers.map(card => card.id), rerolledOffers);
+      assertWallet(170, 12);
+      assert.equal(runWrites, writesBeforeReload);
+
+      // Encounter entry resets the per-encounter tooltip while keeping the wallet; new run resets both.
+      startEncounter(6);
+      assertWallet(170, 0);
+      startNewGame();
+      assertWallet(0, 0);
+    } finally {
+      if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow);
+      else Reflect.deleteProperty(globalThis, 'window');
+    }
+  });
 });

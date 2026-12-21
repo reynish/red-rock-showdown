@@ -1,4 +1,4 @@
-import { createAbility, isValidDraftScreen, productivePowerSlots, rollPowerDraftChoices } from '../src/data/abilities';
+import { createAbility, isValidDraftScreen, legalPowerSlots, rollPowerDraftChoices } from '../src/data/abilities';
 import { getEncounterWave } from '../src/data/enemies';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
 import { startEncounter } from '../src/engine/combat';
@@ -122,7 +122,7 @@ export async function comparePairedBossPicks(
           }
           const picked = createAbility(id);
           const tray = state.hero.abilities;
-          const slot = productivePowerSlots(tray, picked)[0];
+          const slot = legalPowerSlots(tray, picked.color)[0];
           slots.push(slot);
           if (slot === undefined || tray.some(c => c.id === id)) {
             stats.invalid++;

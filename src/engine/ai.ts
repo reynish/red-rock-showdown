@@ -5,8 +5,6 @@ import { state } from './state';
 export function pickBestEnemyMove(moves: CandidateMove[]): CandidateMove {
   const living = state.enemies.filter(enemy => enemy.hp > 0);
   const cards = living.flatMap(enemy => enemy.abilities.map(card => ({ enemy, card })));
-  const directColors = new Set(cards.filter(({ card }) => card.hasDirectEffect)
-    .map(({ card }) => card.color));
 
   let best = moves[0];
   let bestScore = -Infinity;
@@ -20,22 +18,16 @@ export function pickBestEnemyMove(moves: CandidateMove[]): CandidateMove {
     for (const { enemy, card } of cards) {
       const gain = counts[card.color] ?? 0;
       if (!gain) continue;
-      const helpsAlly = card.support && directColors.has(card.support.target);
-      const freshBoost = card.boost && !enemy.boostedCards.has(card.id);
-      if (!card.hasDirectEffect && !helpsAlly && !freshBoost) continue;
-      score += gain * (card.hasDirectEffect ? 9 : 4);
+      score += gain * 9;
       if (card.current + gain < card.max) continue;
-      if (helpsAlly) score += 8;
-      if (freshBoost) score += card.boost?.stat === 'maxHp' && enemy.hp < enemy.maxHp / 2 ? 45 : 25;
-      if (!card.hasDirectEffect) continue;
       if (card.color === 'star') {
         score += 55;
       } else if (card.color === 'cactus') {
         score += enemy.hp < enemy.maxHp * 0.7 ? 45 : 8;
       } else if (card.color === 'tonic') {
-        score += (enemy.shield === 0 ? 35 : 18) * (1 + state.enemyPowerBonuses[card.color]);
+        score += enemy.shield === 0 ? 35 : 18;
       } else {
-        score += 22 * living.length * enemy.abilityMult * (1 + state.enemyPowerBonuses[card.color]);
+        score += 22 * living.length * enemy.abilityMult;
       }
     }
     score += draw('enemy') * 2;

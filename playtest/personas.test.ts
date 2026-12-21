@@ -15,21 +15,21 @@ test('generalist keeps neutral scoring and specialists favor their gems and boun
 });
 
 test('specialists favor their direct powers when filling an open slot', () => {
-  const tray = cards('sawed_off');
+  const tray = cards('tonic_shield');
   const offers = cards('dynamite_toss', 'spur_jab', 'dust_cloak');
   assert.equal(personaDraft('Time Bomb', tray, offers).choiceIndex, 0);
   assert.equal(personaDraft('Echo Chamber', tray, offers).choiceIndex, 1);
   assert.equal(personaDraft('Survivalist', tray, offers).choiceIndex, 2);
 });
 
-test('hunter values compatible support and can keep a strong full tray', () => {
-  assert.equal(personaDraft('Synergy Hunter', cards('firecracker'),
-    cards('sawed_off_dynamite', 'dust_cloak_tonic')).choiceIndex, 0);
-  const tray = cards('dynamite_toss', 'spur_jab', 'buckshot_dynamite');
-  assert.equal(personaDraft('Synergy Hunter', tray, cards('firecracker_tonic')).choiceIndex, -1);
+test('personas prefer higher tiers of unowned colours and keep a strong full tray', () => {
+  assert.equal(personaDraft('Generalist', cards('firecracker'),
+    cards('tonic_shield', 'dust_cloak')).choiceIndex >= 0, true);
+  const tray = cards('fan_hammer', 'desperado', 'bulwark_tonic');
+  assert.equal(personaDraft('Echo Chamber', tray, cards('firecracker', 'dust_cloak', 'tonic_shield')).choiceIndex, -1);
 });
 
-test('the generalist recognizes a stat boost even without a direct effect or support', () => {
-  assert.equal(personaDraft('Generalist', cards('firecracker'),
-    cards('sawed_off_dynamite', 'spur_jab_boost_atk')).choiceIndex, 1);
+test('generalist replaces a lower-tier matching colour when offered a higher tier on a full tray', () => {
+  assert.deepEqual(personaDraft('Generalist', cards('firecracker', 'dust_cloak', 'spur_jab'),
+    cards('dynamite_toss')), { choiceIndex: 0, replaceSlotIndex: 0 });
 });

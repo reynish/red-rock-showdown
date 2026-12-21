@@ -1,4 +1,4 @@
-import { productivePowerSlots } from '../src/data/abilities';
+import { legalPowerSlots } from '../src/data/abilities';
 import { state } from '../src/engine/state';
 import { MAX_HERO_POWERS } from '../src/types';
 import type { HeadlessPlaytestSession } from './headless';
@@ -65,9 +65,9 @@ export async function act(session: HeadlessPlaytestSession, policy: DiagnosticPo
   } else if (state.phase === 'power_draft') {
     const tray = state.hero.abilities;
     const order = attack ? ['dynamite', 'star', 'tonic', 'cactus'] : ['cactus', 'tonic', 'dynamite', 'star'];
-    const value = (card: typeof tray[number]) => card.tier * 4 + Number(card.hasDirectEffect) * 5 - order.indexOf(card.color);
+    const value = (card: typeof tray[number]) => card.tier * 4 + 5 - order.indexOf(card.color);
     const choices = state.pendingPowers.flatMap((card, index) =>
-      productivePowerSlots(tray, card).map(slot => ({ index, slot, gain: value(card) - (tray[slot] ? value(tray[slot]) : 0) })));
+      legalPowerSlots(tray, card.color).map(slot => ({ index, slot, gain: value(card) - (tray[slot] ? value(tray[slot]) : 0) })));
     if (!choices.length) return false;
     const choice = best(choices, c => c.gain);
     if (tray.length === MAX_HERO_POWERS && choice.gain <= 0) session.stepDraftChoice(-1);

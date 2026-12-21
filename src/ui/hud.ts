@@ -4,7 +4,7 @@ import { SoundFX } from '../audio/sound-fx';
 import { transitionMatch } from '../engine/match';
 import { getTargetEnemy, state } from '../engine/state';
 import { enemySprite } from '../graphics/enemy-sprites';
-import { GAME_LEVEL_CAP, GOLD_PER_ENCOUNTER_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityTier, type Hero, type Enemy, type HeroAbility, type StatusEffects } from '../types';
+import { GAME_LEVEL_CAP, GOLD_PER_ENCOUNTER_CAP, MAX_HERO_POWERS, POWER_UNLOCK_INTERVAL, type AbilityColor, type AbilityTier, type Hero, type HeroAbility, type StatusEffects } from '../types';
 import { summarizeHero } from './hero-display';
 
 export function formatStatusBadges(status: StatusEffects): string {
@@ -27,6 +27,13 @@ const TIER_BADGE_CLASS: Record<AbilityTier, string> = {
   1: 'bg-amber-950/90 text-amber-200 border-amber-400/60',
   2: 'bg-sky-950/90 text-sky-200 border-sky-300/75',
   3: 'bg-purple-950/95 text-yellow-200 border-amber-300/90',
+};
+
+const ROLE_LABEL: Record<AbilityColor, string> = {
+  dynamite: 'skull-focused blast',
+  tonic: 'shield and guard',
+  cactus: 'healing',
+  star: 'status effect',
 };
 
 let openPowerCard: HTMLButtonElement | null = null;
@@ -63,6 +70,16 @@ export function initPowerDescriptions(): void {
   });
 }
 
+export function renderGoldWallet(): void {
+  if (typeof document === 'undefined') return;
+  const wallet = document.getElementById('gold-wallet-val');
+  if (wallet) wallet.textContent = String(state.gold);
+  const walletWrap = document.getElementById('gold-wallet');
+  if (walletWrap) {
+    walletWrap.title = `Gold rerolls power-draft offers (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} earned this encounter)`;
+  }
+}
+
 export function renderTopHUD(): void {
   if (typeof document === 'undefined') return;
 
@@ -72,12 +89,7 @@ export function renderTopHUD(): void {
     banner.title = `Level ${state.encounter} • Best ${state.bestEncounter}`;
   }
 
-  const wallet = document.getElementById('gold-wallet-val');
-  if (wallet) wallet.textContent = String(state.gold);
-  const walletWrap = document.getElementById('gold-wallet');
-  if (walletWrap) {
-    walletWrap.title = `Gold rerolls power-draft offers (${state.goldEarnedThisEncounter}/${GOLD_PER_ENCOUNTER_CAP} earned this encounter)`;
-  }
+  renderGoldWallet();
 
   const pips = document.getElementById('encounter-pips');
   if (pips) {
@@ -120,30 +132,16 @@ export function updateTurnBadges(): void {
 }
 
 function describePowerType(ability: HeroAbility): string {
-  return [
-    ability.color + ' charge',
-    ability.hasDirectEffect && 'direct effect',
-    ability.support && 'support for ' + ability.support.target,
-    ability.boost && 'duel boost',
-  ].filter(Boolean).join(', ');
+  return `${ability.color} charge, ${ROLE_LABEL[ability.color]}`;
 }
 
-function powerSupportLabel(ability: HeroAbility): string {
-  const labels = [];
-  if (ability.support) labels.push('→ ' + ability.support.target);
-  if (ability.boost) labels.push({ atk: 'ATK', maxHp: 'HP', defense: 'DEF', abilityMult: 'PWR' }[ability.boost.stat]);
-  return labels.length ? `<span class="ability-support" aria-hidden="true">${labels.join(' · ')}</span>` : '';
-}
-
-function powerScaling(card: HeroAbility, actor: Hero | Enemy, bonus: number): string {
+function powerScaling(card: HeroAbility, actor: Hero): string {
   const base = card.scaling;
-  if (!base) return '';
   const factors = [
     actor.abilityMult !== 1 && `Power ×${actor.abilityMult.toFixed(2)}`,
-    bonus && `${card.color.toUpperCase()} ×${(1 + bonus).toFixed(2)}`,
   ].filter(Boolean);
   const line = (label: string, amount: number, formula: string) =>
-    `<span class="block mt-1 text-xs text-cyan-200"><strong>${label.replace('%s', String(powerAmount(amount, actor.abilityMult, bonus)))}</strong>
+    `<span class="block mt-1 text-xs text-cyan-200"><strong>${label.replace('%s', String(powerAmount(amount, actor.abilityMult)))}</strong>
       <span class="block">${[formula, ...factors].join(' · ')}</span></span>`;
   if (base.healFraction !== undefined) {
     return line('Restores up to %s HP', actor.maxHp * base.healFraction, `Max HP ${actor.maxHp} × ${base.healFraction}`);
@@ -152,12 +150,17 @@ function powerScaling(card: HeroAbility, actor: Hero | Enemy, bonus: number): st
     const guard = `<span class="block mt-1 text-xs">Guard reduces the next incoming hit by ${Math.round((base.guard ?? 0) * 100)}% before shield.</span>`;
     return line('Grants %s shield', base.shield, `Base shield ${base.shield}`) + guard;
   }
-  if (base.damagePerGem !== undefined && base.blastSize) {
-    const total = base.damagePerGem * base.blastSize * base.blastSize;
-    const focus = base.blastFocus && base.blastFocus !== 'random' ? ` Favors most ${base.blastFocus} tiles.` : ' Random placement.';
-    const note = `<span class="block mt-1 text-xs">Blasts a ${base.blastSize}×${base.blastSize} area.${focus} Captures grant no charge or extra turns.</span>`;
-    return line('Deals %s damage per captured gem to each outlaw', base.damagePerGem, `Base ${base.damagePerGem} × gems`) +
-      line('Full blast deals %s per outlaw before defenses', total, `${base.blastSize * base.blastSize} gems × ${base.damagePerGem}`) + note;
+  if (base.blastSize && base.blastSkullDamage !== undefined && base.blastOtherDamage !== undefined) {
+    const size = base.blastSize;
+    const gems = size * size;
+    const minDamage = powerAmount(gems * base.blastOtherDamage, actor.abilityMult);
+    const maxDamage = powerAmount(gems * base.blastSkullDamage, actor.abilityMult);
+    const factorText = factors.length ? ` · ${factors.join(' · ')}` : '';
+    return `
+      <span class="block mt-1 text-xs text-cyan-200"><strong>Deals ${powerAmount(base.blastSkullDamage, actor.abilityMult)} per skull + ${powerAmount(base.blastOtherDamage, actor.abilityMult)} per other tile to each outlaw</strong>
+        <span class="block">${base.blastSkullDamage} / ${base.blastOtherDamage} base${factorText}</span></span>
+      <span class="block mt-1 text-xs">Full ${size}×${size} blast deals ${minDamage}–${maxDamage} per outlaw before defenses.</span>
+      <span class="block mt-1 text-xs">Blasts the most-skull ${size}×${size} area (top-left ties). Captures charge equipped colours and collect Gold once, with no skull shot or extra turns.</span>`;
   }
   if (base.strength !== undefined) {
     return line('Next attack deals +%s damage', base.strength, `Base +${base.strength}`);
@@ -166,14 +169,10 @@ function powerScaling(card: HeroAbility, actor: Hero | Enemy, bonus: number): st
     return '<span class="block mt-1 text-xs">Repeats the next attack’s damage once. Never repeats heals, shields, blasts or charge.</span>';
   }
   if (base.bleedDamage !== undefined && base.bleedAttacks) {
-    const weak = `<span class="block mt-1 text-xs">Weak reduces target damage by ${powerAmount(base.weakAmount ?? 0, actor.abilityMult, bonus)} for ${base.weakTurns} turns.</span>`;
+    const weak = `<span class="block mt-1 text-xs">Weak reduces target damage by ${powerAmount(base.weakAmount ?? 0, actor.abilityMult)} for ${base.weakTurns} turns.</span>`;
     return line('Bleed: +%s damage per attack received', base.bleedDamage, `Next ${base.bleedAttacks} attacks received`) + weak;
   }
   return '';
-}
-
-function formatBonus(bonus: number): string {
-  return String(Math.round(bonus * 10000) / 100);
 }
 
 function renderHeroBadge(id: string, text: string): void {
@@ -186,29 +185,25 @@ function renderHeroBadge(id: string, text: string): void {
 export function renderHeroHUD(): void {
   if (typeof document === 'undefined') return;
 
-  const { hp, maxHp, hpPercent, atk, shield, defense, run, match } = summarizeHero(state.hero);
+  const { hp, maxHp, hpPercent, atk, shield } = summarizeHero(state.hero);
   const hpFill = document.getElementById('hero-hp-fill');
   const hpText = document.getElementById('hero-hp-text');
   const atkVal = document.getElementById('hero-atk-val');
   const trigger = document.getElementById('btn-hero-stats');
-  const mitigation = formatBonus(defense);
+  const statusText = formatStatusBadges(state.hero.status);
 
   if (hpFill) hpFill.style.width = `${hpPercent}%`;
   if (hpText) hpText.textContent = `${hp} / ${maxHp}`;
-  if (atkVal) atkVal.textContent = String(run.atk);
-  const statusText = formatStatusBadges(state.hero.status);
-  renderHeroBadge('hero-atk-bonus', match.atk ? `+${match.atk}` : '');
+  if (atkVal) atkVal.textContent = String(atk);
   renderHeroBadge('hero-shield-badge', shield > 0 ? `Shield ${shield}` : '');
-  renderHeroBadge('hero-mitigation-badge', defense > 0 ? `DMG −${mitigation}%` : '');
   renderHeroBadge('hero-status-badges', statusText);
 
   if (trigger) {
     const stats = [
       'Stats for The Stranger',
       `Health ${hp} of ${maxHp}`,
-      match.atk ? `Attack ${atk}, including ${match.atk} this match` : `Attack ${atk}`,
+      `Attack ${atk}`,
       shield > 0 && `Shield ${shield}`,
-      defense > 0 && `${mitigation}% damage reduction`,
       statusText,
     ];
     trigger.setAttribute('aria-label', stats.filter(Boolean).join('. '));
@@ -233,15 +228,12 @@ export function renderAbilityTray(): void {
     const pct = Math.min(100, (ab.current / ab.max) * 100);
     const tierLabel = TIER_ROMAN[ab.tier];
     const tierCls = TIER_BADGE_CLASS[ab.tier];
-    const bonus = state.hero.powerBonuses[ab.color];
-    const trayName = ab.directName ?? (ab.support ? 'Support' : 'Boost');
     const summary = describePowerType(ab);
 
     return `
       <button type="button" id="ability-card-${ab.id}" aria-label="${ab.name}, ${tierLabel}, ${summary}, ${ab.current} of ${ab.max} gems" aria-expanded="false" aria-controls="power-description"
               class="ability-card rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1.5 flex flex-col items-center justify-between shadow-lg">
-        <span class="ability-name text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${trayName}</span>
-        ${powerSupportLabel(ab)}
+        <span class="ability-name text-[10px] sm:text-[11px] font-western text-amber-100 comic-stroke-sm truncate w-full text-center mt-0.5">${ab.name}</span>
         <span class="ability-icon my-1 flex items-center justify-center" aria-hidden="true">${ab.icon}</span>
         <span class="ability-charge" aria-hidden="true">
           <span class="ability-charge-gem">${TILE_SVG[ab.color]}</span>${ab.current}/${ab.max}
@@ -257,8 +249,7 @@ export function renderAbilityTray(): void {
           <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/90 mb-1">
             Fires automatically at ${ab.max} ${ab.color} gems
           </span>
-          ${powerScaling(ab, state.hero, bonus)}
-          <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.heroEffectNotes} ${state.hero.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
+          ${powerScaling(ab, state.hero)}
         </span>
       </button>
     `;
@@ -272,15 +263,6 @@ export function renderEnemies(): void {
   if (!stage) return;
 
   const target = getTargetEnemy();
-  const teamBonuses = document.getElementById('enemy-power-bonuses');
-  if (teamBonuses) {
-    const bonuses = Object.entries(state.enemyPowerBonuses)
-      .filter(([, bonus]) => bonus > 0)
-      .map(([color, bonus]) => `${color} +${formatBonus(bonus)}%`);
-    teamBonuses.textContent = bonuses.length ? `Team · ${bonuses.join(' · ')}` : '';
-    teamBonuses.hidden = bonuses.length === 0;
-  }
-
   const shieldBadge = document.getElementById('enemy-shield-badge');
   if (shieldBadge) {
     const shield = target?.shield ?? 0;
@@ -338,22 +320,19 @@ export function renderEnemies(): void {
         abRow.innerHTML = target.abilities
           .map((ab) => {
             const pct = Math.min(100, (ab.current / ab.max) * 100);
-            const bonus = state.enemyPowerBonuses[ab.color];
             return `
               <button type="button" aria-label="${ab.name}, ${TIER_ROMAN[ab.tier]}, ${describePowerType(ab)}, ${ab.current} of ${ab.max} gems"
                       aria-expanded="false" aria-controls="power-description"
                       class="ability-card w-16 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} p-1 flex flex-col items-center shadow-md">
                 <span class="ability-icon text-lg leading-none my-0.5" aria-hidden="true">${ab.icon}</span>
                 <span class="enemy-power-tier">${TIER_ROMAN[ab.tier]}</span>
-                ${powerSupportLabel(ab)}
                 <span class="block w-full h-1.5 bg-[#1a110b] rounded-full overflow-hidden">
                   <span class="block h-full ${ab.barClass} transition-all duration-300" style="width:${pct}%"></span>
                 </span>
                 <span class="card-tooltip" aria-hidden="true">
                   <span class="block font-western text-xs text-rose-300 mb-0.5">${ab.name}</span>
                   <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/85 mb-0.5">⚡ ${ab.max} ${ab.color.toUpperCase()} GEMS</span>
-                  ${powerScaling(ab, target, bonus)}
-                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.enemyEffectNotes} ${target.boostedCards.has(ab.id) ? "Boost active." : ""}</span>
+                  <span class="block text-[11px] font-sans text-amber-100 leading-snug">${ab.enemyDesc}</span>
                 </span>
               </button>
             `;
