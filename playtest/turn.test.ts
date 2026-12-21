@@ -163,6 +163,7 @@ test('SETTLED consumes either extra source, keeps the side, and writes AP even a
     assert.deepEqual(decision.operations, [
       { kind: 'write', type: 'pendingExtraTurn', value: false },
       { kind: 'write', type: 'ap', value: 2 },
+      { kind: 'write', type: 'tickRegen', side: 'player' },
       { kind: 'effect', type: 'extraTurn' },
     ]);
   }
@@ -175,6 +176,7 @@ test('SETTLED consumes either extra source, keeps the side, and writes AP even a
   assert.deepEqual(saturated.operations, [
     { kind: 'write', type: 'pendingExtraTurn', value: false },
     { kind: 'write', type: 'ap', value: MAX_TURN_AP },
+    { kind: 'write', type: 'tickRegen', side: 'enemy' },
     { kind: 'effect', type: 'extraTurn' },
   ]);
 });
@@ -191,6 +193,7 @@ test('SETTLED without extras switches sides and assigns AP 1', () => {
     assert.deepEqual(decision.operations, [
       { kind: 'write', type: 'tickWeak', side },
       { kind: 'write', type: 'turn', value: expected },
+      { kind: 'write', type: 'tickRegen', side: expected },
       { kind: 'write', type: 'ap', value: 1 },
       { kind: 'effect', type: 'switchTurn' },
     ]);

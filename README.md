@@ -97,33 +97,36 @@ Checkpoints (version 4 on disk) are written on match entry, settled player contr
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Boot : page load
-    Boot --> Active : BOOT with valid current-schema and same-release save / assign candidate, update BEST if higher, reopen draft if any
-    Boot --> Active : BOOT missing, invalid, unversioned or incompatible save / fresh level 1
-    state Active {
-        [*] --> Combat
-        Combat --> BountyDraft : stage routes non-final win below cap
-        Combat --> PowerDraft : stage routes fifth-level win below cap
-        BountyDraft --> Combat : valid PICK_BOUNTY / enter next level
-        PowerDraft --> Combat : valid PICK_POWER / enter next level
-    }
-    Combat --> Preset : START_PLAYTEST [idle] / suspend campaign and seed fight
-    Preset --> Preset : START_PLAYTEST [idle] / switch build or seed
-    Preset --> Result : CHECK won or lost / clear effects, lock, local result only
-    Result --> Preset : replay or START_PLAYTEST / reset board and turn
-    Preset --> Combat : EXIT_PLAYTEST / resume suspended run
-    Result --> Combat : EXIT_PLAYTEST / resume suspended run
-    Active --> ResetConfirm : REQUEST_RESET [phase is combat and not busy]
-    ResetConfirm --> Active : CANCEL_RESET / keep current run
-    ResetConfirm --> Active : CONFIRM_RESET [phase is combat and not busy] / fresh level 1, no score
-    Active --> Active : NEW_RUN / fresh level 1, no score
-    Active --> Victory : MATCH_ENDED won [phase is combat and encounter at least effective cap]
-    Active --> Defeat : MATCH_ENDED lost [phase is combat and hero HP is 0 or less]
-    Victory --> Active : PLAY_AGAIN [phase is victory] / fresh level 1
-    Defeat --> Active : PLAY_AGAIN [phase is defeat] / fresh level 1
-    note right of Active
-        PAGE_SHOW [persisted and not ended] announces restore.
-        Fresh runs keep BEST, maxLevelCap, instantMode and speedMult.
+    [*] --> Boot
+    Boot --> Combat : BOOT fresh or restored combat
+    Boot --> BountyDraft : BOOT saved bounty
+    Boot --> PowerDraft : BOOT saved powers and rerolls
+    Combat --> BountyDraft : non-fifth clear below cap
+    Combat --> PowerDraft : fifth clear below cap
+    BountyDraft --> Combat : valid PICK_BOUNTY
+    PowerDraft --> Combat : valid PICK_POWER
+    Combat --> Preset : START_PLAYTEST [idle] / suspend run
+    Preset --> Result : CHECK won or lost
+    Result --> Preset : START_PLAYTEST
+    Preset --> Combat : EXIT_PLAYTEST / resume
+    Result --> Combat : EXIT_PLAYTEST / resume
+    Combat --> ResetConfirm : REQUEST_RESET [idle]
+    ResetConfirm --> Combat : CANCEL_RESET / keep run
+    ResetConfirm --> Combat : CONFIRM_RESET [idle] / fresh
+    Combat --> Victory : MATCH_ENDED won at effective cap
+    Combat --> Defeat : MATCH_ENDED lost
+    Victory --> Combat : PLAY_AGAIN / fresh
+    Defeat --> Combat : PLAY_AGAIN / fresh
+    note right of Boot
+        Resume requires valid schema and release, otherwise start at level 1.
+        Restore updates BEST if higher. NEW_RUN starts fresh from any phase.
+        PAGE_SHOW announces persisted active campaign restores.
+    end note
+    note right of Result
+        START_PLAYTEST can also replace an idle preset.
+        Clear duel effects and lock on win or loss.
+        No stage advancement, save, score or analytics.
+        Exit restores the suspended run and its random source.
     end note
     note right of Victory
         Deletes run save and shows end modal.
@@ -141,7 +144,6 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> Playing : ENTER [integer encounter 1 to 100] / clear duel effects, set stage, save BEST if higher, enter match and save
-    Playing --> Playing : CHECK continue
     Playing --> AwaitBounty : CHECK won [below effective cap and not fifth level] / lock, clear shields and unused statuses, victory sound, save BEST, roll 3 bounties, save
     Playing --> AwaitPower : CHECK won [below effective cap and fifth level] / lock, clear shields and unused statuses, victory sound, save BEST, reset rerolls, roll 3 distinct unowned powers, save
     Playing --> Ended : CHECK won [encounter at least effective cap] / lock, clear shields and unused statuses, save BEST, no offers
@@ -151,8 +153,11 @@ stateDiagram-v2
     AwaitPower --> Playing : PICK_POWER keep [encounter below 100, choice -1 and 3 powers equipped] / heal 35%, +3 ATK, lv + 1, enter next level
     AwaitPower --> AwaitPower : REROLL_POWER [gold >= price and changed valid screen] / debit gold, increment rerolls, set offers, save
     AwaitBounty --> AwaitBounty : invalid pick / ignored, same offers
-    AwaitPower --> AwaitPower : invalid pick, insufficient gold, unchanged offers or CANCEL_REPLACEMENT / ignored, no charge
+    note right of AwaitPower
+        Invalid pick, insufficient gold, unchanged offers or CANCEL_REPLACEMENT leave offers and gold intact.
+    end note
     note right of Playing
+        CHECK continue keeps Playing without writes.
         Preset matches bypass stage entry and settlement.
         Stage is ceil(encounter / 5), stages 1 to 20.
         CHECK outside combat stops with no writes.
@@ -165,17 +170,16 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> Fighting : ENTER / reset phase, player side, AP 1, extra flag, lock, selection, offers, hero shield, charge and encounter gold counter, spawn wave, focus first living enemy, init board
-    Fighting --> Fighting : CHECK continue [hero alive and any enemy alive]
-    Fighting --> Fighting : TARGET [combat and target enemy alive] / set focus, render enemies, no save
     Fighting --> Won : CHECK won [hero alive and all enemies dead] / expire duel effects
     Fighting --> Lost : CHECK lost [hero HP is 0 or less, wins simultaneous KO]
     Won --> [*]
     Lost --> [*]
     note right of Fighting
+        CHECK continues while hero and any enemy live.
         Preset wins and losses go directly to local results.
         Fighting is derived from GameState.phase === combat.
         CHECK outside combat stops resolution with no writes or repeated outcome.
-        TARGET is allowed while busy and never changes turn or AP.
+        TARGET keeps Fighting and focuses a living foe even while busy, renders enemies and never saves or changes turn or AP.
         Death retargets the first living enemy, or null when all are dead.
     end note
 ```
@@ -188,12 +192,14 @@ stateDiagram-v2
     PlayerReady --> SwapAnimating : SWAP [combat, player side, not busy, integer in-bounds adjacent cells] / lock, clear selection, swap and animate
     SwapAnimating --> PlayerReady : VALIDATED invalid / invalid FX, reverse swap, unlock, no turn, AI or save
     SwapAnimating --> Clearing : VALIDATED valid / combo 0, earnedExtraTurn false
-    Clearing --> Clearing : CLEAR [matches found] / combo + 1, latch 4+ or intersection extra, skulls, player gold capped at 25, active-side charge, refill, check match
-    Clearing --> Casting : EMPTY [no matches]
+    Clearing --> Clearing : CLEAR
+    Clearing --> Casting : EMPTY
     Casting --> Clearing : NEW_MATCHES [power or blast refill created matches] / fresh combo and earnedExtraTurn, keep pendingExtraTurn
     Casting --> Handoff : SETTLED [earnedExtraTurn or pendingExtraTurn] / keep side, consume flag, write AP capped at 4, tick Regeneration
     Casting --> Handoff : SETTLED [no extra source] / tick Weak on outgoing side, switch side, tick Regeneration, AP 1
     note right of Casting
+        CLEAR resolves matches, combo, extra turns, skulls, gold, charge and refill.
+        EMPTY means no matches remain.
         Each ready card fires once per pass. Blast captures charge the active
         side's eligible colours and pay player gold once (capped); newly
         readied cards fire in the next pass.

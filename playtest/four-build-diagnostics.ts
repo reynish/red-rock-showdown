@@ -7,7 +7,7 @@ import { act, type DiagnosticPolicy } from './diagnostic-policy';
 import { seedCampaign } from './random';
 import type { PlaytestSetup } from '../src/types';
 
-type Trial = PlaytestSetup & { swap?: string; slow?: boolean; late?: boolean };
+type Trial = PlaytestSetup & { swap?: string; slow?: boolean; late?: boolean; solo?: string; fixture?: string };
 const session = new HeadlessPlaytestSession({ omitObservation: true, maxLevel: 25, moveOrdering: 'board' });
 const runs = Number(process.argv[3] ?? 30);
 const seed = 30030;
@@ -18,6 +18,21 @@ async function measure(policy: DiagnosticPolicy, index: number, reroll: boolean,
   if (trial) {
     const { startPlaytest } = await import('../src/engine/combat');
     if (!startPlaytest(trial)) throw Error('Preset rejected');
+    if (trial.fixture === 'late') {
+      const { getEncounterWave, makeEnemy } = await import('../src/data/enemies');
+      state.encounter = state.hero.lv = 60;
+      state.stage = 12;
+      state.hero.atk = 60;
+      state.hero.hp = state.hero.maxHp = 600;
+      state.enemies = getEncounterWave(60).map(key => makeEnemy(key, 60));
+      state.targetEnemyId = state.enemies[0].id;
+    }
+    if (trial.fixture === 'wounded') state.hero.hp = 117;
+    if (trial.fixture === 'shielded') state.enemies[0].shield = 40;
+    if (trial.solo) {
+      state.enemies = state.enemies.slice(0, 1);
+      state.hero.abilities = [trial.solo, 'shield_t3', 'strength_t3'].map(createAbility);
+    }
     if (trial.swap) {
       const card = createAbility(trial.swap);
       const slot = state.hero.abilities.findIndex(c => c.color === card.color);
@@ -96,6 +111,23 @@ for (const policy of ['lethal-first', 'survival-first'] as const) {
   for (let i = 0; i < runs; i++) {
     if (process.argv[2] === 'campaign') {
       for (const reroll of [false, true]) await measure(policy, i, reroll);
+    } else if (process.argv[2] === 'fixtures') {
+      const groups = {
+        late: ['chain_reaction_t3', 'skull_explosion_t3', 'dynamite_t3'],
+        wounded: ['heal_t3', 'shield_t3', 'regeneration_t3', 'guard_t3'],
+        shielded: ['snap_shot_t3', 'deadeye_t3', 'high_noon_t3'],
+      };
+      for (const [fixture, cards] of Object.entries(groups)) {
+        for (const swap of cards) await measure(policy, i, false, {
+          build: 'survivor', seed: seed + i, kind: 'boss', tier: 3, fixture, swap,
+        });
+      }
+    } else if (process.argv[2] === 'solo') {
+      for (const solo of ['snap_shot_t3', 'chain_reaction_t3', 'dynamite_t3', 'skull_explosion_t3']) {
+        const trial = { build: 'demolitionist', kind: 'boss', tier: 3, seed: seed + i, solo } as const;
+        await measure(policy, i, false, trial);
+        if (solo === 'chain_reaction_t3') await measure(policy, i, false, { ...trial, slow: true });
+      }
     } else {
       const base = { seed: seed + i, tier: 2, kind: 'boss', build: 'gunslinger' } as const;
       for (const build of ['gunslinger', 'survivor', 'tactician', 'demolitionist'] as const) {

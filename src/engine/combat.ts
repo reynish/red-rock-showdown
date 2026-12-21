@@ -433,7 +433,9 @@ async function applyTurnOperations(
           break;
         case 'turn':
           state.turn = op.value;
-          tickRegen(op.value);
+          break;
+        case 'tickRegen':
+          tickRegen(op.side);
           break;
         case 'ap':
           state.ap = op.value;
@@ -472,7 +474,6 @@ async function applyTurnOperations(
         SoundFX.extraTurn();
         showCallout('+1 EXTRA TURN!', 'text-amber-300');
         updateTurnBadges();
-        tickRegen(state.turn);
         await wait(550);
         break;
       case 'switchTurn':
@@ -771,8 +772,7 @@ export function exitPlaytest(): void {
 function rerunPlaytest(nextSeed?: number): void {
   if (!state.playtest) return;
   const setup = nextSeed === undefined ? state.playtest : { ...state.playtest, seed: nextSeed };
-  resetTurnAuthority();
-  startPlaytestEncounter(setup);
+  startPlaytest(setup);
 }
 
 function applyFreshRun(event: { type: 'NEW_RUN' | 'PLAY_AGAIN' | 'CONFIRM_RESET' }): void {

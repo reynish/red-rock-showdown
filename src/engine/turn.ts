@@ -60,6 +60,7 @@ export type TurnWrite =
   | { type: 'turn'; value: TurnSide }
   | { type: 'ap'; value: number }
   | { type: 'pendingExtraTurn'; value: boolean }
+  | { type: 'tickRegen'; side: TurnSide }
   | { type: 'tickWeak'; side: TurnSide };
 
 export type TurnEffect =
@@ -197,6 +198,7 @@ export function transitionTurn(current: TurnState, event: TurnEvent): TurnTransi
             write({ type: 'pendingExtraTurn', value: false }),
             // Written even at MAX_TURN_AP so turn/AP observers see each extra move.
             write({ type: 'ap', value: Math.min(MAX_TURN_AP, event.ap + 1) }),
+            write({ type: 'tickRegen', side: event.side }),
             effect({ type: 'extraTurn' }),
           ],
         };
@@ -208,6 +210,7 @@ export function transitionTurn(current: TurnState, event: TurnEvent): TurnTransi
         operations: [
           write({ type: 'tickWeak', side: event.side }),
           write({ type: 'turn', value: side }),
+          write({ type: 'tickRegen', side }),
           write({ type: 'ap', value: 1 }),
           effect({ type: 'switchTurn' }),
         ],
