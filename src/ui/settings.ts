@@ -1,5 +1,5 @@
 import { SoundFX } from '../audio/sound-fx';
-import { startPlaytest } from '../engine/combat';
+import { exitPlaytest, startPlaytest } from '../engine/combat';
 import { transitionRun } from '../engine/run';
 import { state } from '../engine/state';
 import { hideModal, openModal, showFieldGuide, showPlaytestChooser } from './modals';
@@ -69,7 +69,7 @@ function showSettings(onReset: () => void): void {
         <span class="ml-auto flex items-center gap-1 text-xs text-fuchsia-200">#30 ${icon('m9 6 6 6-6 6')}</span>
       </button>
       <button id="btn-restart" type="button" class="${row} mt-2 text-rose-200">
-        ${icon('M3 4v6h6 M3 10a9 9 0 1 1 2 8')} Reset game
+        ${icon('M3 4v6h6 M3 10a9 9 0 1 1 2 8')} ${state.playtest ? 'Exit playtest' : 'Reset game'}
       </button>
       <p id="reset-status" role="status" class="text-center text-sm empty:hidden"></p>
     </div>`, true);
@@ -78,6 +78,10 @@ function showSettings(onReset: () => void): void {
   content.querySelector('#btn-close-settings')?.addEventListener('click', hideModal);
   content.querySelector('#btn-guide')?.addEventListener('click', showFieldGuide);
   content.querySelector('#btn-playtest')?.addEventListener('click', () => {
+    if (state.isBusy) {
+      content.querySelector('#reset-status')!.textContent = 'Try again when your turn starts.';
+      return;
+    }
     showPlaytestChooser(startPlaytest);
   });
   content.querySelector('#btn-mute')?.addEventListener('click', function (this: Element) {
@@ -88,6 +92,11 @@ function showSettings(onReset: () => void): void {
     this.setAttribute('aria-checked', String(state.speedMult === 2));
   });
   content.querySelector('#btn-restart')?.addEventListener('click', () => {
+    if (state.playtest) {
+      hideModal();
+      exitPlaytest();
+      return;
+    }
     const step = transitionRun(state, { type: 'REQUEST_RESET' });
     const status = content.querySelector('#reset-status')!;
     if (step.kind === 'ignored') {

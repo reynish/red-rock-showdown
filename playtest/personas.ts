@@ -29,7 +29,7 @@ export function gemBonus(persona: Persona, color: AbilityColor, enemies: number)
     case 'Synergy Hunter': return ['star', 'tonic', 'dynamite'].includes(color) ? 18 : 0;
     case 'Time Bomb': return color === 'dynamite' ? 26 : color === 'star' ? 18 : 0;
     case 'Echo Chamber': return color === 'dynamite' ? 8 * enemies : color === 'star' ? 18 : 0;
-    case 'Survivalist': return color === 'cactus' || color === 'tonic' ? 24 : 0;
+    case 'Survivalist': return color === 'cactus' ? 24 : 0;
   }
 }
 
@@ -43,13 +43,13 @@ interface DraftPreferences {
 // Independent heuristic: does not read diagnostic ability scores.
 function value(persona: Persona, cards: HeroAbility[], preferences: DraftPreferences) {
   const colors = new Set(cards.map(a => a.color));
-  const hasSustain = cards.some(a => a.color === 'cactus' || a.color === 'tonic');
+  const hasSustain = cards.some(a => a.color === 'cactus');
   const preferredColor = persona === 'Time Bomb' ? 'dynamite'
     : persona === 'Echo Chamber' ? 'star'
     : persona === 'Survivalist' ? 'cactus' : undefined;
   let score = colors.size * 10 + (hasSustain ? 18 : 0);
   for (const card of cards) {
-    const defensive = card.color === 'cactus' || card.color === 'tonic';
+    const defensive = card.color === 'cactus';
     const weight = defensive ? preferences.defense ?? 1 : preferences.offense ?? 1;
     const direct = { star: 38, cactus: 34, tonic: 31, dynamite: 33 }[card.color];
     score += (direct + card.tier * 8) * weight;

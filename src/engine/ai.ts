@@ -23,11 +23,13 @@ export function pickBestEnemyMove(moves: CandidateMove[]): CandidateMove {
       if (card.color === 'star') {
         score += 55;
       } else if (card.color === 'cactus') {
-        score += enemy.hp < enemy.maxHp * 0.7 ? 45 : 8;
+        score += card.scaling.shieldFraction || card.scaling.guard
+          ? (enemy.shield ? 18 : 35)
+          : (enemy.hp < enemy.maxHp * 0.7 ? 45 : 8);
       } else if (card.color === 'tonic') {
-        score += enemy.shield === 0 ? 35 : 18;
+        score += 35 * enemy.abilityMult;
       } else {
-        score += 22 * living.length * enemy.abilityMult;
+        score += 22 * enemy.abilityMult;
       }
     }
     score += draw('enemy') * 2;

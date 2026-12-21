@@ -149,8 +149,8 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   state.turn = 'player';
   state.hero.shield = 18;
   state.hero.status.guard = 0.5;
-  state.hero.status.guardSource = 'tonic_shield';
-  state.hero.abilities = ['firecracker', 'dust_cloak'].map(createAbility);
+  state.hero.status.guardSource = 'guard_t1';
+  state.hero.abilities = ['dynamite_t1', 'heal_t1'].map(createAbility);
   state.hero.abilities[0].current = state.hero.abilities[0].max;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   await fireReadyAbilities();
@@ -158,7 +158,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.equal(state.hero.shield, 0);
   assert.equal(state.hero.status.guard, 0);
 
-  state.pendingPowers = [createAbility('dynamite_toss'), createAbility('tonic_shield'), createAbility('spur_jab')];
+  state.pendingPowers = [createAbility('dynamite_t2'), createAbility('shield_t1'), createAbility('strength_t1')];
   const offers = state.pendingPowers.map(card => card.id);
   choosePower(0, 1);
   assert.equal(state.phase, 'power_draft');
@@ -166,7 +166,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   choosePower(0);
   assert.equal(state.encounter, 6);
   assert.equal(state.stage, 2);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss', 'dust_cloak']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_t2', 'heal_t1']);
   const afterPowerBoard = structuredClone(state.board);
   const afterPowerSwap = findFirstLegalSwap();
   assert.ok(afterPowerSwap);
@@ -189,7 +189,7 @@ test('draft routing, constrained power replacement, stage crossing and cap clear
   assert.equal(state.phase, 'combat');
   assert.equal(state.maxLevelCap, 6);
   assert.equal(state.bestEncounter, best);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['firecracker']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_t1']);
 });
 
 test('uncapped defeat records one score and settings confirmation resets without scoring', async () => {
@@ -199,7 +199,7 @@ test('uncapped defeat records one score and settings confirmation resets without
   state.speedMult = 2;
   state.enemies.forEach(enemy => { enemy.hp = 500; });
   state.hero.hp = 1;
-  const enemyShot = createAbility('firecracker');
+  const enemyShot = createAbility('dynamite_t1');
   enemyShot.current = enemyShot.max;
   state.enemies[0].abilities = [enemyShot];
   state.turn = 'enemy';
@@ -384,8 +384,8 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   state.phase = 'power_draft';
   state.isBusy = true;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
-  state.hero.abilities = ['firecracker', 'dust_cloak'].map(createAbility);
-  state.pendingPowers = [createAbility('dynamite_toss'), createAbility('tonic_shield'), createAbility('spur_jab')];
+  state.hero.abilities = ['dynamite_t1', 'heal_t1'].map(createAbility);
+  state.pendingPowers = [createAbility('dynamite_t2'), createAbility('shield_t1'), createAbility('strength_t1')];
 
   const dialog = Object.assign(new EventTarget(), {
     returnValue: '', setAttribute() {}, showModal() {}, remove() {},
@@ -429,7 +429,7 @@ test('power replacement dialog cancel dispatches CANCEL_REPLACEMENT and keeps th
   dialog.dispatchEvent(new Event('close'));
   assert.equal(picked, -1);
   assert.equal(state.phase, 'power_draft');
-  assert.deepEqual(state.pendingPowers.map(card => card.id), ['dynamite_toss', 'tonic_shield', 'spur_jab']);
+  assert.deepEqual(state.pendingPowers.map(card => card.id), ['dynamite_t2', 'shield_t1', 'strength_t1']);
 });
 
 function installControlledTimers(t: test.TestContext) {
@@ -543,7 +543,7 @@ test('stale async chain cannot mutate a fresh run after startNewGame mid-clear o
   startNewGame();
   state.instantMode = false;
   state.enemies[0].hp = state.enemies[0].maxHp = 5000;
-  state.hero.abilities = [createAbility('firecracker')];
+  state.hero.abilities = [createAbility('dynamite_t1')];
   state.hero.abilities[0].current = 7;
   state.board = calmBoard();
   state.board[0].splice(0, 4, 'gold', 'gold', 'star', 'gold');

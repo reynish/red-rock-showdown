@@ -61,12 +61,12 @@ function report(event: 'game_open' | 'post_score', params: Record<string, string
 }
 
 export function reportGameOpen(run: GameState, resumed: boolean): void {
-  if (!page || run.instantMode || run.maxLevelCap !== null) return;
+  if (!page || run.playtest || run.instantMode || run.maxLevelCap !== null) return;
   report('game_open', { run_start: resumed ? 'resumed' : 'fresh' });
 }
 
 export function reportRunEnd(run: GameState): void {
-  if (!page || run.instantMode || run.maxLevelCap !== null || reportedHero === run.hero) return;
+  if (!page || run.playtest || run.instantMode || run.maxLevelCap !== null || reportedHero === run.hero) return;
   if (run.phase !== 'defeat' && !(run.phase === 'victory' && run.encounter === GAME_LEVEL_CAP)) return;
 
   // startNewGame creates a fresh hero, including after a same-score replay.

@@ -41,11 +41,9 @@ export const TILE_SVG: Record<TileType, string> = {
     <svg viewBox="0 0 64 64" class="w-[88%] h-[88%] drop-shadow-[0_2px_2px_rgba(0,0,0,0.75)]">
       <rect x="6" y="6" width="52" height="52" rx="11" fill="#2563eb" stroke="#1a110b" stroke-width="3.5"/>
       <rect x="12" y="12" width="40" height="40" rx="7" fill="#3b82f6" opacity="0.65"/>
-      <g transform="rotate(28 32 32)" stroke="#1a110b" stroke-width="2.5">
-        <rect x="27" y="14" width="10" height="7" rx="2" fill="#d97706"/>
-        <path d="M27 21 L22 30 L22 46 Q22 50 26 50 L38 50 Q42 50 42 46 L42 30 L37 21 Z" fill="#93c5fd"/>
-        <path d="M24 36 L40 36 L40 46 Q40 48 38 48 L26 48 Q24 48 24 46 Z" fill="#f59e0b" stroke="none"/>
-      </g>
+      <circle cx="32" cy="32" r="15" fill="#172554" stroke="#fef3c7" stroke-width="4"/>
+      <path d="M32 10v14m0 16v14M10 32h14m16 0h14" stroke="#fef3c7" stroke-width="4"/>
+      <circle cx="32" cy="32" r="4" fill="#fbbf24"/>
     </svg>`,
   cactus: `
     <svg viewBox="0 0 64 64" class="w-[90%] h-[90%] drop-shadow-[0_2px_2px_rgba(0,0,0,0.75)]">

@@ -25,22 +25,22 @@ function reload() {
   Object.assign(state, restored);
 }
 
-test('v3 checkpoints retain charge, target, statuses and both sides’ core powers across reload', async () => {
+test('v4 checkpoints retain charge, target, statuses and both sides’ core powers across reload', async () => {
   startEncounter(66);
   state.hero.lv = 66;
-  state.hero.abilities.push(createAbility('dust_cloak'), createAbility('tonic_shield'));
+  state.hero.abilities.push(createAbility('snap_shot_t1'), createAbility('shield_t1'));
   state.hero.abilities[0].current = 4;
   state.hero.abilities[2].current = 7;
   state.hero.bountyHealPct = 35;
   state.hero.shield = 80;
   state.hero.status.guard = 0.5;
-  state.hero.status.guardSource = 'tonic_shield';
-  state.hero.status.strength = 8;
-  state.hero.status.strengthSource = 'spur_jab';
+  state.hero.status.guardSource = 'guard_t1';
+  state.hero.status.strength = 0.5;
+  state.hero.status.strengthSource = 'strength_t1';
   state.gold = 65;
   state.goldEarnedThisEncounter = 12;
   const hunter = state.enemies[1];
-  hunter.abilities = [createAbility('bulwark_tonic'), createAbility('desperado')];
+  hunter.abilities = [createAbility('shield_t3'), createAbility('bleed_t1')];
   hunter.abilities[0].current = 3;
   hunter.abilities[1].current = 15;
   state.targetEnemyId = hunter.id;
@@ -55,7 +55,7 @@ test('v3 checkpoints retain charge, target, statuses and both sides’ core powe
   assert.equal(state.hero.bountyHealPct, 35);
   assert.equal(state.hero.shield, 80);
   assert.equal(state.hero.status.guard, 0.5);
-  assert.equal(state.hero.status.strength, 8);
+  assert.equal(state.hero.status.strength, 0.5);
   assert.equal(state.gold, 65);
   assert.equal(state.goldEarnedThisEncounter, 12);
   assert.equal(state.targetEnemyId, hunter.id);
@@ -68,8 +68,8 @@ test('v3 checkpoints retain charge, target, statuses and both sides’ core powe
   state.board = Array.from({ length: 7 }, (_, r) =>
     Array.from({ length: 8 }, (_, c) => (['skull', 'gold', 'cactus', 'star', 'tonic', 'dynamite'] as const)[(r * 3 + c * 2) % 6]));
   await state.hero.abilities[0].execute();
-  assert.equal(state.enemies[0].hp, state.enemies[0].maxHp - 14, 'first target takes 1 skull (3) + 3 other tiles (3) + 8 restored Strength');
-  assert.equal(restored.hp, 500 - 6, 'later targets take 6 after Strength is consumed by the first hit');
+  assert.equal(state.enemies[0].hp, state.enemies[0].maxHp - 8, 'first target takes 5.4 blast -> 8 with restored 50% Strength');
+  assert.equal(restored.hp, 500 - 8, 'Strength applies to all targets of the same attack');
   clearDuelEffects();
   assert.equal(state.hero.shield, 0);
   assert.equal(state.hero.status.strength, 0);
@@ -99,7 +99,7 @@ test('power drafts preserve the exact offer order and working card effects', asy
   state.isBusy = true;
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   state.targetEnemyId = null;
-  const ids = ['dust_cloak', 'tonic_shield', 'spur_jab'];
+  const ids = ['snap_shot_t1', 'shield_t1', 'strength_t1'];
   state.pendingPowers = ids.map(createAbility);
   state.gold = 80;
   state.powerDraftRerolls = 1;
@@ -109,14 +109,14 @@ test('power drafts preserve the exact offer order and working card effects', asy
   assert.equal(state.gold, 80);
   assert.equal(state.powerDraftRerolls, 1);
   await state.pendingPowers[1].execute();
-  assert.equal(state.hero.shield, 18);
-  assert.equal(state.hero.status.guard, 0.5);
+  assert.equal(state.hero.shield, Math.round(180 * 0.05));
+  assert.equal(state.hero.status.guard, 0);
 });
 
 test('schema v2 saves, legacy boost/shotgun IDs, corrupt or incompatible checkpoints are rejected intact', () => {
   const raw = encodeCheckpoint(state);
   const saved = JSON.parse(raw);
-  assert.equal(saved.version, 3);
+  assert.equal(saved.version, 4);
   for (const invalid of [
     '{', 'null', '{}',
     JSON.stringify({ ...saved, version: 2, hero: { ...saved.hero, boostedCards: [], powerBonuses: {} } }),

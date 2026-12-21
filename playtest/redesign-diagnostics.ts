@@ -1,25 +1,16 @@
-import { createAbility, getAllAbilities } from '../src/data/abilities';
+import { getAllAbilities } from '../src/data/abilities';
 import { runBatchSimulation } from './headless';
 import { scoreAbility } from './ability-score';
 import { comparePairedBossPicks } from './paired-diagnostics';
 import { pairedStats } from './paired-stats';
 
-const BASE_IDS = [
-  'firecracker', 'dynamite_toss', 'fan_hammer',
-  'tonic_shield', 'barrier_tonic', 'bulwark_tonic',
-  'dust_cloak', 'cover', 'ironclad_grit',
-  'spur_jab', 'quickdraw', 'desperado',
-];
-
-console.log('# Ability Redesign Diagnostics (heuristic only — not model playtests)\n');
-console.log('## 1. Expected useful effect per charge gem (starting hypotheses)\n');
-console.log('| Card | Tier | Color | Cost | Solo dmg | Pack dmg (x2.5) | Prevention | Healing | Useful/gem (pack) |');
-console.log('|---|---:|---|---:|---:|---:|---:|---:|---:|');
-for (const id of BASE_IDS) {
-  const card = createAbility(id);
-  const solo = scoreAbility(card, { opponents: 1 });
-  const pack = scoreAbility(card, { opponents: 2.5 });
-  console.log(`| ${card.name} (\`${id}\`) | ${card.tier} | ${card.color} | ${card.max} | ${solo.expectedDamage} | ${pack.expectedDamage} | ${pack.expectedPrevention} | ${pack.expectedHealing} | ${pack.usefulPerGem} |`);
+console.log('# Four-Build Playtest Diagnostics (heuristic only — not model playtests)\n');
+console.log('## 1. Designer scores per the #30 assumption table (Short/Pack/Boss)\n');
+console.log('| Card | Tier | Color | Cost | Short | Pack | Boss | Avg |');
+console.log('|---|---:|---|---:|---:|---:|---:|---:|');
+for (const card of getAllAbilities()) {
+  const score = scoreAbility(card);
+  console.log(`| ${card.name} (\`${card.id}\`) | ${card.tier} | ${card.color} | ${card.max} | ${score.short} | ${score.pack} | ${score.boss} | ${score.avg} |`);
 }
 
 const seed = 28028;
@@ -57,15 +48,14 @@ for (const scenario of ['solo', 'pack', 'progression'] as const) {
   if (section !== 'all' && section !== scenario) continue;
   for (const policy of ['lethal-first', 'survival-first'] as const) {
     const comparisons: [number, string, string, string][] = [
-      [15, 'fan_hammer', 'bulwark_tonic', 'spur_jab'],
-      [15, 'desperado', 'ironclad_grit', 'firecracker'],
+      [15, 'chain_reaction_t3', 'snap_shot_t3', 'bleed_t1'],
+      [15, 'dynamite_t3', 'shield_t3', 'strength_t1'],
     ];
     if (scenario === 'pack') comparisons.push(
-      [5, 'tonic_shield', 'tonic_shield', 'firecracker'],
-      [5, 'tonic_shield', 'spur_jab', 'firecracker'],
-      [5, 'dust_cloak', 'tonic_shield', 'firecracker'],
-      [10, 'dynamite_toss', 'barrier_tonic', 'spur_jab'],
-      [10, 'quickdraw', 'cover', 'firecracker'],
+      [5, 'heal_t1', 'shield_t1', 'dynamite_t1'],
+      [5, 'snap_shot_t1', 'weak_t1', 'dynamite_t1'],
+      [10, 'skull_explosion_t2', 'guard_t2', 'dynamite_t1'],
+      [10, 'double_attack_t2', 'regeneration_t2', 'dynamite_t1'],
     );
     for (const [level, a, b, partner] of comparisons) {
       const result = await comparePairedBossPicks(a, b, {

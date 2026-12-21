@@ -34,7 +34,7 @@ export function deriveRun(
     status,
     encounter: game.encounter,
     stage: stageView.stage,
-    bestEncounter: Math.max(game.bestEncounter, game.encounter),
+    bestEncounter: game.playtest ? game.bestEncounter : Math.max(game.bestEncounter, game.encounter),
     maxLevelCap: game.maxLevelCap,
     effectiveCap: stageView.effectiveCap,
     stageView,
@@ -81,7 +81,7 @@ export type RunEffect =
   | { type: 'SOUND'; sound: 'defeat' }
   | { type: 'SHOW_END_MODAL'; victory: boolean }
   | { type: 'ENTER_PLAYTEST'; setup: PlaytestSetup }
-  | { type: 'RESTORE_SAVED_RUN' };
+  | { type: 'RESUME_SUSPENDED_RUN' };
 
 export type RunEvent =
   | { type: 'BOOT'; restored: RestoredRun | null }
@@ -159,7 +159,7 @@ export type RunTransition =
     })
   | (RunTransitionBase & {
       kind: 'playtest_exit';
-      effects: readonly [{ type: 'RESTORE_SAVED_RUN' }];
+      effects: readonly [{ type: 'RESUME_SUSPENDED_RUN' }];
     });
 
 function ignored(view: RunView, reason: RunIgnoreReason): RunTransition {
@@ -221,6 +221,9 @@ export function planRunEnd(
 export function transitionRun(game: GameState, event: RunEvent): RunTransition {
   const view = deriveRun(game);
 
+  if (game.playtest && !['START_PLAYTEST', 'EXIT_PLAYTEST', 'BOOT', 'NEW_RUN'].includes(event.type)) {
+    return ignored(view, 'playtest_active');
+  }
   switch (event.type) {
     case 'BOOT': {
       if (!event.restored) return freshRun(game, 'boot_empty');
@@ -273,15 +276,13 @@ export function transitionRun(game: GameState, event: RunEvent): RunTransition {
     case 'MATCH_ENDED':
       if (game.phase !== 'combat') return ignored(view, 'not_combat');
       if (event.outcome === 'continue') return ignored(view, 'not_terminal');
-      if (game.playtest) return ignored(view, 'playtest_active');
       if (event.outcome === 'lost') return planRunEnd(game, 'defeat');
       if (!isRunWonAt(game.encounter, game.maxLevelCap)) return ignored(view, 'not_terminal');
       return planRunEnd(game, 'victory');
 
     case 'START_PLAYTEST':
-      if (game.playtest) return ignored(view, 'playtest_active');
-      if (game.phase !== 'combat') return ignored(view, 'wrong_phase');
-      if (game.isBusy) return ignored(view, 'busy');
+      if (!game.playtest && game.phase !== 'combat') return ignored(view, 'wrong_phase');
+      if (game.phase === 'combat' && game.isBusy) return ignored(view, 'busy');
       return {
         kind: 'playtest_start',
         view,
@@ -294,7 +295,7 @@ export function transitionRun(game: GameState, event: RunEvent): RunTransition {
       return {
         kind: 'playtest_exit',
         view,
-        effects: [{ type: 'RESTORE_SAVED_RUN' }],
+        effects: [{ type: 'RESUME_SUSPENDED_RUN' }],
       };
   }
 }

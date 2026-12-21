@@ -263,11 +263,11 @@ test('bounty picks guard phase and index and order apply before heal and progres
 });
 
 test('power picks guard keep, matching colors, open slots, full-tray defaults and cancel', () => {
-  const snap = createAbility('firecracker');
-  const cloak = createAbility('dust_cloak');
-  const jab = createAbility('spur_jab');
-  const off = createAbility('tonic_shield');
-  const offers = [createAbility('tonic_shield'), createAbility('cover'), createAbility('dynamite_toss')];
+  const snap = createAbility('dynamite_t1');
+  const cloak = createAbility('heal_t1');
+  const jab = createAbility('strength_t1');
+  const off = createAbility('snap_shot_t1');
+  const offers = [createAbility('snap_shot_t1'), createAbility('heal_t2'), createAbility('dynamite_t2')];
   const base = {
     ...state,
     encounter: 5,
@@ -314,7 +314,7 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
   }
 
   // Matching color forces the matching slot even with open slots or a full tray.
-  const matchingOffers = [createAbility('dynamite_toss'), createAbility('cover'), createAbility('spur_jab')];
+  const matchingOffers = [createAbility('dynamite_t2'), createAbility('heal_t2'), createAbility('strength_t1')];
   for (const cards of [[snap, cloak], full]) {
     const game = { ...base, hero: { ...state.hero, abilities: cards }, pendingPowers: matchingOffers };
     const auto = transitionStage(game, { type: 'PICK_POWER', choiceIndex: 0, legalPowerSlots: countingResolver });
@@ -345,7 +345,7 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
     ...base,
     hero: {
       ...state.hero,
-      abilities: [createAbility('dynamite_toss'), jab, off],
+      abilities: [createAbility('dynamite_t2'), jab, off],
     },
   };
   const defaultPick = transitionStage(fullNewColor, { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots: countingResolver });
@@ -356,7 +356,7 @@ test('power picks guard keep, matching colors, open slots, full-tray defaults an
       ...fullNewColor,
       hero: {
         ...state.hero,
-        abilities: [createAbility('dynamite_toss'), off, jab],
+        abilities: [createAbility('dynamite_t2'), off, jab],
       },
     },
     { type: 'PICK_POWER', choiceIndex: 1, legalPowerSlots: countingResolver },
@@ -412,10 +412,10 @@ test('live combat entry points cover 4->5->6 bounty and power progression with d
   // 2. Level 5 win expires shield and unused statuses before the power draft save.
   startEncounter(5);
   state.hero.lv = 5;
-  state.hero.abilities = [createAbility('firecracker'), createAbility('tonic_shield')];
+  state.hero.abilities = [createAbility('dynamite_t1'), createAbility('shield_t1')];
   state.hero.shield = 18;
   state.hero.status.guard = 0.5;
-  state.hero.status.guardSource = 'tonic_shield';
+  state.hero.status.guardSource = 'guard_t1';
   state.enemies.forEach((e, i) => { e.hp = i === 0 ? 1 : 0; });
   state.hero.abilities[0].current = state.hero.abilities[0].max;
   trace.length = 0;
@@ -463,7 +463,7 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
 
   // 99 -> 100: bounty draft then level 100 campaign victory.
   startEncounter(99);
-  state.hero.abilities = [createAbility('firecracker')];
+  state.hero.abilities = [createAbility('dynamite_t1')];
   await winCurrentEncounter();
   assert.equal(state.phase, 'bounty_draft');
   chooseBounty(0);
@@ -503,7 +503,7 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   state.hero.hp = 1;
   state.hero.shield = 10;
   state.turn = 'enemy';
-  const enemyShot = createAbility('fan_hammer');
+  const enemyShot = createAbility('dynamite_t3');
   enemyShot.current = enemyShot.max;
   state.enemies[0].abilities = [enemyShot];
   state.board = Array.from({ length: ROWS }, (_, r) =>

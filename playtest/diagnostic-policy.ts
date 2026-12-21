@@ -37,7 +37,7 @@ function survival(moves: LegalMoveSummary[]) {
       const count = m.countsByType[c.color] ?? 0;
       if (!count) continue;
       const need = (c.color === 'cactus' && hero.hp < 0.8 * hero.maxHp)
-        || (c.color === 'tonic' && hero.shield < target.atk);
+        || ((c.scaling.shieldFraction || c.scaling.guard || 'shield' in c.scaling) && hero.shield < target.atk);
       score += need ? (count + c.current >= c.max ? 75 : 7 * count) : count;
     }
     for (const c of target.abilities) {

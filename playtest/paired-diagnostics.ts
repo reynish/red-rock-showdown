@@ -69,7 +69,7 @@ export async function comparePairedBossPicks(
   const a = createAbility(typeof cardA === 'string' ? cardA : cardA.id);
   const b = createAbility(typeof cardB === 'string' ? cardB : cardB.id);
   if (a.tier !== b.tier) throw new Error('Picks must have the same tier');
-  const loadout = progression ? [] : options.baseLoadout ?? ['firecracker'];
+  const loadout = progression ? [] : options.baseLoadout ?? ['dynamite_t1'];
   const colors = new Set(loadout.map(id => createAbility(id).color));
   if (!progression && (colors.size !== loadout.length || colors.size > MAX_HERO_POWERS)) {
     throw new Error('Invalid base tray');

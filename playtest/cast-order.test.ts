@@ -31,9 +31,7 @@ test('slot order no longer changes shield, heal or blast totals without support 
     state.hero.hp = 80;
     state.hero.shield = 0;
     state.enemies.forEach(e => { e.hp = e.maxHp = 500; });
-    const cards = ['firecracker', 'tonic_shield', 'dust_cloak', 'spur_jab'].map(createAbility);
-    // Only three slots exist; compare Red + Blue + Green in both orders.
-    const trio = cards.slice(0, 3);
+    const trio = ['dynamite_t1', 'shield_t1', 'heal_t1'].map(createAbility);
     state.hero.abilities = reverse ? [...trio].reverse() : trio;
     for (const card of state.hero.abilities) card.current = card.max;
     state.board = calmBoard();
@@ -46,7 +44,9 @@ test('slot order no longer changes shield, heal or blast totals without support 
     ]);
   }
   assert.deepEqual(outcomes[0], outcomes[1]);
-  assert.deepEqual(outcomes[0], [[6, 6, 6], 18, 80 + Math.round(200 * 0.12), 0.5]);
+  // Calm-board 2x2 blast: 1 skull + 3 others = 18 * 0.30 = 5.4 -> 5 per enemy;
+  // shield 5% of 200 = 10; heal 8% of 200 = 16.
+  assert.deepEqual(outcomes[0], [[5, 5, 5], 10, 96, 0]);
 });
 
 test('Purple Strength buffs a same-wave blast only when cast before it in slot order', async () => {
@@ -55,22 +55,22 @@ test('Purple Strength buffs a same-wave blast only when cast before it in slot o
     state.instantMode = true;
     state.enemies = [state.enemies[0]];
     state.enemies[0].hp = state.enemies[0].maxHp = 500;
-    const jab = createAbility('spur_jab');
-    const blast = createAbility('firecracker');
+    const jab = createAbility('strength_t1');
+    const blast = createAbility('dynamite_t1');
     state.hero.abilities = strengthFirst ? [jab, blast] : [blast, jab];
     for (const card of state.hero.abilities) card.current = card.max;
     state.board = calmBoard();
     await fireReadyAbilities();
     if (strengthFirst) {
-      assert.equal(500 - state.enemies[0].hp, 6 + 8, 'Strength applies to the blast that resolves after it');
+      assert.equal(500 - state.enemies[0].hp, 7, 'Strength applies to the blast that resolves after it: 5.4 * 1.3 = 7.02 -> 7');
       assert.equal(state.hero.status.strength, 0);
     } else {
-      assert.equal(500 - state.enemies[0].hp, 6);
-      assert.equal(state.hero.status.strength, 8, 'Strength cast after the blast waits for the next attack');
+      assert.equal(500 - state.enemies[0].hp, 5);
+      assert.equal(state.hero.status.strength, 0.3, 'Strength cast after the blast waits for the next attack');
       state.board = calmBoard();
       state.hero.abilities[0].current = 7;
       await fireReadyAbilities();
-      assert.equal(500 - state.enemies[0].hp, 6 + 14);
+      assert.equal(500 - state.enemies[0].hp, 5 + 7);
       assert.equal(state.hero.status.strength, 0);
     }
   }
@@ -84,26 +84,26 @@ test('Red self-charge from captured dynamite is bounded to one cast per pass on 
     const caster = side === 'player' ? state.hero : state.enemies[0];
     const target = side === 'player' ? state.enemies[0] : state.hero;
     target.hp = target.maxHp = 5000;
-    const hammer = createAbility('fan_hammer');
+    const hammer = createAbility('dynamite_t3');
     caster.abilities = [hammer];
     hammer.current = hammer.max;
-    // Full 4x4 window captures 16 dynamite, more than Fan Hammer's cost of 16.
+    // Full 4x4 window captures 16 dynamite, exactly Dynamite III's cost of 16.
     state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'dynamite' as TileType));
 
     let casts = 0;
-    const off = onCombatEffect(event => { if (event.type === 'cast' && event.cardId === 'fan_hammer') casts++; });
+    const off = onCombatEffect(event => { if (event.type === 'cast' && event.cardId === 'dynamite_t3') casts++; });
     try {
       await fireReadyAbilities();
     } finally {
       off();
     }
-    assert.equal(casts, 1, `${side} Fan Hammer fires once despite refilling its full cost`);
+    assert.equal(casts, 1, `${side} Dynamite III fires once despite refilling its full cost`);
     assert.equal(hammer.current, 16, 'captured charge carries over after resetting to zero');
 
     state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'dynamite' as TileType));
     const second = await (async () => {
       let n = 0;
-      const stop = onCombatEffect(event => { if (event.type === 'cast' && event.cardId === 'fan_hammer') n++; });
+      const stop = onCombatEffect(event => { if (event.type === 'cast' && event.cardId === 'dynamite_t3') n++; });
       try { await fireReadyAbilities(); } finally { stop(); }
       return n;
     })();
@@ -117,21 +117,22 @@ test('tiles captured by a Red blast ready other colours in the next pass in slot
     startEncounter(20);
     state.turn = 'player';
     state.hero.shield = 0;
-    const blast = createAbility('firecracker');
-    const shield = createAbility('tonic_shield');
-    shield.current = 4;
-    state.hero.abilities = shieldFirst ? [shield, blast] : [blast, shield];
+    const blast = createAbility('dynamite_t1');
+    const shot = createAbility('snap_shot_t1');
+    shot.current = 4;
+    state.hero.abilities = shieldFirst ? [shot, blast] : [blast, shot];
     blast.current = blast.max;
     state.enemies.forEach(e => { e.hp = e.maxHp = 500; });
     state.board = calmBoard();
-    // Top-left 2x2 has 1 skull (ties for densest, wins row-major) and 3 tonic -> 7 tonic charge.
+    // Top-left 2x2 has 1 skull (ties for densest, wins row-major) and 3 tonic -> 3 tonic charge.
     state.board[0][0] = 'skull';
     state.board[0][1] = 'tonic';
     state.board[1][0] = 'tonic';
     state.board[1][1] = 'tonic';
     await fireReadyAbilities();
-    assert.equal(state.hero.shield, 18, 'captured tonic readies Tonic Shield in the same cast chain');
-    assert.equal(shield.current, 0);
+    // Blast 18 * (0.15 + 3*0.05) = 5.4 -> 5; captured tonic readies Snap Shot in the next pass (10 dmg).
+    assert.equal(state.enemies[0].hp, 500 - 5 - Math.round(18 * 0.55));
+    assert.equal(shot.current, 2, 'firing at 7/5 leaves 2 charge capped below max');
   }
 });
 
@@ -141,16 +142,16 @@ test('enemy Red blast capture charge readies an ally Purple power on the next pa
   const [kid, hunter] = state.enemies;
   state.enemies = [kid, hunter];
   state.hero.hp = state.hero.maxHp = 500;
-  kid.abilities = [createAbility('firecracker')];
+  kid.abilities = [createAbility('dynamite_t1')];
   kid.abilities[0].current = 7;
-  hunter.abilities = [createAbility('spur_jab')];
-  hunter.abilities[0].current = 4;
+  hunter.abilities = [createAbility('strength_t1')];
+  hunter.abilities[0].current = 1;
   state.board = calmBoard();
   for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) state.board[r][c] = 'star';
   state.board[0][0] = 'skull';
   await fireReadyAbilities();
-  assert.equal(hunter.status.strength, 8, 'ally outlaw Star card charged by captured stars');
-  assert.equal(state.hero.hp, 500 - 6, 'blast deals 3 for the skull + 1 for each of 3 stars');
+  assert.equal(hunter.status.strength, 0.3, 'ally outlaw Star card charged by captured stars');
+  assert.equal(state.hero.hp, 500 - Math.round(kid.atk * (0.15 + 3 * 0.05)), 'blast deals 15% of the kid ATK for the skull + 5% for each of 3 stars');
   assert.equal(state.gold, 0, 'enemy captures never award player gold');
 });
 
@@ -160,15 +161,15 @@ test('simultaneous enemy Purple statuses stay isolated to each caster', async ()
   const [attacker, debuffer] = state.enemies;
   state.enemies = [attacker, debuffer];
   state.hero.hp = state.hero.maxHp = 500;
-  attacker.abilities = [createAbility('spur_jab')];
-  debuffer.abilities = [createAbility('desperado')];
+  attacker.abilities = [createAbility('strength_t1')];
+  debuffer.abilities = [createAbility('bleed_t1')];
   chargeMatchedCards({ star: 15 });
   await fireReadyAbilities();
   assert.equal(state.hero.status.strength, 0, 'hero does not receive enemy Strength');
-  assert.equal(attacker.status.strength, 8);
+  assert.equal(attacker.status.strength, 0.3);
   assert.equal(debuffer.status.strength, 0);
-  assert.equal(state.hero.status.bleedDamage, 5);
-  assert.equal(state.hero.status.weakAmount, 5);
+  assert.equal(state.hero.status.bleedFraction, 0.15);
+  assert.equal(state.hero.status.bleedAttacks, 3);
   assert.equal(attacker.status.bleedAttacks, 0);
 });
 
@@ -178,9 +179,9 @@ test('a lethal first slot still charges from its own blast captures before draft
   state.enemies = [state.enemies[0]];
   state.enemies[0].hp = 8;
   const shot = state.hero.abilities[0];
-  const shield = createAbility('tonic_shield');
-  shield.current = 4;
-  state.hero.abilities.push(shield);
+  const snap = createAbility('snap_shot_t1');
+  snap.current = 4;
+  state.hero.abilities.push(snap);
   shot.current = shot.max;
   state.board = calmBoard();
   for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) state.board[r][c] = 'tonic';
@@ -188,5 +189,5 @@ test('a lethal first slot still charges from its own blast captures before draft
   state.board[0][1] = 'skull';
   await fireReadyAbilities();
   assert.equal(state.phase, 'bounty_draft');
-  assert.equal(shield.current, 4 + 2, 'captured tonic charged Tonic Shield before the encounter ended');
+  assert.equal(snap.current, 1, 'captured tonic charged Snap Shot to 6 before the encounter ended; it fired once (10 dmg kills the 8 HP outlaw)');
 });

@@ -49,10 +49,10 @@ test('production worker installs the complete Pages build with matching integrit
   }
   assert.deepEqual(new Map(requests.map(r => [r.url, r.integrity])), expected);
   assert.ok(expected.has(scope + 'art/boss.webp'));
-  for (const id of ['tonic_shield', 'barrier_tonic', 'bulwark_tonic']) {
+  for (const id of ['snap_shot_t1', 'deadeye_t1', 'high_noon_t1', 'dynamite_t1', 'skull_explosion_t1', 'chain_reaction_t1', 'heal_t1', 'regeneration_t1', 'shield_t1', 'guard_t1', 'bleed_t1', 'strength_t1', 'double_attack_t1', 'weak_t1']) {
     assert.ok(expected.has(scope + `art/powers/${id}.webp`), `precaches ${id}.webp`);
   }
-  for (const id of ['snap_shot', 'sawed_off', 'buckshot', 'gatling_volley']) {
+  for (const id of ['snap_shot', 'sawed_off', 'buckshot', 'gatling_volley', 'tonic_shield', 'firecracker']) {
     assert.ok(!expected.has(scope + `art/powers/${id}.webp`), `does not precache removed ${id}.webp`);
   }
   assert.ok([...expected.keys()].some(url => url.endsWith('.js')));

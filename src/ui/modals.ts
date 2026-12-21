@@ -212,7 +212,7 @@ export function showPowerDraftModal(
             <span class="size-9 shrink-0 rounded-lg border-2 border-[#1a110b] bg-gradient-to-b ${ab.bgClass} grid place-items-center" aria-hidden="true">${ab.icon}</span>
             <span class="grid min-w-0 gap-0.5">
               <span class="font-western text-xs text-amber-100">${ab.name}</span>
-              <span class="text-xs text-amber-200">${DRAFT_TIER_META[ab.tier].shortLabel} · ${ab.max} ${ab.color} gems</span>
+              <span class="text-xs text-amber-200">${DRAFT_TIER_META[ab.tier].shortLabel} · ${ab.max} ${ab.color === 'tonic' ? 'blue crosshair' : ab.color} gems</span>
               <span class="font-sans text-xs leading-snug text-amber-100">${ab.desc}</span>
               ${matching ? `<span class="text-xs text-amber-300">REPLACE ${matching.name}</span>` : ''}
             </span>
@@ -366,8 +366,8 @@ export function showFieldGuide(): void {
     <div class="space-y-2.5 text-xs sm:text-sm font-sans text-amber-100/95 leading-relaxed">
       <p><strong>Board and extra turns</strong> Click or drag adjacent tiles to swap. Match at least 3 Skulls to fire a shot scaled by ATK. A match of 4 or more, or an L or T intersection, gives an extra turn.</p>
       <p><strong class="text-yellow-200">Gold wallet &amp; rerolls</strong> Matching Gold tiles earns 1 gold each (including cascades and your Red-blast captures), up to ${GOLD_PER_ENCOUNTER_CAP} gold per encounter. Enemies never earn you gold. At a power draft, spend gold to reroll all three offers: the price rises 30 → 50 → 70 → 90 gold within that draft, then resets at the next draft.</p>
-      <p><strong>Automatic powers</strong> Dynamite (Red), Tonic (Blue), Cactus (Green) and Star (Purple) charge equipped powers of the same color, including tiles captured by your Red blasts. Unowned colors and Gold never charge your powers. Both sides draw from the same 42 powers. Each power fires at full charge once per cast wave and retains excess gems up to one below full; powers newly readied by a blast fire in the next wave.</p>
-      <p><strong class="text-cyan-200">Four roles</strong> <strong>Red</strong> is ATK-scaled damage: Dynamite blasts the most-skull 2×2/3×3/4×4 area (top-left ties) for 15% of ATK per captured skull plus 5% per other tile to every living outlaw; Skull Explosion guarantees 40/60/80% of ATK plus 20% per detonated skull (up to 2/3/4); Chain Reaction lands 2/3/4 hits of 60% ATK on random living outlaws, repeats allowed. <strong>Blue</strong> is single-target damage: Snap Shot (55/85/120% of ATK), Deadeye (60/90/120%, bypassing Shield) and High Noon (65/100/145%, +50% below half target HP). <strong>Green</strong> is healing or protection: Heal (8/14/20% of max HP), Regeneration (3/5/8% at the start of each of your next 3 turns), Shield (5/8/12% of max HP, stacking within the encounter) and Guard (the next 2 incoming hits reduced 35/55/75%). <strong>Purple</strong> is statuses: Bleed (+15/25/40% damage on the next 3 hits the target receives), Strength (the next attack deals +30/55/85% to every target), Double Attack (the next attack repeats for 50/75/100% of the original hit) and Weak (−20/35/50% damage for 2 turns). Leftover shield and statuses expire after each fight.</p>
+      <p><strong>Automatic powers</strong> Dynamite (Red), Crosshair (Blue), Cactus (Green) and Star (Purple) charge equipped powers of the same color, including tiles captured by your Red blasts. Unowned colors and Gold never charge your powers. Both sides draw from the same 42 powers. Each power fires at full charge once per cast wave and retains excess gems up to one below full; powers newly readied by a blast fire in the next wave.</p>
+      <p><strong class="text-cyan-200">Four roles</strong> <strong>Red</strong> is ATK-scaled damage: Dynamite blasts the most-skull 2×2/3×3/4×4 area (top-left ties) for 15% of ATK per captured skull plus 5% per other tile to every living outlaw; Skull Explosion guarantees 40/60/80% of ATK plus 20% per detonated skull (up to 2/3/4); Chain Reaction lands 2/3/4 hits of 60% ATK on random living outlaws, repeats allowed. <strong>Blue</strong> is single-target damage: Snap Shot (55/85/120% of ATK), Deadeye (60/90/120%, bypassing Shield) and High Noon (65/100/145%, +50% below half target HP). <strong>Green</strong> is healing or protection: Heal (8/14/20% of max HP), Regeneration (3/5/8% at the start of each of your next 3 turns), Shield (5/8/12% of max HP, stacking within the encounter) and Guard (the next 2 incoming hits reduced 35/55/75%). <strong>Purple</strong> is statuses: Bleed (+15/25/40% damage on the next 3 hits the target receives), Strength (the next attack deals +30/55/85% to every target), Double Attack (one hit repeats once for 50/75/100% of the original hit) and Weak (−20/35/50% damage for 2 turns). Leftover shield and statuses expire after each fight.</p>
       <p><strong>Three distinct offers</strong> Every draft offers three unequipped powers of three distinct colors, each rolling its tier first at ${tierOdds} and then picking uniformly among that color's cards in the tier: three Red, three Blue and four Green and Purple cards per tier.</p>
       <p><strong>Three power slots</strong> Equip up to ${MAX_HERO_POWERS} powers, one per color. Start with Dynamite (Red 2×2) and draft every ${POWER_UNLOCK_INTERVAL} levels. A matching color replaces its current power after confirmation, even with open slots. A new color fills an open slot. With three powers, replace one or keep your loadout for +35% HP and +3 ATK. Taking a power heals 20%.</p>
       <p><strong class="text-amber-200">Run upgrades</strong> Bounties and the +3 ATK from keeping your loadout last for the rest of the run. Heal restores a percentage of max HP after each bounty, starting at 15%. Power scales direct damage, healing, shields and status potency.</p>
@@ -380,10 +380,10 @@ export function showFieldGuide(): void {
   document.getElementById('btn-close-guide')?.addEventListener('click', hideModal);
 }
 
-export function showPlaytestChooser(onStart: (setup: PlaytestSetup) => boolean): void {
+export function showPlaytestChooser(onStart: (setup: PlaytestSetup) => boolean, onCancel?: () => void): void {
   if (typeof document === 'undefined') return;
 
-  const selection = {
+  const selection = state.playtest ? { ...state.playtest } : {
     build: 'gunslinger' as PlaytestBuildId,
     tier: 1 as AbilityTier,
     kind: 'short' as PlaytestEncounterKind,
@@ -400,11 +400,12 @@ export function showPlaytestChooser(onStart: (setup: PlaytestSetup) => boolean):
       .join(' · ');
 
   const render = () => {
+    const previous = document.getElementById('modal-card')?.scrollTop ?? 0;
     const buildButtons = PLAYTEST_BUILD_ORDER.map((id) => {
       const def = PLAYTEST_BUILDS[id];
       const active = selection.build === id;
       return `
-        <button type="button" data-build="${id}" class="wood-btn rounded-xl p-3 text-left flex flex-col gap-1 ${active ? 'ring-2 ring-amber-300' : ''}" aria-pressed="${active}">
+        <button type="button" data-build="${id}" class="wood-btn rounded-xl p-2 sm:p-3 text-left flex flex-col sm:gap-1 ${active ? 'ring-2 ring-amber-300' : ''}" aria-pressed="${active}">
           <span class="font-western text-sm text-amber-100">${def.colors} ${def.name}</span>
           <span class="text-xs text-amber-200">${def.playstyle}</span>
           <span class="text-xs text-amber-100/80">Gives up: ${def.givesUp}</span>
@@ -424,12 +425,11 @@ export function showPlaytestChooser(onStart: (setup: PlaytestSetup) => boolean):
 
     const content = openModal(`
       <div class="flex items-center justify-between gap-2 mb-1">
-        <h2 class="font-western text-xl text-amber-100">PLAYTEST BUILDS <small class="font-sans text-xs text-amber-100/70">#30 experiment</small></h2>
-        <button id="btn-close-playtest" class="wood-btn rounded-lg px-3 py-1 text-xs font-bold">CLOSE</button>
+        <h2 class="font-western text-xl text-amber-100">PLAYTEST BUILDS</h2>
+        <button id="btn-close-playtest" class="wood-btn rounded-lg px-3 py-1 text-xs font-bold">${onCancel ? 'EXIT' : 'CLOSE'}</button>
       </div>
       <p class="text-xs text-amber-100/85 mb-3">
-        All four builds at equal tier, hero stats (18 ATK · 180 HP) and board seed. Progress is
-        <strong>not saved</strong> and never touches high scores or analytics; exiting resumes your normal run.
+        18 ATK · 180 HP · No saves, scores or analytics. Exit to resume your normal run.
       </p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">${buildButtons}</div>
       <div class="flex flex-wrap items-center gap-2 mb-2">
@@ -444,12 +444,16 @@ export function showPlaytestChooser(onStart: (setup: PlaytestSetup) => boolean):
         <button type="button" id="btn-playtest-seed" class="wood-btn rounded-lg px-3 py-1 text-xs font-bold">New seed</button>
       </div>
       <button type="button" id="btn-playtest-start" class="wood-btn w-full rounded-xl px-4 py-2.5 font-western text-amber-100">
-        START ${PLAYTEST_BUILDS[selection.build].name} · TIER ${['I', 'II', 'III'][selection.tier - 1]} · ${PLAYTEST_WAVES[selection.kind].title.toUpperCase()}
+        START ${PLAYTEST_BUILDS[selection.build].name} · TIER ${['I', 'II', 'III'][selection.tier - 1]}
       </button>
-    `, true);
+    `, !onCancel);
     if (!content) return;
 
-    content.querySelector('#btn-close-playtest')?.addEventListener('click', hideModal);
+    if (content.parentElement) content.parentElement.scrollTop = previous;
+    content.querySelector('#btn-close-playtest')?.addEventListener('click', () => {
+      hideModal();
+      onCancel?.();
+    });
     content.querySelectorAll<HTMLButtonElement>('[data-build]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selection.build = btn.dataset.build as PlaytestBuildId;

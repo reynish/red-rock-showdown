@@ -39,9 +39,9 @@ export interface AttackOptions {
   combo?: number;
   isDouble?: boolean;
   doubleSource?: string | null;
-  // Overrides the bonus-hit base amount (used by area attacks whose repeat is a
-  // fraction of the already-scaled per-target damage).
-  doubleBase?: number;
+  doubleFraction?: number;
+  // Snapshot for all primary hits in a single multi-hit or area attack.
+  strengthBuff?: Pick<Hero['status'], 'strength' | 'strengthSource'>;
   // Deadeye: damage ignores the target's shield pool entirely.
   bypassShield?: boolean;
 }
@@ -73,11 +73,11 @@ export function awardGoldForPlayerTiles(count: number): { gained: number; capped
 function resolveHit(target: Combatant, baseAmount: number, options: AttackOptions): void {
   const attacker = options.caster;
   const isDouble = options.isDouble === true;
-  const canModify = baseAmount > 0 && !isDouble;
-  const strength = canModify && attacker && attacker.status.strength > 0 ? attacker.status.strength : 0;
-  const weak = canModify && attacker && attacker.status.weakTurns > 0 ? attacker.status.weakFraction : 0;
-  const bleed = !isDouble && target.status.bleedAttacks > 0 ? target.status.bleedFraction : 0;
-  const guard = !isDouble && target.status.guardHits > 0 ? target.status.guard : 0;
+  const buff = options.strengthBuff ?? attacker?.status;
+  const strength = isDouble ? 0 : buff?.strength ?? 0;
+  const weak = attacker && attacker.status.weakTurns > 0 ? attacker.status.weakFraction : 0;
+  const bleed = target.status.bleedAttacks > 0 ? target.status.bleedFraction : 0;
+  const guard = target.status.guardHits > 0 ? target.status.guard : 0;
   const bypass = options.bypassShield === true;
 
   // Percentage effects scale the hits they modify: Strength and Bleed amplify
@@ -98,16 +98,16 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
   // including rounding, shield and lethal caps. Double Attack is its own direct hit.
   const baselineHpLost = loss(baseAmount * (1 - weak));
   const withStrength = loss(baseAmount * (1 + strength) * (1 - weak));
-  const undefended = loss(baseAmount * (1 + strength) * (1 + bleed));
-  const weakened = loss(raw);
+  const undefended = loss(baseAmount * (1 + strength) * (1 + bleed), 0, 0);
+  const weakened = loss(raw, 0, 0);
   const guarded = loss(raw, guard, 0);
   const prevented = undefended - guarded;
-  const bonusDamage = isDouble ? hpLost : hpLost - baselineHpLost;
+  const bonusDamage = isDouble ? baselineHpLost : hpLost - baselineHpLost;
   const contributions: DamageEffectEvent['contributions'] = [];
   const credit = (trigger: typeof contributions[number]['trigger'], cardId: string | null | undefined, amount: number) => {
     if (cardId) contributions.push({ trigger, cardId, amount });
   };
-  if (strength) credit('strength', attacker?.status.strengthSource, withStrength - baselineHpLost);
+  if (strength) credit('strength', buff?.strengthSource, withStrength - baselineHpLost);
   if (bleed) credit('bleed', target.status.bleedSource, hpLost - withStrength);
   if (weak) credit('weak', attacker?.status.weakSource, undefended - weakened);
   if (guard) credit('guard', target.status.guardSource, weakened - guarded);
@@ -122,21 +122,19 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
   }
   target.hp = Math.max(0, hpBefore - hpLost);
 
-  if (canModify && attacker && attacker.status.strength > 0) {
+  if (!isDouble && attacker && attacker.status.strength > 0) {
     attacker.status.strength = 0;
     attacker.status.strengthSource = null;
   }
-  if (!isDouble) {
-    if (target.status.bleedAttacks > 0) {
-      target.status.bleedAttacks -= 1;
-      if (target.status.bleedAttacks === 0) target.status.bleedSource = null;
-    }
-    if (target.status.guardHits > 0) {
-      target.status.guardHits -= 1;
-      if (target.status.guardHits === 0) {
-        target.status.guard = 0;
-        target.status.guardSource = null;
-      }
+  if (target.status.bleedAttacks > 0) {
+    target.status.bleedAttacks -= 1;
+    if (target.status.bleedAttacks === 0) target.status.bleedSource = null;
+  }
+  if (target.status.guardHits > 0) {
+    target.status.guardHits -= 1;
+    if (target.status.guardHits === 0) {
+      target.status.guard = 0;
+      target.status.guardSource = null;
     }
   }
 
@@ -185,7 +183,7 @@ function applyAttack(
     : !options.isDouble && attacker && attacker.status.doubleAttack > 0
       ? attacker.status.doubleAttackSource
       : null;
-  const doubleFraction = attacker && options.doubleSource === undefined ? attacker.status.doubleAttack : 0;
+  const doubleFraction = options.doubleFraction ?? attacker?.status.doubleAttack ?? 0;
   if (doubleSource && options.doubleSource === undefined && attacker) {
     attacker.status.doubleAttack = 0;
     attacker.status.doubleAttackSource = null;
@@ -199,7 +197,7 @@ function applyAttack(
     const beforeHp = target.hp;
     const beforeShield = target.shield;
     const amount = isDoubleHit
-      ? (options.doubleBase ?? baseAmount * doubleFraction)
+      ? baseAmount * doubleFraction
       : baseAmount;
     resolveHit(target, amount, { ...options, isDouble: isDoubleHit, doubleSource: source });
     const hpLost = beforeHp - target.hp;
@@ -384,7 +382,7 @@ export async function destroyRandomArea(
   // Captured skulls deal blastSkullFraction of the caster's ATK and every other
   // captured tile deals blastOtherFraction, summed once per living opponent after
   // power scaling. Captures never fire a bonus skull attack, grant extra turns or
-  // charge twice per opponent. Double Attack repeats the per-target damage once.
+  // charge twice per opponent. Double Attack repeats only the first surviving hit.
   const skulls = capturedByType.skull ?? 0;
   const f1 = options.blastSkullFraction ?? 0;
   const f2 = options.blastOtherFraction ?? 0;
@@ -392,6 +390,7 @@ export async function destroyRandomArea(
   if (baseDamage > 0) {
     const damage = powerAmount(baseDamage, caster.abilityMult);
     const doubleSource = caster.status.doubleAttack > 0 ? caster.status.doubleAttackSource : null;
+    const strengthBuff = { ...caster.status };
     const doubleFraction = caster.status.doubleAttack;
     if (doubleSource) {
       caster.status.doubleAttack = 0;
@@ -407,8 +406,9 @@ export async function destroyRandomArea(
         origin: 'blast',
         caster,
         cardId: options.cardId ?? null,
-        doubleSource,
-        ...(doubleSource ? { doubleBase: powerAmount(baseDamage * doubleFraction, caster.abilityMult) } : {}),
+        strengthBuff,
+        doubleSource: doubled ? null : doubleSource,
+        doubleFraction,
       });
       if (didDouble) doubled = true;
     }

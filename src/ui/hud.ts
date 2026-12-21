@@ -105,31 +105,31 @@ export function renderTopHUD(): void {
     if (state.playtest) {
       pips.innerHTML = '';
     } else {
-    const stepInStage = ((state.encounter - 1) % POWER_UNLOCK_INTERVAL) + 1;
-    const stageStartLevel = (state.stage - 1) * POWER_UNLOCK_INTERVAL + 1;
+      const stepInStage = ((state.encounter - 1) % POWER_UNLOCK_INTERVAL) + 1;
+      const stageStartLevel = (state.stage - 1) * POWER_UNLOCK_INTERVAL + 1;
 
-    pips.innerHTML = Array.from({ length: POWER_UNLOCK_INTERVAL }, (_, i) => {
-      const step = i + 1;
-      const levelNum = stageStartLevel + i;
-      const isFinale = step === POWER_UNLOCK_INTERVAL;
+      pips.innerHTML = Array.from({ length: POWER_UNLOCK_INTERVAL }, (_, i) => {
+        const step = i + 1;
+        const levelNum = stageStartLevel + i;
+        const isFinale = step === POWER_UNLOCK_INTERVAL;
 
-      let colorCls = isFinale
-        ? 'bg-[#3b2010] border-amber-500/80 text-amber-300/80'
-        : 'bg-[#2a170c] border-[#1a110b]';
+        let colorCls = isFinale
+          ? 'bg-[#3b2010] border-amber-500/80 text-amber-300/80'
+          : 'bg-[#2a170c] border-[#1a110b]';
 
-      if (step < stepInStage) {
-        colorCls = 'bg-amber-400 border-[#1a110b] text-amber-950 shadow-[0_0_6px_#fbbf24]';
-      } else if (step === stepInStage) {
-        colorCls = 'bg-yellow-200 border-[#1a110b] text-amber-950 scale-125 shadow-[0_0_8px_#fef08a]';
-      }
+        if (step < stepInStage) {
+          colorCls = 'bg-amber-400 border-[#1a110b] text-amber-950 shadow-[0_0_6px_#fbbf24]';
+        } else if (step === stepInStage) {
+          colorCls = 'bg-yellow-200 border-[#1a110b] text-amber-950 scale-125 shadow-[0_0_8px_#fef08a]';
+        }
 
-      if (isFinale) {
-        const finaleLabel = levelNum === GAME_LEVEL_CAP ? 'Final Boss' : `Stage ${state.stage} Finale & Power Draft`;
-        return `<div class="w-3 h-3 sm:w-3.5 sm:h-3.5 rotate-45 rounded-[2px] border-2 flex items-center justify-center transition ${colorCls}" title="Level ${levelNum} — ${finaleLabel}"><span class="-rotate-45 text-[7px] font-black leading-none">★</span></div>`;
-      }
+        if (isFinale) {
+          const finaleLabel = levelNum === GAME_LEVEL_CAP ? 'Final Boss' : `Stage ${state.stage} Finale & Power Draft`;
+          return `<div class="w-3 h-3 sm:w-3.5 sm:h-3.5 rotate-45 rounded-[2px] border-2 flex items-center justify-center transition ${colorCls}" title="Level ${levelNum} — ${finaleLabel}"><span class="-rotate-45 text-[7px] font-black leading-none">★</span></div>`;
+        }
 
-      return `<div class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border-2 transition ${colorCls}" title="Level ${levelNum} (Stage ${state.stage} • ${step}/${POWER_UNLOCK_INTERVAL})"></div>`;
-    }).join('');
+        return `<div class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border-2 transition ${colorCls}" title="Level ${levelNum} (Stage ${state.stage} • ${step}/${POWER_UNLOCK_INTERVAL})"></div>`;
+      }).join('');
     }
   }
 }
@@ -158,7 +158,7 @@ export function updateTurnBadges(): void {
 }
 
 function describePowerType(ability: HeroAbility): string {
-  return `${ability.color} charge, ${ROLE_LABEL[ability.color]}`;
+  return `${ability.color === 'tonic' ? 'blue crosshair' : ability.color} charge, ${ROLE_LABEL[ability.color]}`;
 }
 
 function powerScaling(card: HeroAbility, actor: Hero): string {
@@ -171,16 +171,16 @@ function powerScaling(card: HeroAbility, actor: Hero): string {
     `<span class="block mt-1 text-xs text-cyan-200"><strong>${label}</strong>
       <span class="block">${[formula, ...factors].join(' · ')}</span></span>`;
   if (base.healFraction !== undefined) {
-    return line(`Restores up to ${powerAmount(actor.maxHp * base.healFraction, actor.abilityMult)} HP`, `Max HP ${actor.maxHp} × ${pct(base.healFraction)}${factorText}`);
+    return line(`Restores up to ${powerAmount(actor.maxHp * base.healFraction, actor.abilityMult)} HP`, `Max HP ${actor.maxHp} × ${pct(base.healFraction)}`);
   }
   if (base.regenFraction !== undefined) {
-    return line(`Restores ${powerAmount(actor.maxHp * base.regenFraction, actor.abilityMult)} HP at the start of each of your next ${base.regenTurns} turns`, `Max HP ${actor.maxHp} × ${pct(base.regenFraction)} per turn${factorText}`);
+    return line(`Restores ${powerAmount(actor.maxHp * base.regenFraction, actor.abilityMult)} HP at the start of each of your next ${base.regenTurns} turns`, `Max HP ${actor.maxHp} × ${pct(base.regenFraction)} per turn`);
   }
   if (base.shieldFraction !== undefined) {
-    return line(`Adds ${powerAmount(actor.maxHp * base.shieldFraction, actor.abilityMult)} stacking Shield`, `Max HP ${actor.maxHp} × ${pct(base.shieldFraction)}${factorText}`);
+    return line(`Adds ${powerAmount(actor.maxHp * base.shieldFraction, actor.abilityMult)} stacking Shield`, `Max HP ${actor.maxHp} × ${pct(base.shieldFraction)}`);
   }
   if (base.guard !== undefined) {
-    return line(`Reduces the next ${base.guardHits ?? 2} incoming hits by ${pct(base.guard)}`, `Guard applies before Shield${factorText}`);
+    return line(`Reduces the next ${base.guardHits ?? 2} incoming hits by ${pct(base.guard)}`, `Guard applies before Shield`);
   }
   if (base.blastSize && base.blastSkullFraction !== undefined && base.blastOtherFraction !== undefined) {
     const size = base.blastSize;
@@ -188,21 +188,21 @@ function powerScaling(card: HeroAbility, actor: Hero): string {
     const minDamage = powerAmount(actor.atk * gems * base.blastOtherFraction, actor.abilityMult);
     const maxDamage = powerAmount(actor.atk * gems * base.blastSkullFraction, actor.abilityMult);
     return `
-      <span class="block mt-1 text-xs text-cyan-200"><strong>Deals ${pct(base.blastSkullFraction)} of ATK (${powerAmount(actor.atk * base.blastSkullFraction, actor.abilityMult)}) per captured skull + ${pct(base.blastOtherFraction)} of ATK (${powerAmount(actor.atk * base.blastOtherFraction, actor.abilityMult)}) per other tile to each outlaw</strong>
-        <span class="block">ATK ${actor.atk}${factorText}</span></span>
+      <span class="block mt-1 text-xs text-cyan-200"><strong>Deals ${pct(base.blastSkullFraction)} of ATK per captured skull + ${pct(base.blastOtherFraction)} of ATK per other tile to each outlaw</strong>
+        <span class="block">ATK ${actor.atk}${factorText} · Round the sum once</span></span>
       <span class="block mt-1 text-xs">Full ${size}×${size} blast deals ${minDamage}–${maxDamage} per outlaw before defenses.</span>
       <span class="block mt-1 text-xs">Blasts the most-skull ${size}×${size} area (top-left ties). Captures charge equipped colours and collect Gold once, with no skull shot or extra turns.</span>`;
   }
   if (base.skullExplosionBaseFraction !== undefined) {
     return line(
       `Guaranteed ${pct(base.skullExplosionBaseFraction)} of ATK (${powerAmount(actor.atk * base.skullExplosionBaseFraction, actor.abilityMult)}) + ${pct(base.skullExplosionPerSkullFraction ?? 0)} per detonated skull (up to ${base.skullExplosionMaxSkulls})`,
-      `Fires even with zero skulls · ATK ${actor.atk}${factorText}`,
+      `Fires even with zero skulls · ATK ${actor.atk}`,
     );
   }
   if (base.chainHits !== undefined) {
     return line(
       `${base.chainHits} hits of ${pct(base.chainHitFraction ?? 0)} of ATK (${powerAmount(actor.atk * (base.chainHitFraction ?? 0), actor.abilityMult)}) each to random living outlaws`,
-      `Repeats allowed · one survivor takes every remaining hit${factorText}`,
+      `Repeats allowed · one survivor takes every remaining hit`,
     );
   }
   if (base.hitFraction !== undefined) {
@@ -212,20 +212,20 @@ function powerScaling(card: HeroAbility, actor: Hero): string {
     ].filter(Boolean).join(' · ');
     return line(
       `Deals ${pct(base.hitFraction)} of ATK (${powerAmount(actor.atk * base.hitFraction, actor.abilityMult)}) to one outlaw${notes ? ` · ${notes}` : ''}`,
-      `ATK ${actor.atk}${factorText}`,
+      `ATK ${actor.atk}`,
     );
   }
   if (base.strength !== undefined) {
-    return line(`Next attack deals +${pct(base.strength)} damage to every target hit`, `Scales with the attack${factorText}`);
+    return line(`Next attack deals +${pct(base.strength * actor.abilityMult)} damage to every target hit`, `Scales with the attack`);
   }
   if (base.doubleAttack !== undefined) {
-    return line(`Next attack hits the same target again for ${pct(base.doubleAttack)} of the original hit`, `No copied captures or further repeats${factorText}`);
+    return line(`Next attack hits the same target again for ${pct(base.doubleAttack * actor.abilityMult)} of the original hit`, `No copied captures or further repeats`);
   }
   if (base.bleedFraction !== undefined) {
-    return line(`Target takes +${pct(base.bleedFraction)} damage on the next ${base.bleedAttacks} hits it receives`, `Each hit on the marked target spends one charge${factorText}`);
+    return line(`Target takes +${pct(base.bleedFraction * actor.abilityMult)} damage on the next ${base.bleedAttacks} hits it receives`, `Each hit on the marked target spends one charge`);
   }
   if (base.weakFraction !== undefined) {
-    return line(`Target deals ${pct(base.weakFraction)} less damage for its next ${base.weakTurns} turns`, `Ticks down as the target's side settles turns${factorText}`);
+    return line(`Target deals ${pct(base.weakFraction * actor.abilityMult)} less damage for its next ${base.weakTurns} turns`, `Ticks down as the target's side settles turns`);
   }
   return '';
 }
@@ -302,7 +302,7 @@ export function renderAbilityTray(): void {
             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${tierCls}">${tierLabel}</span>
           </span>
           <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-200/90 mb-1">
-            Fires automatically at ${ab.max} ${ab.color} gems
+            Fires automatically at ${ab.max} ${ab.color === 'tonic' ? 'blue crosshair' : ab.color} gems
           </span>
           ${powerScaling(ab, state.hero)}
         </span>

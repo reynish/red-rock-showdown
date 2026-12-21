@@ -288,9 +288,10 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
       case 'ENTER_PLAYTEST':
         startPlaytestEncounter(effect.setup);
         break;
-      case 'RESTORE_SAVED_RUN':
-        state.playtest = null;
-        bootGame();
+      case 'RESUME_SUSPENDED_RUN':
+        resetTurnAuthority();
+        leavePreset();
+        renderGame();
         break;
       case 'CLEAR_OFFERS':
         state.pendingBounties = [];
@@ -305,6 +306,7 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
 }
 
 export function bootGame(): boolean {
+  leavePreset();
   const raw = readSave(RUN_KEY);
   const restored = raw ? decodeCheckpoint(raw) : null;
   const step = transitionRun(state, { type: 'BOOT', restored });
@@ -336,7 +338,7 @@ function checkEncounterEnd(): boolean {
     showPlaytestEndModal(matchStep.outcome === 'won', {
       onRerunSameSeed: () => rerunPlaytest(),
       onRerunNewSeed: () => rerunPlaytest((state.playtest?.seed ?? 0) + 1),
-      onChangeBuild: () => showPlaytestChooser(startPlaytest),
+      onChangeBuild: () => showPlaytestChooser(startPlaytest, exitPlaytest),
       onExit: () => exitPlaytest(),
     });
     return true;
@@ -712,8 +714,22 @@ export function startEncounter(num: number): void {
 
 // Opt-in experimental playtest (#30). Seeded, fixed-stats single encounters that
 // never touch the run save, BEST/high scores or analytics.
+// Each preset replaces every mutable collection, so the normal game can be
+// resumed by reference even when browser storage is unavailable.
+let suspendedRun: typeof state | undefined;
+let restoreRandom: (() => void) | undefined;
+
+function leavePreset(): void {
+  restoreRandom?.();
+  restoreRandom = undefined;
+  if (suspendedRun) Object.assign(state, suspendedRun);
+  suspendedRun = undefined;
+}
+
 function startPlaytestEncounter(setup: PlaytestSetup): void {
-  installSeededRandom(setup.seed);
+  suspendedRun ??= { ...state };
+  restoreRandom?.();
+  restoreRandom = installSeededRandom(setup.seed);
   state.playtest = setup;
   state.hero = createHero(buildPlaytestLoadout(setup));
   state.gold = 0;
@@ -760,6 +776,7 @@ function rerunPlaytest(nextSeed?: number): void {
 }
 
 function applyFreshRun(event: { type: 'NEW_RUN' | 'PLAY_AGAIN' | 'CONFIRM_RESET' }): void {
+  if (event.type === 'NEW_RUN') leavePreset();
   const step = transitionRun(state, event);
   if (step.kind === 'fresh') {
     resetTurnAuthority();

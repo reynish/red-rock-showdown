@@ -582,17 +582,18 @@ async function executeDirectEffect(
     SoundFX.boom();
     showCallout(`${def.name}!`, 'text-orange-300');
     const hits = def.chainHits;
+    const strengthBuff = { ...actor.status };
     for (let i = 0; i < hits; i++) {
       if (epoch !== currentResolutionEpoch()) return;
       const damage = powerAmount(atk * (def.chainHitFraction ?? 0), mult);
       if (caster) {
         if (state.hero.hp <= 0) break;
-        dealDamageToHero(damage, { origin: 'power', caster, cardId: card.id });
+        dealDamageToHero(damage, { origin: 'power', strengthBuff, caster, cardId: card.id });
       } else {
         const living = state.enemies.filter((enemy) => enemy.hp > 0);
         if (living.length === 0) break;
         const pick = living[Math.floor(draw('chain') * living.length)];
-        dealDamageToEnemy(pick, damage, { origin: 'power', caster: actor, cardId: card.id });
+        dealDamageToEnemy(pick, damage, { origin: 'power', strengthBuff, caster: actor, cardId: card.id });
       }
       await wait(200);
       if (epoch !== currentResolutionEpoch()) return;

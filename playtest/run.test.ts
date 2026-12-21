@@ -37,7 +37,7 @@ function currentFixtures() {
   startEncounter(5);
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   const power = encodeCheckpoint({ ...state, phase: 'power_draft', gold: 51, powerDraftRerolls: 1,
-    pendingPowers: ['dust_cloak', 'tonic_shield', 'spur_jab'].map(createAbility) });
+    pendingPowers: ['snap_shot_t1', 'shield_t1', 'strength_t1'].map(createAbility) });
   return { combat, bounty, power };
 }
 
@@ -191,7 +191,7 @@ test('run derivation, cap checks and end classification distinguish campaign, ca
     ['defeat', 'defeat'],
   ];
   for (const [phase, status] of phases) {
-    const view = deriveRun({ encounter: 12, stage: 3, phase, bestEncounter: 9, maxLevelCap: 20 });
+    const view = deriveRun({ playtest: null, encounter: 12, stage: 3, phase, bestEncounter: 9, maxLevelCap: 20 });
     assert.equal(view.status, status);
     assert.equal(view.stage, 3);
     assert.equal(view.bestEncounter, 12);
@@ -368,7 +368,7 @@ test('MATCH_ENDED and planRunEnd route terminal outcomes, cap clears and score s
     assert.equal(step.campaignVictory, c.campaign);
     assert.equal(step.cappedClear, c.capped);
     assert.deepEqual(step.effects, planRunEnd(game, c.outcome === 'won' ? 'victory' : 'defeat').effects);
-    assert.equal(step.effects[0].type, 'SET_PHASE');
+    assert.equal(step.effects[0]?.type, 'SET_PHASE');
     assert.equal(step.effects[1].type, 'DELETE_RUN_SAVE');
     assert.equal(step.effects.some(e => e.type === 'RECORD_HIGH_SCORE'), c.score !== null);
     assert.equal(step.effects.filter(e => e.type === 'REPORT_RUN_END').length, 1);
@@ -396,7 +396,7 @@ test('a different release, missing game version or obsolete schema starts fresh 
     assert.equal(bootGame(), false);
     assert.equal(state.encounter, 1);
     assert.equal(state.gold, 0);
-    assert.deepEqual(state.hero.abilities.map(card => card.id), ['firecracker']);
+    assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_t1']);
     assert.equal(state.pendingPowers.length, 0);
     assert.equal(state.bestEncounter, 30);
     assert.equal(loadHighScores()[0].gameVersion, 'unknown');
@@ -486,7 +486,7 @@ test('live resetGame and playAgain enforce phase and busy guards and abandon wit
   assert.equal(state.hero.atk, 18);
   assert.equal(state.hero.bountyHealPct, 15);
   assert.equal(state.hero.abilityMult, 1);
-  assert.deepEqual(state.hero.abilities.map(c => c.id), ['firecracker']);
+  assert.deepEqual(state.hero.abilities.map(c => c.id), ['dynamite_t1']);
   assert.equal(state.bestEncounter, 12);
   assert.equal(state.maxLevelCap, 15);
   assert.equal(state.speedMult, 2);
@@ -503,7 +503,7 @@ test('live resetGame and playAgain enforce phase and busy guards and abandon wit
     playAgain();
     assert.equal(state.encounter, 1);
     assert.equal(state.phase, 'combat');
-    assert.deepEqual(state.hero.abilities.map(c => c.id), ['firecracker']);
+    assert.deepEqual(state.hero.abilities.map(c => c.id), ['dynamite_t1']);
     assert.equal(state.bestEncounter, 100);
     assert.equal(readSave(SCORES_KEY), scoresBefore);
   }
@@ -694,4 +694,31 @@ test('turn-limit truncation is neither a death nor a cap clear and keeps the che
   assert.equal(state.phase, 'combat');
   assert.equal(readSave(RUN_KEY), saveBefore);
   assert.deepEqual(loadHighScores(), []);
+});
+
+test('preset defeat bypasses normal terminal effects and leaves checkpoint and records intact', async () => {
+  const { startPlaytest, exitPlaytest } = await import('../src/engine/combat');
+  const before = [...storage];
+  const setup = { build: 'tactician', tier: 3, kind: 'boss', seed: 42 } as const;
+  state.isBusy = true;
+  assert.equal(startPlaytest(setup), false);
+  state.isBusy = false;
+  assert.equal(startPlaytest(setup), true);
+  try {
+    assert.equal(deriveRun(state).bestEncounter, 1);
+    state.turn = 'enemy';
+    state.hero.hp = 1;
+    const shot = createAbility('snap_shot_t1');
+    shot.current = shot.max;
+    state.enemies[0].abilities = [shot];
+    await fireReadyAbilities();
+    assert.equal(state.phase, 'defeat');
+    assert.equal(transitionRun(state, { type: 'MATCH_ENDED', outcome: 'lost' }).kind, 'ignored');
+    playAgain();
+    assert.equal(state.phase, 'defeat');
+    assert.deepEqual(trace, []);
+  } finally { exitPlaytest(); }
+  assert.deepEqual([...storage], before);
+  assert.equal(state.phase, 'combat');
+  assert.equal(state.encounter, 1);
 });
