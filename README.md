@@ -19,6 +19,8 @@ Replay from the result screen or switch via Settings. **Exit playtest** resumes 
 
 ## Install and play offline
 
+New installs request fullscreen on Android Chrome. On iPhone and iPad, the Home Screen app opens in standalone mode and the system status bar may remain visible. Existing Android installs can keep the previous display mode until Chrome updates the installed app. Browser tabs are unchanged.
+
 Open [Red Rock Showdown](https://reynish.github.io/red-rock-showdown/) online and leave it open for the first download. Use **Install app** in a supported browser or **Share → Add to Home Screen** in Safari on iPhone. Open the installed app online once too, as it may have separate storage.
 
 After setup, reopen the same address or app offline to resume your last saved turn or reset from Settings. Try an offline reload before travelling. Fonts may look different offline. Clearing site data removes saves and the offline copy. To use a downloaded update, close all game tabs and app windows, then reopen.

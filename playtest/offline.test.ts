@@ -18,7 +18,7 @@ test('production worker installs the complete Pages build with matching integrit
   assert.match(html, /rel="manifest" href="\.\/manifest\.webmanifest"/);
   const manifest = JSON.parse(read('manifest.webmanifest').toString());
   for (const key of ['id', 'start_url', 'scope']) assert.equal(new URL(manifest[key], scope).href, scope);
-  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.display, 'fullscreen');
   for (const size of [192, 512]) {
     const icon = manifest.icons.find((item: { sizes: string }) => item.sizes === size + 'x' + size);
     const png = read(icon.src);
