@@ -11,6 +11,18 @@ export type AbilityTier = 1 | 2 | 3;
 export type TurnSide = 'player' | 'enemy';
 export type GamePhase = 'combat' | 'bounty_draft' | 'power_draft' | 'victory' | 'defeat';
 
+// Opt-in experimental playtest (#30): one fixed build at equal tier, stats and
+// seed. Never persisted; progress stays out of saves, records and analytics.
+export type PlaytestBuildId = 'gunslinger' | 'survivor' | 'tactician' | 'demolitionist';
+export type PlaytestEncounterKind = 'short' | 'pack' | 'boss';
+
+export interface PlaytestSetup {
+  build: PlaytestBuildId;
+  tier: AbilityTier;
+  kind: PlaytestEncounterKind;
+  seed: number;
+}
+
 export const ABILITY_COLORS: readonly AbilityColor[] = ['dynamite', 'tonic', 'cactus', 'star'];
 
 export const GOLD_PER_ENCOUNTER_CAP = 25;
@@ -33,18 +45,28 @@ export type EnemySpriteType =
   | 'boss';
 
 export interface StatusEffects {
+  // Fractional bonus damage on the caster's next attack (e.g. 0.30 = +30%).
   strength: number;
   strengthSource: string | null;
-  repeat: boolean;
-  repeatSource: string | null;
-  bleedDamage: number;
+  // Fraction of the original hit repeated on the same target (e.g. 0.5). 0 = none.
+  doubleAttack: number;
+  doubleAttackSource: string | null;
+  // Fractional bonus damage per hit received (e.g. 0.15 = +15%).
+  bleedFraction: number;
   bleedAttacks: number;
   bleedSource: string | null;
-  weakAmount: number;
+  // Fractional reduction of the target's outgoing damage (e.g. 0.2 = −20%).
+  weakFraction: number;
   weakTurns: number;
   weakSource: string | null;
+  // Fractional reduction per incoming hit (e.g. 0.35), lasting guardHits hits.
   guard: number;
+  guardHits: number;
   guardSource: string | null;
+  // Fractional max-HP healing per turn (e.g. 0.03), lasting regenTurns turns.
+  regenFraction: number;
+  regenTurns: number;
+  regenSource: string | null;
   shieldSource: string | null;
 }
 
@@ -61,17 +83,37 @@ export interface SkullHit {
 }
 
 export interface DirectScaling {
-  blastSkullDamage?: number;
-  blastOtherDamage?: number;
   blastSize?: 2 | 3 | 4;
+  // Fractions of the caster's ATK dealt per captured tile (Red Dynamite).
+  blastSkullFraction?: number;
+  blastOtherFraction?: number;
+  // Skull Explosion: guaranteed base fraction plus per detonated skull, capped.
+  skullExplosionBaseFraction?: number;
+  skullExplosionPerSkullFraction?: number;
+  skullExplosionMaxSkulls?: number;
+  // Chain Reaction: independent hits, each this fraction of ATK, random living targets.
+  chainHits?: number;
+  chainHitFraction?: number;
+  // Single-target direct damage as a fraction of ATK (Blue).
+  hitFraction?: number;
+  bypassShield?: boolean;
+  // High Noon: bonus multiplier while the target is below this HP fraction.
+  finisherBonusFraction?: number;
+  finisherBelowFraction?: number;
+  // Green support, as fractions of max HP.
   healFraction?: number;
-  shield?: number;
+  regenFraction?: number;
+  regenTurns?: number;
+  shieldFraction?: number;
+  // Guard: fraction reduction on each of the next guardHits incoming hits.
   guard?: number;
+  guardHits?: number;
+  // Purple statuses, as fractions.
   strength?: number;
-  repeat?: boolean;
-  bleedDamage?: number;
+  doubleAttack?: number;
+  bleedFraction?: number;
   bleedAttacks?: number;
-  weakAmount?: number;
+  weakFraction?: number;
   weakTurns?: number;
 }
 
@@ -174,9 +216,10 @@ export interface GameState {
   powerDraftRerolls: number;
   pendingBounties: BountyReward[];
   pendingPowers: HeroAbility[];
+  playtest: PlaytestSetup | null;
 }
 
-export type DamageOrigin = 'skull' | 'power' | 'blast' | 'repeat';
+export type DamageOrigin = 'skull' | 'power' | 'blast' | 'double';
 
 export interface DamageEffectEvent {
   type: 'damage';
@@ -264,7 +307,7 @@ export type CombatEffectEvent =
       casterId: string;
       targetId: string;
       cardId: string;
-      status: 'strength' | 'repeat' | 'bleed' | 'weak' | 'guard';
+      status: 'strength' | 'doubleAttack' | 'bleed' | 'weak' | 'guard' | 'regen';
       amount: number;
       duration: number;
     }
@@ -273,7 +316,15 @@ export type CombatEffectEvent =
       side: TurnSide;
       casterId: string;
       cardId: string | null;
-      status: 'strength' | 'repeat' | 'bleed' | 'weak' | 'guard';
+      status: 'strength' | 'doubleAttack' | 'bleed' | 'weak' | 'guard' | 'regen';
+    }
+  | {
+      type: 'detonate';
+      side: TurnSide;
+      casterId: string;
+      cardId: string;
+      skulls: number;
+      capped: boolean;
     }
   | {
       type: 'reroll';

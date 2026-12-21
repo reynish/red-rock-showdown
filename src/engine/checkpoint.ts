@@ -15,7 +15,7 @@ import { createStatusEffects } from './effects';
 import type { RestoredRun } from './run';
 import { isStageFinalLevel, stageForEncounter } from './stage';
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 type RestoredGame = RestoredRun;
 
 type SavedStatus = StatusEffects;
@@ -89,11 +89,15 @@ function integer(n: number, min = 0, max = Number.MAX_SAFE_INTEGER): boolean {
 function readStatus(saved: SavedStatus | undefined): StatusEffects {
   const status = createStatusEffects();
   if (!saved) return status;
-  check(integer(saved.strength) && (saved.strengthSource === null || typeof saved.strengthSource === 'string'));
-  check(typeof saved.repeat === 'boolean' && (saved.repeatSource === null || typeof saved.repeatSource === 'string'));
-  check(integer(saved.bleedDamage) && integer(saved.bleedAttacks) && (saved.bleedSource === null || typeof saved.bleedSource === 'string'));
-  check(integer(saved.weakAmount) && integer(saved.weakTurns) && (saved.weakSource === null || typeof saved.weakSource === 'string'));
+  const fraction = (n: unknown) => Number.isFinite(n) && (n as number) >= 0 && (n as number) <= 4;
+  check(fraction(saved.strength) && (saved.strengthSource === null || typeof saved.strengthSource === 'string'));
+  check(fraction(saved.doubleAttack) && (saved.doubleAttackSource === null || typeof saved.doubleAttackSource === 'string'));
+  check(fraction(saved.bleedFraction) && integer(saved.bleedAttacks) && (saved.bleedSource === null || typeof saved.bleedSource === 'string'));
+  check(fraction(saved.weakFraction) && integer(saved.weakTurns) && (saved.weakSource === null || typeof saved.weakSource === 'string'));
   check(Number.isFinite(saved.guard) && saved.guard >= 0 && saved.guard < 1 && (saved.guardSource === null || typeof saved.guardSource === 'string'));
+  check(integer(saved.guardHits) && saved.guardHits >= 0 && saved.guardHits <= 99);
+  check(fraction(saved.regenFraction) && integer(saved.regenTurns) && saved.regenTurns >= 0 && saved.regenTurns <= 99
+    && (saved.regenSource === null || typeof saved.regenSource === 'string'));
   check(saved.shieldSource === null || typeof saved.shieldSource === 'string');
   return { ...saved };
 }
@@ -164,6 +168,7 @@ function decodeV3(saved: SavedGame): RestoredGame {
     gold, goldEarnedThisEncounter, powerDraftRerolls,
     pendingBounties: pendingBounties.map(id => BOUNTY_REWARDS.find(reward => reward.id === id)!),
     pendingPowers: restoredPowers,
+    playtest: null,
   };
 }
 

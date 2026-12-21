@@ -33,12 +33,13 @@ export function createHero(abilities: HeroAbility[]): Hero {
 
 function expireUnusedStatuses(actor: Hero | Enemy, casterId: string, side: 'player' | 'enemy'): void {
   const { status } = actor;
-  const unused: ['strength' | 'repeat' | 'bleed' | 'weak' | 'guard', string | null][] = [
+  const unused: ['strength' | 'doubleAttack' | 'bleed' | 'weak' | 'guard' | 'regen', string | null][] = [
     ['strength', status.strength > 0 ? status.strengthSource : null],
-    ['repeat', status.repeat ? status.repeatSource : null],
+    ['doubleAttack', status.doubleAttack > 0 ? status.doubleAttackSource : null],
     ['bleed', status.bleedAttacks > 0 ? status.bleedSource : null],
     ['weak', status.weakTurns > 0 ? status.weakSource : null],
-    ['guard', status.guard > 0 ? status.guardSource : null],
+    ['guard', status.guardHits > 0 ? status.guardSource : null],
+    ['regen', status.regenTurns > 0 ? status.regenSource : null],
   ];
   for (const [kind, source] of unused) {
     if (source) emitCombatEffect({ type: 'statusExpired', side, casterId, cardId: source, status: kind });
@@ -94,6 +95,7 @@ export const state: GameState = {
   powerDraftRerolls: 0,
   pendingBounties: [],
   pendingPowers: [],
+  playtest: null,
 };
 
 export function saveBestEncounter(lv: number): void {

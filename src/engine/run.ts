@@ -1,4 +1,4 @@
-import { GAME_LEVEL_CAP, type GameState } from '../types';
+import { GAME_LEVEL_CAP, type GameState, type PlaytestSetup } from '../types';
 import {
   deriveStage,
   effectiveLevelCap,
@@ -21,10 +21,11 @@ export interface RunView {
   maxLevelCap: number | null;
   effectiveCap: number;
   stageView: StageView;
+  playtest: PlaytestSetup | null;
 }
 
 export function deriveRun(
-  game: Pick<GameState, 'encounter' | 'stage' | 'phase' | 'bestEncounter' | 'maxLevelCap'>,
+  game: Pick<GameState, 'encounter' | 'stage' | 'phase' | 'bestEncounter' | 'maxLevelCap' | 'playtest'>,
 ): RunView {
   const stageView = deriveStage(game);
   const status: RunStatus =
@@ -37,6 +38,7 @@ export function deriveRun(
     maxLevelCap: game.maxLevelCap,
     effectiveCap: stageView.effectiveCap,
     stageView,
+    playtest: game.playtest,
   };
 }
 
@@ -77,7 +79,9 @@ export type RunEffect =
   | { type: 'RECORD_HIGH_SCORE'; level: number }
   | { type: 'REPORT_RUN_END' }
   | { type: 'SOUND'; sound: 'defeat' }
-  | { type: 'SHOW_END_MODAL'; victory: boolean };
+  | { type: 'SHOW_END_MODAL'; victory: boolean }
+  | { type: 'ENTER_PLAYTEST'; setup: PlaytestSetup }
+  | { type: 'RESTORE_SAVED_RUN' };
 
 export type RunEvent =
   | { type: 'BOOT'; restored: RestoredRun | null }
@@ -87,7 +91,9 @@ export type RunEvent =
   | { type: 'CONFIRM_RESET' }
   | { type: 'CANCEL_RESET' }
   | { type: 'PAGE_SHOW'; persisted: boolean }
-  | { type: 'MATCH_ENDED'; outcome: MatchOutcome };
+  | { type: 'MATCH_ENDED'; outcome: MatchOutcome }
+  | { type: 'START_PLAYTEST'; setup: PlaytestSetup }
+  | { type: 'EXIT_PLAYTEST' };
 
 export type RunIgnoreReason =
   | 'not_combat'
@@ -96,7 +102,9 @@ export type RunIgnoreReason =
   | 'busy'
   | 'cancelled'
   | 'not_persisted'
-  | 'run_ended';
+  | 'run_ended'
+  | 'playtest_active'
+  | 'not_playtest';
 
 interface RunTransitionBase {
   view: RunView;
@@ -143,6 +151,15 @@ export type RunTransition =
       cappedClear: boolean;
       scoreLevel: number | null;
       effects: readonly RunEffect[];
+    })
+  | (RunTransitionBase & {
+      kind: 'playtest_start';
+      setup: PlaytestSetup;
+      effects: readonly [{ type: 'ENTER_PLAYTEST'; setup: PlaytestSetup }];
+    })
+  | (RunTransitionBase & {
+      kind: 'playtest_exit';
+      effects: readonly [{ type: 'RESTORE_SAVED_RUN' }];
     });
 
 function ignored(view: RunView, reason: RunIgnoreReason): RunTransition {
@@ -256,8 +273,28 @@ export function transitionRun(game: GameState, event: RunEvent): RunTransition {
     case 'MATCH_ENDED':
       if (game.phase !== 'combat') return ignored(view, 'not_combat');
       if (event.outcome === 'continue') return ignored(view, 'not_terminal');
+      if (game.playtest) return ignored(view, 'playtest_active');
       if (event.outcome === 'lost') return planRunEnd(game, 'defeat');
       if (!isRunWonAt(game.encounter, game.maxLevelCap)) return ignored(view, 'not_terminal');
       return planRunEnd(game, 'victory');
+
+    case 'START_PLAYTEST':
+      if (game.playtest) return ignored(view, 'playtest_active');
+      if (game.phase !== 'combat') return ignored(view, 'wrong_phase');
+      if (game.isBusy) return ignored(view, 'busy');
+      return {
+        kind: 'playtest_start',
+        view,
+        setup: event.setup,
+        effects: [{ type: 'ENTER_PLAYTEST', setup: event.setup }],
+      };
+
+    case 'EXIT_PLAYTEST':
+      if (!game.playtest) return ignored(view, 'not_playtest');
+      return {
+        kind: 'playtest_exit',
+        view,
+        effects: [{ type: 'RESTORE_SAVED_RUN' }],
+      };
   }
 }

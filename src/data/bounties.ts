@@ -8,7 +8,7 @@ export const BOUNTY_REWARDS: BountyReward[] = [
   {
     id: 'iron_sights',
     title: 'IRON SIGHTS',
-    icon: powerIcon('quickdraw'),
+    icon: powerIcon('snap_shot_t2'),
     desc: '+4 ATK',
     apply: () => {
       state.hero.atk += 4;
@@ -17,7 +17,7 @@ export const BOUNTY_REWARDS: BountyReward[] = [
   {
     id: 'iron_constitution',
     title: 'IRON CONSTITUTION',
-    icon: powerIcon('ironclad_grit'),
+    icon: powerIcon('heal_t2'),
     desc: '+30 max HP',
     apply: () => {
       state.hero.maxHp += 30;
@@ -35,7 +35,7 @@ export const BOUNTY_REWARDS: BountyReward[] = [
   {
     id: 'hollow_points',
     title: 'HOLLOW POINTS',
-    icon: powerIcon('deadeye'),
+    icon: powerIcon('deadeye_t2'),
     desc: '+0.25× power multiplier for damage, healing and shields',
     apply: () => {
       state.hero.abilityMult = +(state.hero.abilityMult + 0.25).toFixed(2);

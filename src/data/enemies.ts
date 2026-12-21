@@ -17,34 +17,34 @@ const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
   brawler: { name: 'SALOON BRAWLER', hp: 112, atk: 13, loadouts: [] },
   outlaw: {
     name: 'DUST OUTLAW', hp: 85, atk: 12,
-    loadouts: [[1, 'tonic_shield'], [31, 'barrier_tonic'], [71, 'bulwark_tonic']],
+    loadouts: [[1, 'shield_t1'], [31, 'shield_t2'], [71, 'shield_t3']],
   },
   rattler: {
     name: 'RATTLER BANDIT', hp: 92, atk: 11,
-    loadouts: [[1, 'dust_cloak'], [36, 'cover'], [76, 'ironclad_grit']],
+    loadouts: [[1, 'heal_t1'], [36, 'heal_t2'], [76, 'heal_t3']],
   },
   dynakid: {
     name: 'DYNAMITE KID', hp: 96, atk: 13,
-    loadouts: [[1, 'firecracker'], [26, 'dynamite_toss'], [66, 'fan_hammer']],
+    loadouts: [[1, 'dynamite_t1'], [26, 'dynamite_t2'], [66, 'dynamite_t3']],
   },
   brute: {
     name: 'CANYON BRUTE', hp: 138, atk: 14,
-    loadouts: [[1, 'firecracker'], [21, 'dynamite_toss', 'barrier_tonic'], [61, 'fan_hammer', 'bulwark_tonic']],
+    loadouts: [[1, 'dynamite_t1'], [21, 'dynamite_t2', 'shield_t2'], [61, 'dynamite_t3', 'shield_t3']],
   },
   hunter: {
     name: 'BOUNTY HUNTER', hp: 114, atk: 14,
     loadouts: [
-      [1, 'spur_jab', 'tonic_shield'],
-      [21, 'quickdraw', 'barrier_tonic'],
-      [61, 'desperado', 'bulwark_tonic'],
+      [1, 'strength_t1', 'shield_t1'],
+      [21, 'strength_t2', 'shield_t2'],
+      [61, 'strength_t3', 'shield_t3'],
     ],
   },
   boss: {
     name: 'EL DIABLO - BANDIT BOSS', hp: 265, atk: 18,
     loadouts: [
-      [1, 'firecracker', 'spur_jab'],
-      [20, 'dynamite_toss', 'quickdraw'],
-      [60, 'fan_hammer', 'desperado'],
+      [1, 'dynamite_t1', 'strength_t1'],
+      [20, 'dynamite_t2', 'strength_t2'],
+      [60, 'dynamite_t3', 'strength_t3'],
     ],
   },
 };
