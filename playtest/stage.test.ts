@@ -528,3 +528,14 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   assert.equal(state.phase, 'defeat');
   assert.equal(state.isBusy, true);
 });
+
+test('campaign settlement plans one cleanup on both outcomes before any checkpoint', () => {
+  startNewGame();
+  for (const outcome of ['won', 'lost'] as const) {
+    const step = transitionStage(state, { type: 'CHECK', outcome });
+    assert.equal(step.kind, 'settled');
+    const writes = step.writes.map(w => w.type);
+    assert.equal(writes.filter(type => type === 'CLEAR_DUEL_EFFECTS').length, 1);
+    assert.ok(writes.indexOf('CLEAR_DUEL_EFFECTS') < writes.indexOf('RENDER_HUD'));
+  }
+});

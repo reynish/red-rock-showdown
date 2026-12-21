@@ -372,11 +372,10 @@ export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Prom
     const ready = pending.filter(({ card }) => card.current >= card.max);
     if (!ready.length) break;
     pending = pending.filter(({ card }) => card.current < card.max);
-    for (const { card, caster } of ready) {
+    const wave = ready.map(({ card, caster }) => {
       const overflowWasted = Math.max(0, card.current - (2 * card.max - 1));
       card.current = Math.min(card.max - 1, card.current - card.max);
-      emitCombatEffect({
-        type: 'cast',
+      const details = {
         side: caster ? 'enemy' : 'player',
         casterId: caster ? caster.id : 'hero',
         cardId: card.id,
@@ -385,15 +384,18 @@ export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Prom
         cost: card.max,
         overflowWasted,
         encounter: state.encounter,
-      });
-    }
+      } as const;
+      emitCombatEffect({ type: 'ready', ...details });
+      return { card, caster, details };
+    });
     if (state.turn === 'player') {
       renderHeroHUD();
       renderAbilityTray();
     } else {
       renderEnemies();
     }
-    for (const { card, caster } of ready) {
+    for (const { card, caster, details } of wave) {
+      emitCombatEffect({ type: 'cast', ...details });
       await card.execute({ caster });
       if (epoch !== currentResolutionEpoch()) return;
       await wait(220);

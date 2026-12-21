@@ -36,7 +36,7 @@ export const BOUNTY_REWARDS: BountyReward[] = [
     id: 'hollow_points',
     title: 'HOLLOW POINTS',
     icon: powerIcon('deadeye_t2'),
-    desc: '+0.25× power multiplier for damage, healing and shields',
+    desc: '+0.25× power multiplier for damage, healing, shields and Purple effects',
     apply: () => {
       state.hero.abilityMult = +(state.hero.abilityMult + 0.25).toFixed(2);
     },

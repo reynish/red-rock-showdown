@@ -3,7 +3,7 @@ import { createAbility, isValidDraftScreen } from '../data/abilities';
 import { BOUNTY_REWARDS } from '../data/bounties';
 import { enemyIdentity, getEncounterWave } from '../data/enemies';
 import {
-  COLS, GAME_LEVEL_CAP, GOLD_PER_ENCOUNTER_CAP, MAX_HERO_POWERS, ROWS, TILE_TYPES,
+  COLS, POWER_UNLOCK_INTERVAL, GAME_LEVEL_CAP, GOLD_PER_ENCOUNTER_CAP, MAX_HERO_POWERS, ROWS, TILE_TYPES,
   type GameState,
   type Hero,
   type Enemy,
@@ -86,27 +86,42 @@ function integer(n: number, min = 0, max = Number.MAX_SAFE_INTEGER): boolean {
   return Number.isSafeInteger(n) && n >= min && n <= max;
 }
 
-function readStatus(saved: SavedStatus | undefined): StatusEffects {
-  const status = createStatusEffects();
-  if (!saved) return status;
-  const fraction = (n: unknown) => Number.isFinite(n) && (n as number) >= 0 && (n as number) <= 4;
-  check(fraction(saved.strength) && (saved.strengthSource === null || typeof saved.strengthSource === 'string'));
-  check(fraction(saved.doubleAttack) && (saved.doubleAttackSource === null || typeof saved.doubleAttackSource === 'string'));
-  check(fraction(saved.bleedFraction) && integer(saved.bleedAttacks) && (saved.bleedSource === null || typeof saved.bleedSource === 'string'));
-  check(fraction(saved.weakFraction) && integer(saved.weakTurns) && (saved.weakSource === null || typeof saved.weakSource === 'string'));
-  check(Number.isFinite(saved.guard) && saved.guard >= 0 && saved.guard < 1 && (saved.guardSource === null || typeof saved.guardSource === 'string'));
-  check(integer(saved.guardHits) && saved.guardHits >= 0 && saved.guardHits <= 99);
-  check(fraction(saved.regenFraction) && integer(saved.regenTurns) && saved.regenTurns >= 0 && saved.regenTurns <= 99
-    && (saved.regenSource === null || typeof saved.regenSource === 'string'));
-  check(saved.shieldSource === null || typeof saved.shieldSource === 'string');
-  return { ...saved };
+function readStatus(saved: SavedStatus | undefined, power: number, opposingPower: number): StatusEffects {
+  if (saved === undefined) return createStatusEffects();
+  // A buff belongs to its bearer, while a debuff scales with the other side.
+  // Check the actual source and multiplier, including late-game Hollow Points.
+  function scaled(source: string | null, key: 'strength' | 'doubleAttack' | 'bleedFraction' |
+    'weakFraction' | 'guard' | 'regenFraction', mult: number) {
+    if (source === null) return 0;
+    check(typeof source === 'string');
+    const fraction = createAbility(source).scaling[key];
+    check(fraction !== undefined);
+    return fraction * mult;
+  }
+  check(saved.strength === scaled(saved.strengthSource, 'strength', power));
+  check(saved.doubleAttack === scaled(saved.doubleAttackSource, 'doubleAttack', power));
+  check(integer(saved.guardHits, 0, 2) && Boolean(saved.guardHits) === Boolean(saved.guardSource));
+  check(saved.guard === scaled(saved.guardSource, 'guard', 1));
+  check(integer(saved.regenTurns, 0, 3) && Boolean(saved.regenTurns) === Boolean(saved.regenSource));
+  check(saved.regenFraction === scaled(saved.regenSource, 'regenFraction', power));
+  check(integer(saved.bleedAttacks, 0, 3) && Boolean(saved.bleedAttacks) === Boolean(saved.bleedSource));
+  // Earlier v4 saves retain the previous fraction after the third Bleed hit.
+  const bleed = scaled(saved.bleedSource, 'bleedFraction', opposingPower);
+  check(saved.bleedFraction === bleed || (!saved.bleedAttacks && [1, 2, 3].some(tier =>
+    saved.bleedFraction === scaled('bleed_t' + tier, 'bleedFraction', opposingPower))));
+  check(integer(saved.weakTurns, 0, 2) && Boolean(saved.weakTurns) === Boolean(saved.weakSource));
+  const weak = scaled(saved.weakSource, 'weakFraction', opposingPower);
+  // Preserve uncapped same-release saves but restore only effective prevention.
+  check(saved.weakFraction === weak || saved.weakFraction === Math.min(1, weak));
+  check(saved.shieldSource === null || !!createAbility(saved.shieldSource).scaling.shieldFraction);
+  return { ...saved, bleedFraction: bleed, weakFraction: Math.min(1, weak) };
 }
 
-function readActor(saved: SavedActor, maxPowers: number) {
+function readActor(saved: SavedActor, maxPowers: number, maxPower: number, opposingPower: number) {
   const { lv, hp, maxHp, atk, shield, abilityMult } = saved;
   check(integer(lv, 1, GAME_LEVEL_CAP) && integer(maxHp, 1) && integer(hp, 0, maxHp));
   check(integer(atk, 1) && integer(shield));
-  check(Number.isFinite(abilityMult) && abilityMult >= 1);
+  check(Number.isFinite(abilityMult) && integer(abilityMult * 4, 4, maxPower * 4));
   check(Array.isArray(saved.abilities) && saved.abilities.length <= maxPowers);
 
   const abilities = saved.abilities.map(({ id, current }) => {
@@ -117,11 +132,11 @@ function readActor(saved: SavedActor, maxPowers: number) {
   });
   check(new Set(abilities.map(card => card.color)).size === abilities.length);
 
-  const status = readStatus(saved.status);
+  const status = readStatus(saved.status, abilityMult, opposingPower);
   return { lv, hp, maxHp, atk, shield, abilityMult, abilities, status };
 }
 
-function decodeV3(saved: SavedGame): RestoredGame {
+function decodeV4(saved: SavedGame): RestoredGame {
   const { encounter, phase, ap, speedMult, board, pendingBounties, pendingPowers } = saved;
   check(integer(encounter, 1, GAME_LEVEL_CAP));
   check(integer(ap, 1, 4) && (speedMult === 1 || speedMult === 2));
@@ -137,8 +152,9 @@ function decodeV3(saved: SavedGame): RestoredGame {
     Array.isArray(row) && row.length === COLS && row.every(tile => tile && TILE_TYPES.includes(tile))));
   if (combat) check(!findMatches(board).matchedList.length && findAllValidMoves(board).length);
 
+  const bounties = encounter - 1 - Math.floor((encounter - 1) / POWER_UNLOCK_INTERVAL);
   const hero = {
-    ...readActor(saved.hero, MAX_HERO_POWERS),
+    ...readActor(saved.hero, MAX_HERO_POWERS, 1 + bounties * 0.25, 1),
     bountyHealPct: saved.hero.bountyHealPct,
   };
   check(hero.hp > 0 && integer(hero.bountyHealPct, 0, 100) && hero.abilities.length > 0);
@@ -146,7 +162,7 @@ function decodeV3(saved: SavedGame): RestoredGame {
   check(Array.isArray(saved.enemies) && saved.enemies.length === wave.length);
   const enemies = saved.enemies.map((enemy, i) => {
     check(typeof enemy.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(enemy.id) && enemy.lv === encounter);
-    return { ...enemyIdentity(wave[i]), ...readActor(enemy, MAX_HERO_POWERS), id: enemy.id };
+    return { ...enemyIdentity(wave[i]), ...readActor(enemy, MAX_HERO_POWERS, 1, hero.abilityMult), id: enemy.id };
   });
   check(new Set(enemies.map(enemy => enemy.id)).size === enemies.length);
   const targetEnemyId = combat ? saved.targetEnemyId : null;
@@ -178,7 +194,7 @@ export function decodeCheckpoint(raw: string): RestoredGame | null {
   try {
     const saved: SavedGame = JSON.parse(raw);
     if (saved?.version !== SCHEMA_VERSION || saved.gameVersion !== GAME_VERSION) return null;
-    return decodeV3(saved);
+    return decodeV4(saved);
   } catch (error) {
     if (typeof process !== 'undefined' && process.env?.DEBUG_SAVE) console.error(error);
     return null;

@@ -591,3 +591,24 @@ test('stale async chain cannot mutate a new encounter after invalid reversal or 
   await playerSwap;
   assert.deepEqual(snapshotRunState(), level4);
 });
+
+test('exiting an in-flight preset cancels its epoch and restores player input without a campaign write', async () => {
+  const { startPlaytest, exitPlaytest } = await import('../src/engine/combat');
+  const { currentResolutionEpoch } = await import('../src/engine/state');
+  startNewGame();
+  const campaign = state.board;
+  const writes = runWrites;
+  assert.ok(startPlaytest({ build: 'tactician', kind: 'pack', tier: 2, seed: 30030 }));
+  const epoch = currentResolutionEpoch();
+  const swap = attemptSwap(...findFirstLegalSwap()!);
+  assert.equal(state.isBusy, true);
+  exitPlaytest();
+  await swap;
+  assert.ok(currentResolutionEpoch() > epoch);
+  assert.equal(state.board, campaign);
+  assert.equal(state.turn, 'player');
+  assert.equal(state.isBusy, false);
+  assert.equal(runWrites, writes);
+  await attemptSwap(...findFirstLegalSwap()!);
+  assert.ok(runWrites > writes);
+});

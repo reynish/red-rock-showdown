@@ -368,7 +368,7 @@ test('fifth-level win expires shield before draft while permanent upgrades persi
   assert.equal(state.hero.atk, 30);
 });
 
-test('v3 combat and draft checkpoints round-trip with derived stage and authoritative player side', () => {
+test('v4 combat and draft checkpoints round-trip with derived stage and authoritative player side', () => {
   startEncounter(6);
   state.hero.lv = 6;
   state.hero.hp = 120;
@@ -453,5 +453,18 @@ test('stage entry records BEST only when the entered encounter exceeds the store
   assert.equal(higher.kind, 'entered');
   if (higher.kind === 'entered') {
     assert.ok(higher.writes.some(write => write.type === 'SAVE_BEST' && write.encounter === 10));
+  }
+});
+
+test('CHECK reports both terminal outcomes without clearing duel effects', () => {
+  startNewGame();
+  state.enemies[0].hp = 0;
+  state.hero.shield = 9;
+  for (const outcome of ['won', 'lost'] as const) {
+    if (outcome === 'lost') state.hero.hp = 0;
+    assert.deepEqual(transitionMatch(state, { type: 'CHECK' }), {
+      kind: 'checked', stop: false, outcome, writes: [],
+    });
+    assert.equal(state.hero.shield, 9);
   }
 });

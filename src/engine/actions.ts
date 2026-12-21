@@ -12,7 +12,6 @@ import {
 } from '../types';
 import { applyGravityAndRefill } from './board';
 import { emitCombatEffect } from './effects';
-import { powerAmount } from './power-amount';
 import { chargeMatchedCards, currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
@@ -128,7 +127,10 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
   }
   if (target.status.bleedAttacks > 0) {
     target.status.bleedAttacks -= 1;
-    if (target.status.bleedAttacks === 0) target.status.bleedSource = null;
+    if (target.status.bleedAttacks === 0) {
+      target.status.bleedSource = null;
+      target.status.bleedFraction = 0;
+    }
   }
   if (target.status.guardHits > 0) {
     target.status.guardHits -= 1;
@@ -388,7 +390,7 @@ export async function destroyRandomArea(
   const f2 = options.blastOtherFraction ?? 0;
   const baseDamage = caster.atk * (skulls * f1 + (captured - skulls) * f2);
   if (baseDamage > 0) {
-    const damage = powerAmount(baseDamage, caster.abilityMult);
+    const damage = baseDamage * caster.abilityMult;
     const doubleSource = caster.status.doubleAttack > 0 ? caster.status.doubleAttackSource : null;
     const strengthBuff = { ...caster.status };
     const doubleFraction = caster.status.doubleAttack;

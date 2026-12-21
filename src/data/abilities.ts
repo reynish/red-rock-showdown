@@ -1,5 +1,5 @@
 import { draw } from '../engine/random';
-import { powerAmount } from '../engine/power-amount';
+import { powerAmount, weakReduction } from '../engine/power-amount';
 import { powerIcon } from '../graphics/powers';
 import { SoundFX } from '../audio/sound-fx';
 import {
@@ -497,8 +497,8 @@ const ABILITY_DEFS: AbilityDef[] = [
     max: 3,
     weakFraction: 0.2,
     weakTurns: 2,
-    desc: 'The focused outlaw deals 20% less damage for its next 2 turns.',
-    enemyDesc: 'You deal 20% less damage for your next 2 turns.',
+    desc: 'The focused outlaw deals 20% less damage for its next 2 turns, including extras.',
+    enemyDesc: 'You deal 20% less damage for your next 2 turns, including extras.',
   },
   {
     id: 'weak_t2',
@@ -508,8 +508,8 @@ const ABILITY_DEFS: AbilityDef[] = [
     max: 5,
     weakFraction: 0.35,
     weakTurns: 2,
-    desc: 'The focused outlaw deals 35% less damage for its next 2 turns.',
-    enemyDesc: 'You deal 35% less damage for your next 2 turns.',
+    desc: 'The focused outlaw deals 35% less damage for its next 2 turns, including extras.',
+    enemyDesc: 'You deal 35% less damage for your next 2 turns, including extras.',
   },
   {
     id: 'weak_t3',
@@ -519,8 +519,8 @@ const ABILITY_DEFS: AbilityDef[] = [
     max: 7,
     weakFraction: 0.5,
     weakTurns: 2,
-    desc: 'The focused outlaw deals 50% less damage for its next 2 turns.',
-    enemyDesc: 'You deal 50% less damage for your next 2 turns.',
+    desc: 'The focused outlaw deals 50% less damage for its next 2 turns, including extras.',
+    enemyDesc: 'You deal 50% less damage for your next 2 turns, including extras.',
   },
 ];
 
@@ -563,14 +563,12 @@ async function executeDirectEffect(
       type: 'detonate', side, casterId, cardId: card.id, skulls, capped,
     });
     const fraction = def.skullExplosionBaseFraction + skulls * (def.skullExplosionPerSkullFraction ?? 0);
-    const damage = powerAmount(atk * fraction, mult);
+    const damage = atk * fraction * mult;
     if (caster) {
       dealDamageToHero(damage, { origin: 'power', caster, cardId: card.id });
-      spawnFloatText('hero-stage', `${damage} DMG`, 'text-orange-300');
     } else {
       const target = getTargetEnemy();
       if (target && target.hp > 0) {
-        spawnFloatText(`enemy-wrap-${target.id}`, `${damage} DMG`, 'text-orange-300');
         dealDamageToEnemy(target, damage, { origin: 'power', caster: actor, cardId: card.id });
       }
     }
@@ -585,7 +583,7 @@ async function executeDirectEffect(
     const strengthBuff = { ...actor.status };
     for (let i = 0; i < hits; i++) {
       if (epoch !== currentResolutionEpoch()) return;
-      const damage = powerAmount(atk * (def.chainHitFraction ?? 0), mult);
+      const damage = atk * (def.chainHitFraction ?? 0) * mult;
       if (caster) {
         if (state.hero.hp <= 0) break;
         dealDamageToHero(damage, { origin: 'power', strengthBuff, caster, cardId: card.id });
@@ -609,16 +607,14 @@ async function executeDirectEffect(
     if (caster) {
       const target = state.hero;
       if (below && target.hp < target.maxHp * (def.finisherBelowFraction ?? 0)) amount *= 1 + (def.finisherBonusFraction ?? 0);
-      const damage = powerAmount(amount, mult);
+      const damage = amount * mult;
       dealDamageToHero(damage, { origin: 'power', caster, cardId: card.id, ...(def.bypassShield ? { bypassShield: true } : {}) });
-      spawnFloatText('hero-stage', `${damage} DMG`, 'text-sky-300');
     } else {
       const target = getTargetEnemy();
       if (target && target.hp > 0) {
         if (below && target.hp < target.maxHp * (def.finisherBelowFraction ?? 0)) amount *= 1 + (def.finisherBonusFraction ?? 0);
-        const damage = powerAmount(amount, mult);
+        const damage = amount * mult;
         dealDamageToEnemy(target, damage, { origin: 'power', caster: actor, cardId: card.id, ...(def.bypassShield ? { bypassShield: true } : {}) });
-        spawnFloatText(`enemy-wrap-${target.id}`, `${damage} DMG`, 'text-sky-300');
       }
     }
     return;
@@ -675,7 +671,7 @@ async function executeDirectEffect(
         type: 'status', side, casterId, targetId: casterId, cardId: card.id,
         status: 'strength', amount: actor.status.strength, duration: 1,
       });
-      spawnFloatText(caster ? `enemy-wrap-${caster.id}` : 'hero-stage', `+${Math.round(def.strength * 100)}% NEXT`, 'text-fuchsia-300');
+      spawnFloatText(caster ? `enemy-wrap-${caster.id}` : 'hero-stage', `+${Math.round(actor.status.strength * 100)}% NEXT`, 'text-fuchsia-300');
     }
     if (def.doubleAttack) {
       actor.status.doubleAttack = def.doubleAttack * mult;
@@ -684,7 +680,7 @@ async function executeDirectEffect(
         type: 'status', side, casterId, targetId: casterId, cardId: card.id,
         status: 'doubleAttack', amount: actor.status.doubleAttack, duration: 1,
       });
-      spawnFloatText(caster ? `enemy-wrap-${caster.id}` : 'hero-stage', `DOUBLE ${Math.round(def.doubleAttack * 100)}%`, 'text-fuchsia-300');
+      spawnFloatText(caster ? `enemy-wrap-${caster.id}` : 'hero-stage', `DOUBLE ${Math.round(actor.status.doubleAttack * 100)}%`, 'text-fuchsia-300');
     }
     if (target && target.hp > 0) {
       const targetIsHero = 'bountyHealPct' in target;
@@ -698,17 +694,17 @@ async function executeDirectEffect(
           type: 'status', side, casterId, targetId, cardId: card.id,
           status: 'bleed', amount: target.status.bleedFraction, duration: def.bleedAttacks,
         });
-        spawnFloatText(targetIsHero ? 'hero-stage' : `enemy-wrap-${target.id}`, `BLEED +${Math.round(def.bleedFraction * 100)}% ×${def.bleedAttacks}`, 'text-purple-300');
+        spawnFloatText(targetIsHero ? 'hero-stage' : `enemy-wrap-${target.id}`, `BLEED +${Math.round(target.status.bleedFraction * 100)}% ×${def.bleedAttacks}`, 'text-purple-300');
       }
       if (def.weakFraction && def.weakTurns) {
-        target.status.weakFraction = def.weakFraction * mult;
+        target.status.weakFraction = weakReduction(def.weakFraction, mult);
         target.status.weakTurns = def.weakTurns;
         target.status.weakSource = card.id;
         emitCombatEffect({
           type: 'status', side, casterId, targetId, cardId: card.id,
           status: 'weak', amount: target.status.weakFraction, duration: def.weakTurns,
         });
-        spawnFloatText(targetIsHero ? 'hero-stage' : `enemy-wrap-${target.id}`, `WEAK −${Math.round(def.weakFraction * 100)}% ×${def.weakTurns}T`, 'text-purple-300');
+        spawnFloatText(targetIsHero ? 'hero-stage' : `enemy-wrap-${target.id}`, `WEAK −${Math.round(target.status.weakFraction * 100)}% ×${def.weakTurns}T`, 'text-purple-300');
       }
     }
     if (caster) renderEnemies();

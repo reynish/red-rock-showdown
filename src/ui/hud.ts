@@ -1,4 +1,4 @@
-import { powerAmount } from '../engine/power-amount';
+import { powerAmount, weakReduction } from '../engine/power-amount';
 import { TILE_SVG } from '../graphics/tiles';
 import { SoundFX } from '../audio/sound-fx';
 import { transitionMatch } from '../engine/match';
@@ -189,20 +189,20 @@ function powerScaling(card: HeroAbility, actor: Hero): string {
     const maxDamage = powerAmount(actor.atk * gems * base.blastSkullFraction, actor.abilityMult);
     return `
       <span class="block mt-1 text-xs text-cyan-200"><strong>Deals ${pct(base.blastSkullFraction)} of ATK per captured skull + ${pct(base.blastOtherFraction)} of ATK per other tile to each outlaw</strong>
-        <span class="block">ATK ${actor.atk}${factorText} · Round the sum once</span></span>
-      <span class="block mt-1 text-xs">Full ${size}×${size} blast deals ${minDamage}–${maxDamage} per outlaw before defenses.</span>
+        <span class="block">ATK ${actor.atk}${factorText} · Round once after mitigation</span></span>
+      <span class="block mt-1 text-xs">Full ${size}×${size} blast deals ${minDamage}–${maxDamage} per outlaw before modifiers.</span>
       <span class="block mt-1 text-xs">Blasts the most-skull ${size}×${size} area (top-left ties). Captures charge equipped colours and collect Gold once, with no skull shot or extra turns.</span>`;
   }
   if (base.skullExplosionBaseFraction !== undefined) {
     return line(
       `Guaranteed ${pct(base.skullExplosionBaseFraction)} of ATK (${powerAmount(actor.atk * base.skullExplosionBaseFraction, actor.abilityMult)}) + ${pct(base.skullExplosionPerSkullFraction ?? 0)} per detonated skull (up to ${base.skullExplosionMaxSkulls})`,
-      `Fires even with zero skulls · ATK ${actor.atk}`,
+      `Before modifiers · Fires even with zero skulls · ATK ${actor.atk}`,
     );
   }
   if (base.chainHits !== undefined) {
     return line(
       `${base.chainHits} hits of ${pct(base.chainHitFraction ?? 0)} of ATK (${powerAmount(actor.atk * (base.chainHitFraction ?? 0), actor.abilityMult)}) each to random living outlaws`,
-      `Repeats allowed · one survivor takes every remaining hit`,
+      `Before modifiers · Repeats allowed · one survivor takes every remaining hit`,
     );
   }
   if (base.hitFraction !== undefined) {
@@ -211,7 +211,7 @@ function powerScaling(card: HeroAbility, actor: Hero): string {
       base.finisherBonusFraction ? `+${pct(base.finisherBonusFraction)} damage below ${pct(base.finisherBelowFraction ?? 0.5)} target HP` : '',
     ].filter(Boolean).join(' · ');
     return line(
-      `Deals ${pct(base.hitFraction)} of ATK (${powerAmount(actor.atk * base.hitFraction, actor.abilityMult)}) to one outlaw${notes ? ` · ${notes}` : ''}`,
+      `Deals ${pct(base.hitFraction)} of ATK (${powerAmount(actor.atk * base.hitFraction, actor.abilityMult)}) before modifiers to one outlaw${notes ? ` · ${notes}` : ''}`,
       `ATK ${actor.atk}`,
     );
   }
@@ -225,7 +225,7 @@ function powerScaling(card: HeroAbility, actor: Hero): string {
     return line(`Target takes +${pct(base.bleedFraction * actor.abilityMult)} damage on the next ${base.bleedAttacks} hits it receives`, `Each hit on the marked target spends one charge`);
   }
   if (base.weakFraction !== undefined) {
-    return line(`Target deals ${pct(base.weakFraction * actor.abilityMult)} less damage for its next ${base.weakTurns} turns`, `Ticks down as the target's side settles turns`);
+    return line(`Target deals ${pct(weakReduction(base.weakFraction, actor.abilityMult))} less damage for its next ${base.weakTurns} turns`, `Extra turns count. Only the first living outlaw leads skull volleys.`);
   }
   return '';
 }

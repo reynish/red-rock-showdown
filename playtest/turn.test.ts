@@ -161,6 +161,7 @@ test('SETTLED consumes either extra source, keeps the side, and writes AP even a
     assert.equal(decision.next.step, 'handoff');
     assert.equal(decision.next.side, 'player');
     assert.deepEqual(decision.operations, [
+      { kind: 'write', type: 'tickWeak', side: 'player' },
       { kind: 'write', type: 'pendingExtraTurn', value: false },
       { kind: 'write', type: 'ap', value: 2 },
       { kind: 'write', type: 'tickRegen', side: 'player' },
@@ -174,6 +175,7 @@ test('SETTLED consumes either extra source, keeps the side, and writes AP even a
   );
   assert.equal(saturated.next.side, 'enemy');
   assert.deepEqual(saturated.operations, [
+    { kind: 'write', type: 'tickWeak', side: 'enemy' },
     { kind: 'write', type: 'pendingExtraTurn', value: false },
     { kind: 'write', type: 'ap', value: MAX_TURN_AP },
     { kind: 'write', type: 'tickRegen', side: 'enemy' },

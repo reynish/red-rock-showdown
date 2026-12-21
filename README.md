@@ -89,9 +89,9 @@ Gameplay is nested in four levels, from the whole campaign down to a single swap
 - **Run** ([run.ts](src/engine/run.ts)) — `active` (combat or draft) or ended (`victory` / `defeat`). `bootGame()` always dispatches `BOOT`: a validated checkpoint for this schema and release resumes at player-ready combat or the pending draft. A missing or invalid save (`BOOT(null)`) starts a fresh run at level 1. Reset requires idle combat plus confirmation (`CONFIRM_RESET`), and Play Again requires an ended run; both abandon or replace the run without scoring, as does `NEW_RUN`. Only uncapped defeats and uncapped level 100 clears record a high score and one analytics event. Lower caps end in an immediate cap clear without a draft or score.
 - **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Winning levels 1–4 of a stage opens a bounty draft; winning level 5 expires shields and unused statuses before HUD refresh and opens a power draft with three distinct unowned offers and a reset reroll counter. Bounty picks apply first, then heal from updated max HP and rate; power picks validate matching-color replacement, open-slot append, or lowest-tier default, keep requires three cards (+35% HP, +3 ATK), and cancelling replacement keeps the same offers (`CANCEL_REPLACEMENT`). `REROLL_POWER` requires `power_draft`, sufficient gold and a changed valid offer screen, then atomically debits gold, increments the draft reroll counter, replaces the offers and saves.
 - **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Stage entry clears shields and unused statuses (`CLEAR_DUEL_EFFECTS`) and match entry resets hero shield and charge, the per-encounter gold counter, offers, selection, extra-turn flag, side and AP while carrying hero HP, level, wallet and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); noncombat phases stop resolution without re-emitting outcomes. Both browser HUD clicks and headless calls use `TARGET`, which requires combat and a living enemy, works while busy, preserves focus and select sound, and never saves.
-- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). `combat.ts` holds the live `TurnState` and a runtime resolution epoch. Only an idle player in combat can swap, and `SWAP`/`MOVE` require integer in-bounds orthogonally adjacent cells; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, awards player gold (capped at 25/encounter), charges equipped cards of the active side, refills and checks the match. Casting fires ready waves (each card at most once per pass, with blast-captured tiles charging the active side before the next pass), emits realized-effect events (`effects.ts`), and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power or blast refill creates new matches (retaining `pendingExtraTurn`). Settling consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or ticks Weak on the outgoing side, switches sides and sets AP to 1. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints. Boot, encounter entry, preset start or exit, reset and replay reset turn authority to `player_ready` and invalidate the epoch so any suspended async chain stops after its current wait without mutating the new run.
+- **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). `combat.ts` holds the live `TurnState` and a runtime resolution epoch. Only an idle player in combat can swap, and `SWAP`/`MOVE` require integer in-bounds orthogonally adjacent cells; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, awards player gold (capped at 25/encounter), charges equipped cards of the active side, refills and checks the match. Casting fires ready waves (each card at most once per pass, with blast-captured tiles charging the active side before the next pass), emits realized-effect events (`effects.ts`), and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power or blast refill creates new matches (retaining `pendingExtraTurn`). Settling ticks Weak once on the acting side. It consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or switches sides and sets AP to 1. Regeneration then ticks on the side about to move. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints. Boot, encounter entry, preset start or exit, reset and replay reset turn authority to `player_ready` and invalidate the epoch so any suspended async chain stops after its current wait without mutating the new run.
 
-Checkpoints (version 4 on disk) are written on match entry, settled player control (including extras), pending drafts and confirmed rerolls. Reloading mid-resolution resumes the last settled checkpoint.
+Campaign checkpoints (version 4 on disk) validate armed effects against the source card and the caster’s attainable multiplier. A saved Weak above 100% from an earlier same-release build restores at 100% if its original product was valid. Checkpoints are written on match entry, settled player control (including extras), pending drafts and confirmed rerolls. Reloading mid-resolution resumes the last settled checkpoint.
 
 ### Run state diagram
 
@@ -105,11 +105,15 @@ stateDiagram-v2
     Combat --> PowerDraft : fifth clear below cap
     BountyDraft --> Combat : valid PICK_BOUNTY
     PowerDraft --> Combat : valid PICK_POWER
+    state "Preset (playtest + combat)" as Preset
+    state "Result (playtest + victory or defeat)" as Result
+    state "Reset dialog (still combat)" as ResetConfirm
     Combat --> Preset : START_PLAYTEST [idle] / suspend run
     Preset --> Result : CHECK won or lost
     Result --> Preset : START_PLAYTEST
     Preset --> Combat : EXIT_PLAYTEST / resume
     Result --> Combat : EXIT_PLAYTEST / resume
+    Preset --> Preset : Replace
     Combat --> ResetConfirm : REQUEST_RESET [idle]
     ResetConfirm --> Combat : CANCEL_RESET / keep run
     ResetConfirm --> Combat : CONFIRM_RESET [idle] / fresh
@@ -122,8 +126,9 @@ stateDiagram-v2
         Restore updates BEST if higher. NEW_RUN starts fresh from any phase.
         PAGE_SHOW announces persisted active campaign restores.
     end note
-    note right of Result
-        START_PLAYTEST can also replace an idle preset.
+    note right of Preset
+        Replace dispatches START_PLAYTEST while idle.
+        Result to Preset dispatches START_PLAYTEST for replay or a changed setup.
         Clear duel effects and lock on win or loss.
         No stage advancement, save, score or analytics.
         Exit restores the suspended run and its random source.
@@ -146,7 +151,7 @@ stateDiagram-v2
     [*] --> Playing : ENTER [integer encounter 1 to 100] / clear duel effects, set stage, save BEST if higher, enter match and save
     Playing --> AwaitBounty : CHECK won [below effective cap and not fifth level] / lock, clear shields and unused statuses, victory sound, save BEST, roll 3 bounties, save
     Playing --> AwaitPower : CHECK won [below effective cap and fifth level] / lock, clear shields and unused statuses, victory sound, save BEST, reset rerolls, roll 3 distinct unowned powers, save
-    Playing --> Ended : CHECK won [encounter at least effective cap] / lock, clear shields and unused statuses, save BEST, no offers
+    Playing --> Ended : CHECK won [encounter at least effective cap] / lock, clear shields and unused statuses, render HUD, victory sound, save BEST, no offers
     Playing --> Ended : CHECK lost / clear shields and unused statuses, render HUD, lock
     AwaitBounty --> Playing : PICK_BOUNTY [valid index and encounter below 100] / apply bounty, heal from updated stats, lv + 1, enter next level
     AwaitPower --> Playing : PICK_POWER take [encounter below 100, valid offer and legal slot] / equip, heal 20%, lv + 1, enter next level
@@ -158,7 +163,7 @@ stateDiagram-v2
     end note
     note right of Playing
         CHECK continue keeps Playing without writes.
-        Preset matches bypass stage entry and settlement.
+        The adapter bypasses Stage in presets and clears duel effects on both outcomes.
         Stage is ceil(encounter / 5), stages 1 to 20.
         CHECK outside combat stops with no writes.
         CLEAR_DUEL_EFFECTS expires shields and unused statuses only.
@@ -170,12 +175,13 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> Fighting : ENTER / reset phase, player side, AP 1, extra flag, lock, selection, offers, hero shield, charge and encounter gold counter, spawn wave, focus first living enemy, init board
-    Fighting --> Won : CHECK won [hero alive and all enemies dead] / expire duel effects
+    Fighting --> Won : CHECK won [hero alive and all enemies dead]
     Fighting --> Lost : CHECK lost [hero HP is 0 or less, wins simultaneous KO]
     Won --> [*]
     Lost --> [*]
     note right of Fighting
-        CHECK continues while hero and any enemy live.
+        CHECK reports an outcome without writes. Continue while hero and any enemy live.
+        Stage or the preset adapter clears duel effects on either terminal outcome.
         Preset wins and losses go directly to local results.
         Fighting is derived from GameState.phase === combat.
         CHECK outside combat stops resolution with no writes or repeated outcome.
@@ -194,13 +200,15 @@ stateDiagram-v2
     SwapAnimating --> Clearing : VALIDATED valid / combo 0, earnedExtraTurn false
     Clearing --> Clearing : CLEAR
     Clearing --> Casting : EMPTY
-    Casting --> Clearing : NEW_MATCHES [power or blast refill created matches] / fresh combo and earnedExtraTurn, keep pendingExtraTurn
-    Casting --> Handoff : SETTLED [earnedExtraTurn or pendingExtraTurn] / keep side, consume flag, write AP capped at 4, tick Regeneration
+    Casting --> Clearing : NEW_MATCHES
+    Casting --> Handoff : SETTLED [earnedExtraTurn or pendingExtraTurn] / tick Weak, keep side, consume flag, write AP capped at 4, tick Regeneration
     Casting --> Handoff : SETTLED [no extra source] / tick Weak on outgoing side, switch side, tick Regeneration, AP 1
+    note right of Clearing
+        CLEAR stays in Clearing and resolves matches, combo, extra turns, skulls, gold, charge and refill.
+        EMPTY means no matches remain. NEW_MATCHES after refill resets combo and earned extra but keeps pendingExtraTurn.
+    end note
     note right of Casting
-        CLEAR resolves matches, combo, extra turns, skulls, gold, charge and refill.
-        EMPTY means no matches remain.
-        Each ready card fires once per pass. Blast captures charge the active
+        Spend the wave first. Stop executing on a terminal hit. Blast captures charge the active
         side's eligible colours and pay player gold once (capped); newly
         readied cards fire in the next pass.
     end note
@@ -209,26 +217,24 @@ stateDiagram-v2
     Handoff --> EnemyThinking : MOVES_CHECKED moves and enemy side / stay locked
     EnemyThinking --> EnemyThinking : MOVES_CHECKED no moves / regenerate board and retry while locked
     EnemyThinking --> Clearing : MOVE [integer in-bounds adjacent best move swapped] / enemy side, combo 0, earnedExtraTurn false
-    SwapAnimating --> Stopped : STOP [match ended]
     Clearing --> Stopped : STOP [match ended]
     Casting --> Stopped : STOP [match ended]
-    Handoff --> Stopped : STOP [match ended]
-    EnemyThinking --> Stopped : STOP [match ended]
     note right of PlayerReady
         Repeated input while locked and events outside their owning step are ignored.
         STOP bypasses further handoff, reshuffle and player saves.
-        Boot, encounter entry, preset start or exit, reset and replay reset turn
-        authority and invalidate the resolution epoch, aborting suspended chains.
+        Only Clearing and Casting dispatch STOP at runtime.
+        Boot, encounter entry, reset, replay and preset start or exit reset directly to PlayerReady.
+        The changed epoch cancels suspended work, including exits during a swap.
     end note
 ```
 
 ## Shared powers
 
-Each ready card fires in tray order once per cast pass. Captures can ready another card for the next pass. A card keeps overflow up to cost minus one when spent. Leftover shields, unspent buffs and debuffs expire at encounter end.
+At wave start each ready card spends charge. Cards execute in tray order, at most once per pass. A lethal early hit cancels later executions in the wave. Captures can ready another card for the next pass. A card keeps overflow up to cost minus one when spent. Leftover shields, unspent buffs and debuffs expire at encounter end.
 
-Hollow Points scales direct damage, healing, shields and Purple potency. Guard stays fixed. Round summed blast damage once per foe and max-HP effects once per activation. Strength and Bleed multiply the hit, followed by Weak, Guard, rounding and shield. Deadeye skips shield only. Recasting refreshes a status. Strength affects all primary hits of a chain or blast. A repeat can spend another Bleed or Guard charge but cannot repeat captures or trigger itself. On an area attack it targets the first survivor in wave order. For a chain it attempts only the first hit, so a lethal opening hit spends the repeat. Enemy skull damage uses the living team's average ATK with the first living outlaw as caster.
+Hollow Points scales direct damage, healing, shields and Purple potency. Guard stays fixed. Keep each Red or Blue hit fractional through modifiers, including summed blast damage per foe. Round max-HP effects once per activation. Strength and Bleed multiply the hit, followed by Weak, Guard, rounding and shield. Deadeye skips shield only. Recasting refreshes a status. Strength affects all primary hits of a chain or blast. A repeat can spend another Bleed or Guard charge but cannot repeat captures or trigger itself. On an area attack it targets the first survivor in wave order. For a chain it attempts only the first hit, so a lethal opening hit spends the repeat. Enemy skull damage uses the living team's average ATK with the first living outlaw as caster.
 
-Dynamite breaks skull ties in reading order. Skull Explosion consumes skulls in reading order. Chain Reaction draws uniformly before every hit. Regeneration ticks at the start of each own turn including extras. Weak counts side handoffs only.
+Dynamite breaks skull ties in reading order. Skull Explosion consumes skulls in reading order. Chain Reaction draws uniformly before every hit. Regeneration ticks at the start of each own turn including extras. Weak reduces only the marked actor’s damage, up to 100% (zero damage). It expires after two affected-side turns, including extra turns. A pack skull volley uses the first living outlaw’s statuses even when another outlaw is focused. Marking a later outlaw affects its own powers and only affects volleys once it leads the pack.
 
 ### Direct effects, costs and theoretical scores
 
@@ -275,9 +281,9 @@ Dynamite breaks skull ties in reading order. Skull Explosion consumes skulls in 
 | DOUBLE ATTACK 1 | 5 | The caster’s next attack hits the same target again for 50% of the original hit. | 80 / 90 / 130 / 100 |
 | DOUBLE ATTACK 2 | 7 | The caster’s next attack hits the same target again for 75% of the original hit. | 86 / 96 / 139 / 107 |
 | DOUBLE ATTACK 3 | 9 | The caster’s next attack hits the same target again for 100% of the original hit. | 89 / 100 / 144 / 111 |
-| WEAK 1 | 3 | The focused outlaw deals 20% less damage for its next 2 turns. | 47 / 107 / 160 / 104 |
-| WEAK 2 | 5 | The focused outlaw deals 35% less damage for its next 2 turns. | 49 / 112 / 168 / 110 |
-| WEAK 3 | 7 | The focused outlaw deals 50% less damage for its next 2 turns. | 50 / 114 / 171 / 112 |
+| WEAK 1 | 3 | The focused outlaw deals 20% less damage for its next 2 turns, including extras. | 47 / 107 / 160 / 104 |
+| WEAK 2 | 5 | The focused outlaw deals 35% less damage for its next 2 turns, including extras. | 49 / 112 / 168 / 110 |
+| WEAK 3 | 7 | The focused outlaw deals 50% less damage for its next 2 turns, including extras. | 50 / 114 / 171 / 112 |
 
 ## Enemy roster and powers
 

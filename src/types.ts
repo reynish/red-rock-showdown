@@ -249,7 +249,7 @@ export interface DamageEffectEvent {
 export type CombatEffectEvent =
   | DamageEffectEvent
   | {
-      type: 'cast';
+      type: 'ready' | 'cast';
       side: TurnSide;
       casterId: string;
       cardId: string;

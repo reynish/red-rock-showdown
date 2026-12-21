@@ -1,3 +1,4 @@
+import { weakReduction } from '../src/engine/power-amount';
 import { onCombatEffect } from '../src/engine/effects';
 import type { AbilityColor, AbilityTier, CombatEffectEvent, HeroAbility, TurnSide } from '../src/types';
 
@@ -106,7 +107,7 @@ export function scoreAbility(
       return sit.outgoingHit * base.doubleAttack * mult;
     }
     if (base.weakFraction !== undefined) {
-      return sit.incomingHit * base.weakFraction * mult * Math.min(base.weakTurns ?? 2, sit.turnsRemaining);
+      return sit.incomingHit * weakReduction(base.weakFraction, mult) * Math.min(base.weakTurns ?? 2, sit.turnsRemaining);
     }
     return 0;
   };
@@ -273,9 +274,11 @@ export class RealizedEffectTracker {
   private handle(event: CombatEffectEvent): void {
     const s = this.summary;
     switch (event.type) {
-      case 'cast': {
+      case 'cast':
+        this.card(event.side, event.casterId, event.cardId, event.color).casts++;
+        break;
+      case 'ready': {
         const card = this.card(event.side, event.casterId, event.cardId, event.color);
-        card.casts++;
         card.gemsSpent += event.cost;
         card.overflowWasted += event.overflowWasted;
         break;

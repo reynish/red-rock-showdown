@@ -195,6 +195,7 @@ export function transitionTurn(current: TurnState, event: TurnEvent): TurnTransi
           accepted: true,
           next: { step: 'handoff', side: event.side, combo: 0, earnedExtraTurn: false, swap: null },
           operations: [
+            write({ type: 'tickWeak', side: event.side }),
             write({ type: 'pendingExtraTurn', value: false }),
             // Written even at MAX_TURN_AP so turn/AP observers see each extra move.
             write({ type: 'ap', value: Math.min(MAX_TURN_AP, event.ap + 1) }),

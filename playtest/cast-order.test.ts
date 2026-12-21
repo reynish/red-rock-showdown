@@ -191,3 +191,16 @@ test('a lethal first slot still charges from its own blast captures before draft
   assert.equal(state.phase, 'bounty_draft');
   assert.equal(snap.current, 1, 'captured tonic charged Snap Shot to 6 before the encounter ended; it fired once (10 dmg kills the 8 HP outlaw)');
 });
+
+test('a lethal opening card spends the ready wave but only its own execution counts', async () => {
+  state.hero.abilities = ['snap_shot_t1', 'guard_t3'].map(createAbility);
+  for (const c of state.hero.abilities) c.current = c.max;
+  state.enemies[0].hp = 1;
+  const events: string[] = [];
+  const off = onCombatEffect(e => {
+    if (e.type === 'ready' || e.type === 'cast') events.push(e.type + ' ' + e.cardId);
+  });
+  try { await fireReadyAbilities(); } finally { off(); }
+  assert.deepEqual(events, ['ready snap_shot_t1', 'ready guard_t3', 'cast snap_shot_t1']);
+  assert.equal(state.hero.abilities[1].current, 0);
+});

@@ -9,7 +9,7 @@ You are an autonomous game-balance playtester for **Red Rock Redemption** (Wild 
   - Red Dynamite captures the most-skull square (reading-order ties), deals 15% ATK per skull and 5% per other tile to every foe, charges equipped colors and collects Gold once. Skull Explosion deals guaranteed focused damage plus a bonus per detonated skull. Neither grants extra skull shots. Chain Reaction redraws a random living target per hit.
   - Blue shots focus one foe. Deadeye bypasses shield. High Noon gets +50% below half HP.
   - Green heals now or over three turns, stacks shield or Guards two hits.
-  - Purple Strength buffs the full next attack. Double Attack repeats one hit without captures. Bleed amplifies three hits. Weak reduces damage for two handoffs.
+  - Purple Strength buffs the full next attack. Double Attack repeats one hit without captures. Bleed amplifies three hits. Weak reduces damage up to 100% for two affected-side turns including extras. Only the first living outlaw supplies status modifiers to pack skull volleys.
   - Leftover shield and unused statuses expire before the next encounter.
 - **5-Level Stages Through Level 100 (use the requested cap)**:
   - Stage 1 (Lv 1–5): 1 hero power vs 0-power drifters.

@@ -356,3 +356,16 @@ test('a blast consumes Double Attack once across all targets, including when the
     assert.deepEqual(state.enemies.map(e => e.hp), [0, allLethal ? 0 : 2]);
   }
 });
+
+test('Weak III cannot prevent more than the eligible damage at high power', async () => {
+  const card = createAbility('weak_t3');
+  for (const abilityMult of [2, 2.25, 21]) {
+    state.hero.abilityMult = abilityMult;
+    assert.deepEqual(scoreAbility(card, { abilityMult }).useful, { short: 14, pack: 32, boss: 48 });
+    await card.execute();
+    const enemy = state.enemies[0];
+    assert.equal(enemy.status.weakFraction, 1);
+    dealDamageToHero(24, { caster: enemy });
+    assert.equal(state.hero.hp, 180);
+  }
+});

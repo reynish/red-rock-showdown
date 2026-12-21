@@ -271,7 +271,7 @@ test('Double Attack spends another Bleed charge without repeating Strength', asy
   assert.equal(state.hero.status.doubleAttack, 0);
 });
 
-test('Weak lasts for exact enemy turns across live handoffs and does not tick on enemy extra turns', async () => {
+test('Weak lasts for two enemy actions across ordinary handoffs', async () => {
   startEncounter(1);
   const enemy = state.enemies[0];
   enemy.hp = enemy.maxHp = 5000;
@@ -316,4 +316,42 @@ test('Guard applies before rounding and shield, matching the design example', ()
   assert.equal(state.hero.hp, 96, '20 halved to 10, minus 6 shield = 4 HP lost instead of 14');
   assert.equal(state.hero.shield, 0);
   assert.equal(prevented, 10);
+});
+
+test('Red and Blue retain fractional damage through Guard on both sides', async () => {
+  for (const [id, atk, loss] of [
+    ['dynamite_t1', 18, 2],
+    ['skull_explosion_t1', 17, 4],
+    ['chain_reaction_t1', 16, 12],
+    ['snap_shot_t1', 18, 6],
+  ] as const) {
+    for (const enemySide of [true, false]) {
+      startEncounter(1);
+      const enemy = state.enemies[0];
+      const caster = enemySide ? enemy : state.hero;
+      const target = enemySide ? state.hero : enemy;
+      state.board = filledBoard();
+      state.turn = enemySide ? 'enemy' : 'player';
+      caster.atk = atk;
+      target.hp = target.maxHp = 200;
+      await createAbility('guard_t1').execute({ caster: enemySide ? undefined : enemy });
+      await createAbility(id).execute({ caster: enemySide ? enemy : undefined });
+      assert.equal(target.hp, 200 - loss, id);
+    }
+  }
+});
+
+test('Weak spends exactly two own turns even on consecutive extra moves', async () => {
+  const enemy = state.enemies[0];
+  enemy.hp = 5000;
+  await createAbility('weak_t3').execute({ caster: enemy });
+  for (const expected of [1, 0]) {
+    state.board = calmBoard();
+    state.board[0].splice(0, 5, 'gold', 'gold', 'star', 'gold', 'gold');
+    state.board[1][2] = 'gold';
+    await attemptSwap(0, 2, 1, 2);
+    assert.equal(state.turn, 'player');
+    assert.equal(state.hero.status.weakTurns, expected);
+  }
+  assert.equal(state.hero.status.weakSource, null);
 });

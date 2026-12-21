@@ -722,3 +722,41 @@ test('preset defeat bypasses normal terminal effects and leaves checkpoint and r
   assert.equal(state.phase, 'combat');
   assert.equal(state.encounter, 1);
 });
+
+test('boot resumes armed high-power cards and rejects impossible source, amount or bounty count', async () => {
+  const hollow = BOUNTY_REWARDS.find(b => b.id === 'hollow_points')!;
+  for (const [id, key, picks] of [
+    ['double_attack_t3', 'doubleAttack', 13],
+    ['strength_t3', 'strength', 15],
+  ] as const) {
+    startNewGame();
+    startEncounter(25);
+    state.hero.lv = 25;
+    state.hero.abilities.push(createAbility(id));
+    for (let i = 0; i < picks; i++) hollow.apply();
+    const card = state.hero.abilities[1];
+    card.current = card.max;
+    await fireReadyAbilities();
+    const armed = state.hero.status[key];
+    assert.ok(armed > 4);
+    const raw = encodeCheckpoint(state);
+    storage.set(RUN_KEY, raw);
+    state.hero.status[key] = 0;
+    assert.equal(bootGame(), true);
+    assert.equal(state.encounter, 25);
+    assert.equal(state.hero.status[key], armed);
+    assert.equal(encodeCheckpoint(state), raw);
+    for (const amount of [-1, 999, armed + 0.01, null, '4.25']) {
+      const invalid = JSON.parse(raw);
+      invalid.hero.status[key] = amount;
+      assert.equal(decodeCheckpoint(JSON.stringify(invalid)), null);
+    }
+    const invalid = JSON.parse(raw);
+    invalid.hero.status[key + 'Source'] = 'heal_t1';
+    assert.equal(decodeCheckpoint(JSON.stringify(invalid)), null);
+    invalid.hero.status = JSON.parse(raw).hero.status;
+    invalid.hero.abilityMult = 6.25;
+    invalid.hero.status[key] = card.scaling[key]! * 6.25;
+    assert.equal(decodeCheckpoint(JSON.stringify(invalid)), null);
+  }
+});

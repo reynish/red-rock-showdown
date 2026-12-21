@@ -412,14 +412,14 @@ test('equipped powers show only their current direct scaling across the four rol
     assert.match(tray.innerHTML, /3\/7/);
     assert.match(tray.innerHTML, /Fires automatically at 7 dynamite gems/);
     assert.match(tray.innerHTML, /Deals 15% of ATK per captured skull \+ 5% of ATK per other tile to each outlaw/);
-    assert.match(tray.innerHTML, /Full 2×2 blast deals 4–11 per outlaw before defenses/);
+    assert.match(tray.innerHTML, /Full 2×2 blast deals 4–11 per outlaw before modifiers/);
     assert.doesNotMatch(tray.innerHTML, /Power ×|DYNAMITE ×/);
     h.abilityMult = 1.25;
     h.abilities = ['dynamite_t3', 'heal_t1', 'strength_t1', 'shield_t1'].map(createAbility);
     renderAbilityTray();
     assert.ok(el['next-power'].hidden);
     assert.match(tray.innerHTML, /Deals 15% of ATK per captured skull \+ 5% of ATK per other tile to each outlaw/);
-    assert.match(tray.innerHTML, /Full 4×4 blast deals 18–54 per outlaw before defenses/);
+    assert.match(tray.innerHTML, /Full 4×4 blast deals 18–54 per outlaw before modifiers/);
     assert.match(tray.innerHTML, /Max HP 180 × 8% · Power ×1.25/);
     assert.match(tray.innerHTML, /Restores up to 18 HP/);
     assert.match(tray.innerHTML, /Next attack deals \+38% damage to every target hit/);
@@ -566,5 +566,20 @@ test('top HUD gold wallet and X/25 tooltip stay live across matches, blasts, cap
       if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow);
       else Reflect.deleteProperty(globalThis, 'window');
     }
+  });
+});
+
+test('Weak previews cap at full suppression and explain extra turns and pack volleys', async () => {
+  await withMockHudDom(async el => {
+    startNewGame();
+    state.hero.abilityMult = 2.25;
+    state.hero.abilities = [createAbility('weak_t3'), createAbility('snap_shot_t1')];
+    renderAbilityTray();
+    const text = el['ability-tray'].innerHTML;
+    assert.match(text, /Target deals 100% less damage/);
+    assert.match(text, /Extra turns count/);
+    assert.match(text, /first living outlaw/);
+    assert.match(text, /before modifiers to one outlaw/);
+    assert.doesNotMatch(text, /113%/);
   });
 });

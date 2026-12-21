@@ -43,7 +43,10 @@ async function measure(policy: DiagnosticPolicy, index: number, reroll: boolean,
     if (trial.late) state.hero.atk = 60;
   }
   let swaps = 0, longest = 0, dry = 0, longestDry = 0, loss = false;
-  let granted = 0, absorbed = 0, expired = 0, peak = 0, skulls = 0, tiles = 0, refund = 0;
+  const opening = state.hero.shield + state.enemies.reduce((sum, enemy) => sum + enemy.shield, 0);
+  const ready: Record<string, number> = {};
+  let shieldedShots = 0;
+  let granted = 0, absorbed = 0, expired = 0, peak = opening, skulls = 0, tiles = 0, refund = 0;
   let cascade = 0, blast = false;
   const first: Record<string, number> = {};
   const offers: string[][] = [], picks: string[] = [], builds = new Set<string>();
@@ -55,7 +58,10 @@ async function measure(policy: DiagnosticPolicy, index: number, reroll: boolean,
     }
     if (e.type === 'shield') granted += e.granted;
     if (e.type === 'shieldExpired') expired += e.amount;
-    peak = Math.max(peak, granted - absorbed - expired);
+    peak = Math.max(peak, opening + granted - absorbed - expired);
+    if (e.type === 'ready' && e.side === 'player') ready[e.cardId] = (ready[e.cardId] ?? 0) + 1;
+    if (e.type === 'cast' && e.side === 'player' && e.color === 'tonic'
+      && state.enemies.some(enemy => enemy.id === state.targetEnemyId && enemy.shield > 0)) shieldedShots++;
     if (e.type === 'cast' && e.side === 'player') first[e.cardId] ??= swaps;
     if (e.type === 'blast' && e.side === 'player') {
       blast = true;
@@ -94,8 +100,12 @@ async function measure(policy: DiagnosticPolicy, index: number, reroll: boolean,
   if (state.phase === 'victory' || state.phase === 'defeat') result = state.phase;
   const { realized, turnsPerLevel, rerolls } = session.getTelemetry();
   const cards = Object.values(realized.byCard);
+  const net = opening + granted - absorbed - expired;
+  if (net !== state.hero.shield + state.enemies.reduce((sum, enemy) => sum + enemy.shield, 0)) {
+    throw Error('Shield accounting mismatch');
+  }
   console.log(JSON.stringify({ policy, index, trial, reroll, result, level: state.encounter, swaps,
-    longest, longestDry, turnsPerLevel, granted, absorbed, expired, peak, skulls, tiles, refund, cascade,
+    longest, longestDry, turnsPerLevel, ready, shieldedShots, opening, net, granted, absorbed, expired, peak, skulls, tiles, refund, cascade,
     offers, picks, builds: [...builds], rerolls, first,
     useful: realized.totalDamage + realized.totalHealing + realized.totalPrevention,
     waste: cards.reduce((n,c) => n + c.overkill + c.overheal, 0),
