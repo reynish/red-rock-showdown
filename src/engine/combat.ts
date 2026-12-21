@@ -40,6 +40,7 @@ import { emitCombatEffect } from './effects';
 import { findLivingEnemy, transitionMatch, type MatchWrite } from './match';
 import { installSeededRandom } from './random';
 import { recordHighScore } from './scores';
+import { GAME_VERSION } from '../version';
 import { readSave, writeSave } from './storage';
 import { pickBestEnemyMove } from './ai';
 import {
@@ -83,7 +84,8 @@ import {
 
 export { chargeMatchedCards } from './state';
 
-const RUN_KEY = 'deadeye_current_run';
+const LEGACY_RUN_KEY = 'deadeye_current_run';
+export const RUN_KEY = LEGACY_RUN_KEY + ':' + GAME_VERSION;
 
 let activeTurn: TurnState = createTurnState('player');
 
@@ -307,8 +309,31 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
 
 export function bootGame(): boolean {
   leavePreset();
-  const raw = readSave(RUN_KEY);
+  // An old tab can still write or delete the shared key during an upgrade.
+  // Read it first so a concurrent migration cannot leave us seeing neither key.
+  const legacy = readSave(LEGACY_RUN_KEY);
+  const current = readSave(RUN_KEY);
+  const raw = current ?? legacy;
   const restored = raw ? decodeCheckpoint(raw) : null;
+  if (restored && current === null && legacy) {
+    writeSave(RUN_KEY, legacy);
+    if (readSave(RUN_KEY) === legacy && readSave(LEGACY_RUN_KEY) === legacy) {
+      writeSave(LEGACY_RUN_KEY, null);
+    }
+  }
+  const speed = readSave('deadeye_speed');
+  if (speed === '1' || speed === '2') {
+    state.speedMult = speed === '2' ? 2 : 1;
+    if (restored) restored.speedMult = state.speedMult;
+  } else if (current === null && legacy) {
+    // Previous releases stored the speed preference only in the checkpoint.
+    try {
+      if (JSON.parse(legacy)?.speedMult === 2) {
+        state.speedMult = 2;
+        writeSave('deadeye_speed', '2');
+      }
+    } catch { /* Ignore malformed legacy storage. */ }
+  }
   const step = transitionRun(state, { type: 'BOOT', restored });
   if (step.kind !== 'resumed' && step.kind !== 'fresh') return false;
   resetTurnAuthority();

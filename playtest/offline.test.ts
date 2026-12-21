@@ -28,18 +28,44 @@ test('production worker installs the complete Pages build with matching integrit
 
   // Capture the real install requests without a browser or a live Pages deployment.
   let install!: (event: { waitUntil: (promise: Promise<void>) => void }) => void;
+  let activate!: typeof install;
   let requests!: Request[];
+  let active = '';
+  const removed: string[] = [];
+  const navigated: string[] = [];
+  let ready = false;
+  const old = 'red-rock-showdown:' + scope + ':' + 'a'.repeat(64);
+  const newer = 'red-rock-showdown:' + scope + ':' + 'b'.repeat(64);
   runInNewContext(read('sw.js').toString(), {
     URL, Request,
     self: {
       registration: { scope },
+      skipWaiting() { assert.ok(ready); },
+      clients: {
+        matchAll: async () => [scope, scope + 'index.html?test', scope + 'elsewhere'].map(url => ({
+          url, async navigate(target: string) { navigated.push(target); },
+        })),
+      },
       addEventListener(type: string, handler: typeof install) {
         if (type === 'install') install = handler;
+        if (type === 'activate') activate = handler;
       },
     },
-    caches: { open: async () => ({ addAll(files: Request[]) { requests = files; } }) },
+    caches: {
+      open: async (key: string) => {
+        active = key;
+        return { async addAll(files: Request[]) { requests = files; ready = true; } };
+      },
+      keys: async () => ['unrelated', old, old + ':other', active, newer],
+      delete: async (key: string) => { removed.push(key); },
+    },
   });
   await new Promise<void>(resolve => install({ waitUntil: resolve }));
+  const activation: Promise<void>[] = [];
+  activate({ waitUntil: promise => activation.push(promise) });
+  await Promise.all(activation);
+  assert.deepEqual(removed, [old]);
+  assert.deepEqual(navigated, [scope, scope + 'index.html?test']);
   const expected = new Map<string, string>();
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || entry.name === 'sw.js') continue;

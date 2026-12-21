@@ -59,7 +59,15 @@ window.addEventListener('pageshow', event => {
 });
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(error => {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
+    // A tab restored from the background may not trigger a navigation check.
+    const check = () => {
+      if (!document.hidden) void registration.update().catch(() => {}); // Offline.
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('online', check);
+    window.addEventListener('pageshow', event => { if (event.persisted) check(); });
+  }).catch(error => {
     console.warn('Offline installation unavailable', error);
   });
 }

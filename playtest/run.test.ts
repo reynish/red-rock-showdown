@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BOUNTY_REWARDS } from '../src/data/bounties';
 import { createAbility, createStarterAbilities } from '../src/data/abilities';
-import { bootGame, fireReadyAbilities, playAgain, resetGame, startEncounter, startNewGame } from '../src/engine/combat';
+import { bootGame, fireReadyAbilities, playAgain, resetGame, startEncounter, startNewGame, RUN_KEY } from '../src/engine/combat';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
 import { loadHighScores, recordHighScore } from '../src/engine/scores';
 import { createHero, saveBestEncounter, state } from '../src/engine/state';
@@ -22,7 +22,6 @@ import { initWebAnalytics, reportRunEnd } from '../src/ui/analytics';
 import { hideModal, showEndModal } from '../src/ui/modals';
 import type { GamePhase } from '../src/types';
 
-const RUN_KEY = 'deadeye_current_run';
 const BEST_KEY = 'deadeye_best_level';
 const SCORES_KEY = 'deadeye_high_scores';
 const storage = new Map<string, string>();
@@ -385,6 +384,35 @@ test('MATCH_ENDED and planRunEnd route terminal outcomes, cap clears and score s
     assert.equal(readSave(RUN_KEY), null);
     assert.deepEqual(loadHighScores().map(s => s.level), c.score === null ? [] : [c.score]);
   }
+});
+
+test('boot migrates a matching shared save once and isolates late legacy writes and deletes', () => {
+  const { combat, power } = currentFixtures();
+  const legacy = 'deadeye_current_run';
+  assert.equal(RUN_KEY, legacy + ':' + GAME_VERSION);
+  storage.delete(RUN_KEY);
+  storage.set(legacy, power);
+  assert.equal(bootGame(), true);
+  assert.equal(state.phase, 'power_draft');
+  assert.equal(storage.get(RUN_KEY), power);
+  assert.equal(storage.has(legacy), false);
+  storage.set(legacy, combat);
+  assert.equal(bootGame(), true);
+  assert.equal(state.phase, 'power_draft');
+  storage.delete(legacy);
+  assert.equal(bootGame(), true);
+  assert.equal(state.phase, 'power_draft');
+});
+
+test('a shared save from another release preserves speed only', () => {
+  const saved = JSON.parse(currentFixtures().combat);
+  storage.delete(RUN_KEY);
+  storage.set('deadeye_current_run', JSON.stringify({ ...saved, gameVersion: '0.1.92', speedMult: 2 }));
+  assert.equal(bootGame(), false);
+  assert.equal(state.encounter, 1);
+  assert.equal(state.speedMult, 2);
+  assert.equal(storage.get('deadeye_speed'), '2');
+  assert.equal(bootGame(), true);
 });
 
 test('a different release, missing game version or obsolete schema starts fresh and preserves records', () => {

@@ -1,6 +1,7 @@
 import { SoundFX } from '../audio/sound-fx';
 import { exitPlaytest, startPlaytest } from '../engine/combat';
 import { transitionRun } from '../engine/run';
+import { readSave, writeSave } from '../engine/storage';
 import { state } from '../engine/state';
 import { hideModal, openModal, showFieldGuide, showPlaytestChooser } from './modals';
 
@@ -85,10 +86,13 @@ function showSettings(onReset: () => void): void {
     showPlaytestChooser(startPlaytest);
   });
   content.querySelector('#btn-mute')?.addEventListener('click', function (this: Element) {
-    this.setAttribute('aria-checked', String(SoundFX.toggleMute()));
+    const muted = String(SoundFX.toggleMute());
+    writeSave('deadeye_muted', muted);
+    this.setAttribute('aria-checked', muted);
   });
   content.querySelector('#btn-speed')?.addEventListener('click', function (this: Element) {
     state.speedMult = state.speedMult === 1 ? 2 : 1;
+    writeSave('deadeye_speed', String(state.speedMult));
     this.setAttribute('aria-checked', String(state.speedMult === 2));
   });
   content.querySelector('#btn-restart')?.addEventListener('click', () => {
@@ -114,5 +118,6 @@ function showSettings(onReset: () => void): void {
 
 export function initSettings(onReset: () => void): void {
   if (typeof document === 'undefined') return;
+  if (readSave('deadeye_muted') === 'true' && !SoundFX.isMuted()) SoundFX.toggleMute();
   document.getElementById('btn-settings')?.addEventListener('click', () => showSettings(onReset));
 }

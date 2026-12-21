@@ -13,6 +13,7 @@ import {
   rerollPowerDraft,
   startEncounter,
   startNewGame,
+  RUN_KEY,
 } from '../src/engine/combat';
 import { calculateSkullHit, dealDamageToHero, tickRegen } from '../src/engine/actions';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
@@ -441,7 +442,6 @@ test('skull feedback carries the same unrounded size and combo factors as the hi
 
 test('top HUD gold wallet and X/25 tooltip stay live across matches, blasts, cap, rerolls, reload and reset', async () => {
   await withMockHudDom(async (el) => {
-    const RUN_KEY = 'deadeye_current_run';
     const storage = new Map<string, string>();
     let runWrites = 0;
     const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAbility } from '../src/data/abilities';
 import { findAllValidMoves, findMatches } from '../src/engine/board';
-import { attemptSwap, startNewGame } from '../src/engine/combat';
+import { attemptSwap, startNewGame, RUN_KEY } from '../src/engine/combat';
 import { onCombatEffect } from '../src/engine/effects';
 import { state } from '../src/engine/state';
 import { readSave } from '../src/engine/storage';
@@ -17,7 +17,6 @@ import {
 import { ROWS, COLS, TILE_TYPES, type GamePhase, type TileType, type TurnSide } from '../src/types';
 import { HeadlessPlaytestSession } from './headless';
 
-const RUN_KEY = 'deadeye_current_run';
 const ALL_STEPS: readonly TurnStep[] = [
   'player_ready',
   'swap_animating',
