@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { applyGravityAndRefill } from './board';
 import { emitCombatEffect } from './effects';
+import { regenAmount } from './power-amount';
 import { chargeMatchedCards, currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
@@ -265,7 +266,7 @@ export function tickRegen(side: TurnSide): void {
   const actors: Combatant[] = side === 'player' ? [state.hero] : state.enemies.filter(enemy => enemy.hp > 0);
   for (const actor of actors) {
     if (actor.status.regenTurns <= 0) continue;
-    const amount = Math.max(1, Math.round(actor.maxHp * actor.status.regenFraction));
+    const amount = regenAmount(actor.maxHp, actor.status.regenFraction);
     healActor(actor, amount, { cardId: actor.status.regenSource ?? 'regen' });
     actor.status.regenTurns -= 1;
     if (actor.status.regenTurns === 0) {

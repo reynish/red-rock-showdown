@@ -1,4 +1,4 @@
-import { powerAmount, weakReduction } from '../engine/power-amount';
+import { powerAmount, regenAmount, weakReduction } from '../engine/power-amount';
 import { TILE_SVG } from '../graphics/tiles';
 import { SoundFX } from '../audio/sound-fx';
 import { transitionMatch } from '../engine/match';
@@ -174,7 +174,7 @@ function powerScaling(card: HeroAbility, actor: Hero): string {
     return line(`Restores up to ${powerAmount(actor.maxHp * base.healFraction, actor.abilityMult)} HP`, `Max HP ${actor.maxHp} × ${pct(base.healFraction)}`);
   }
   if (base.regenFraction !== undefined) {
-    return line(`Restores ${powerAmount(actor.maxHp * base.regenFraction, actor.abilityMult)} HP at the start of each of your next ${base.regenTurns} turns`, `Max HP ${actor.maxHp} × ${pct(base.regenFraction)} per turn`);
+    return line(`Restores ${regenAmount(actor.maxHp, base.regenFraction, actor.abilityMult)} HP at the start of each of your next ${base.regenTurns} turns`, `Max HP ${actor.maxHp} × ${pct(base.regenFraction)} per turn`);
   }
   if (base.shieldFraction !== undefined) {
     return line(`Adds ${powerAmount(actor.maxHp * base.shieldFraction, actor.abilityMult)} stacking Shield`, `Max HP ${actor.maxHp} × ${pct(base.shieldFraction)}`);

@@ -14,7 +14,7 @@ import {
   startEncounter,
   startNewGame,
 } from '../src/engine/combat';
-import { calculateSkullHit, dealDamageToHero } from '../src/engine/actions';
+import { calculateSkullHit, dealDamageToHero, tickRegen } from '../src/engine/actions';
 import { decodeCheckpoint, encodeCheckpoint } from '../src/engine/checkpoint';
 import { initBoard } from '../src/engine/board';
 import { installRandom } from '../src/engine/random';
@@ -626,3 +626,20 @@ for (const side of ['player', 'enemy'] as const) {
     });
   });
 }
+
+test('Regeneration I preview matches the stored tick at the 13.5 HP rounding boundary', async () => {
+  await withMockHudDom(async el => {
+    state.instantMode = true;
+    startNewGame();
+    const hero = state.hero;
+    hero.hp = 100;
+    hero.abilityMult = 2.5;
+    const card = createAbility('regeneration_t1');
+    hero.abilities = [card];
+    renderAbilityTray();
+    await card.execute({});
+    tickRegen('player');
+    assert.equal(hero.hp, 114);
+    assert.match(el['ability-tray'].innerHTML, /Restores 14 HP at the start/);
+  });
+});

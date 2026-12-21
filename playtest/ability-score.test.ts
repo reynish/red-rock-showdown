@@ -369,3 +369,8 @@ test('Weak III cannot prevent more than the eligible damage at high power', asyn
     assert.equal(state.hero.hp, 180);
   }
 });
+
+test('Regeneration I scores the rounded 14 HP per tick at 180 HP and 2.5× power', () => {
+  const score = scoreAbility(createAbility('regeneration_t1'), { abilityMult: 2.5 });
+  assert.deepEqual(score.useful, { short: 14, pack: 28, boss: 42 });
+});

@@ -1,4 +1,4 @@
-import { weakReduction } from '../src/engine/power-amount';
+import { regenAmount, weakReduction } from '../src/engine/power-amount';
 import { onCombatEffect } from '../src/engine/effects';
 import type { AbilityColor, AbilityTier, CombatEffectEvent, HeroAbility, TurnSide } from '../src/types';
 
@@ -88,7 +88,7 @@ export function scoreAbility(
       return Math.min(sit.missingHp, Math.round(ctx.maxHp * base.healFraction * mult));
     }
     if (base.regenFraction !== undefined) {
-      const perTick = Math.round(ctx.maxHp * base.regenFraction * mult);
+      const perTick = regenAmount(ctx.maxHp, base.regenFraction, mult);
       return Math.min(sit.missingHp, perTick * Math.min(base.regenTurns ?? 3, sit.turnsRemaining));
     }
     if (base.shieldFraction !== undefined) {
