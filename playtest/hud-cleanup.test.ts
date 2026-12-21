@@ -583,3 +583,46 @@ test('Weak previews cap at full suppression and explain extra turns and pack vol
     assert.doesNotMatch(text, /113%/);
   });
 });
+
+for (const side of ['player', 'enemy'] as const) {
+  test(`Weak on the ${side} updates the HUD on cast, countdown and expiry`, async () => {
+    await withMockHudDom(async el => {
+      state.instantMode = true;
+      startNewGame();
+      startEncounter(1);
+      const enemy = state.enemies[0];
+      const heroTarget = side === 'player';
+      const target = heroTarget ? state.hero : enemy;
+      const badge = el[heroTarget ? 'hero-status-badges' : 'enemy-status-badge'];
+      const check = (turns: number) => {
+        const text = turns ? `WEAK −50% (${turns}T)` : '';
+        assert.equal(target.status.weakTurns, turns);
+        assert.equal(badge.textContent, text);
+        assert.equal(badge.hidden, !turns);
+        if (heroTarget) {
+          const label = el['btn-hero-stats'].attributes['aria-label'];
+          if (turns) assert.ok(label.endsWith(text), label);
+          else assert.doesNotMatch(label, /WEAK/);
+        }
+      };
+      await createAbility('weak_t3').execute({ caster: heroTarget ? enemy : undefined });
+      check(2);
+      for (const turns of [1, 0]) {
+        state.board = Array.from({ length: ROWS }, (_, r) =>
+          Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r * 3 + c * 2) % TILE_TYPES.length]));
+        if (heroTarget) {
+          // Five Gold keeps control with the hero for both extra turns.
+          state.board[0].splice(0, 5, 'gold', 'gold', 'star', 'gold', 'gold');
+          state.board[1][2] = 'gold';
+          await attemptSwap(0, 2, 1, 2);
+        } else {
+          // Three Gold hands control to the enemy for an ordinary response.
+          state.board[0].splice(0, 4, 'gold', 'gold', 'star', 'gold');
+          await attemptSwap(0, 2, 0, 3);
+        }
+        assert.equal(state.turn, 'player');
+        check(turns);
+      }
+    });
+  });
+}

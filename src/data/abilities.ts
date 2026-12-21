@@ -707,11 +707,8 @@ async function executeDirectEffect(
         spawnFloatText(targetIsHero ? 'hero-stage' : `enemy-wrap-${target.id}`, `WEAK −${Math.round(target.status.weakFraction * 100)}% ×${def.weakTurns}T`, 'text-purple-300');
       }
     }
-    if (caster) renderEnemies();
-    else {
-      renderHeroHUD();
-      renderEnemies();
-    }
+    if (target === state.hero) renderHeroHUD();
+    renderEnemies();
     return;
   }
 }

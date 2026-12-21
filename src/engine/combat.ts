@@ -416,6 +416,8 @@ function tickWeak(side: 'player' | 'enemy'): void {
       actor.status.weakFraction = 0;
       actor.status.weakSource = null;
     }
+    // The following Regeneration step always repaints enemies, but only repaints a healing hero.
+    if (actor === state.hero) renderHeroHUD();
   }
 }
 
