@@ -4,9 +4,10 @@ import {
   legalPowerSlots,
   rollPowerDraftChoices,
 } from '../data/abilities';
+import { buildPlaytestLoadout, PLAYTEST_WAVES } from '../data/playtest-builds';
 import { rollBountyChoices } from '../data/bounties';
 import { getEncounterWave, makeEnemy } from '../data/enemies';
-import type { Enemy, HeroAbility, TileType } from '../types';
+import type { Enemy, HeroAbility, PlaytestSetup, TileType } from '../types';
 import { reportRunEnd } from '../ui/analytics';
 import { playMatch } from '../ui/match';
 import { renderBoard, renderSwap } from '../ui/board-view';
@@ -23,6 +24,8 @@ import {
   hideModal,
   showBountyModal,
   showEndModal,
+  showPlaytestChooser,
+  showPlaytestEndModal,
   showPowerDraftModal,
 } from '../ui/modals';
 import {
@@ -30,10 +33,12 @@ import {
   calculateSkullHit,
   dealDamageToEnemy,
   dealDamageToHero,
+  tickRegen,
 } from './actions';
 import { decodeCheckpoint, encodeCheckpoint } from './checkpoint';
 import { emitCombatEffect } from './effects';
 import { findLivingEnemy, transitionMatch, type MatchWrite } from './match';
+import { installSeededRandom } from './random';
 import { recordHighScore } from './scores';
 import { readSave, writeSave } from './storage';
 import { pickBestEnemyMove } from './ai';
@@ -47,6 +52,7 @@ import {
 import {
   computeBountyHeal,
   computeFractionHeal,
+  stageForEncounter,
   transitionStage,
   type StageWrite,
 } from './stage';
@@ -87,7 +93,8 @@ function resetTurnAuthority(): void {
 }
 
 function saveRun(): void {
-  if (typeof window === 'undefined') return;
+  // Playtest encounters are never persisted: reload resumes the untouched run.
+  if (typeof window === 'undefined' || state.playtest) return;
   writeSave(RUN_KEY, encodeCheckpoint(state));
 }
 
@@ -275,7 +282,16 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
         state.gold = 0;
         state.goldEarnedThisEncounter = 0;
         state.powerDraftRerolls = 0;
+        state.playtest = null;
         renderGoldWallet();
+        break;
+      case 'ENTER_PLAYTEST':
+        startPlaytestEncounter(effect.setup);
+        break;
+      case 'RESUME_SUSPENDED_RUN':
+        resetTurnAuthority();
+        leavePreset();
+        renderGame();
         break;
       case 'CLEAR_OFFERS':
         state.pendingBounties = [];
@@ -290,6 +306,7 @@ function applyRunEffects(effects: readonly (RunEffect | ResumeEffect | FreshRunE
 }
 
 export function bootGame(): boolean {
+  leavePreset();
   const raw = readSave(RUN_KEY);
   const restored = raw ? decodeCheckpoint(raw) : null;
   const step = transitionRun(state, { type: 'BOOT', restored });
@@ -307,6 +324,25 @@ function checkEncounterEnd(): boolean {
   const matchStep = transitionMatch(state, { type: 'CHECK' });
   if (matchStep.kind === 'ignored') return matchStep.stop;
   if (matchStep.kind !== 'checked' || matchStep.outcome === 'continue') return false;
+
+  // Opt-in playtest encounters settle locally: no stage advance, no drafts,
+  // no BEST/high-score writes, no analytics, no checkpoint.
+  if (state.playtest) {
+    clearDuelEffects();
+    state.phase = matchStep.outcome === 'won' ? 'victory' : 'defeat';
+    state.isBusy = true;
+    if (matchStep.outcome === 'won') SoundFX.victory();
+    else SoundFX.defeat();
+    renderHeroHUD();
+    renderEnemies();
+    showPlaytestEndModal(matchStep.outcome === 'won', {
+      onRerunSameSeed: () => rerunPlaytest(),
+      onRerunNewSeed: () => rerunPlaytest((state.playtest?.seed ?? 0) + 1),
+      onChangeBuild: () => showPlaytestChooser(startPlaytest, exitPlaytest),
+      onExit: () => exitPlaytest(),
+    });
+    return true;
+  }
 
   const stageStep = transitionStage(state, { type: 'CHECK', outcome: matchStep.outcome });
   if (stageStep.kind === 'ignored') return stageStep.stop;
@@ -336,11 +372,10 @@ export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Prom
     const ready = pending.filter(({ card }) => card.current >= card.max);
     if (!ready.length) break;
     pending = pending.filter(({ card }) => card.current < card.max);
-    for (const { card, caster } of ready) {
+    const wave = ready.map(({ card, caster }) => {
       const overflowWasted = Math.max(0, card.current - (2 * card.max - 1));
       card.current = Math.min(card.max - 1, card.current - card.max);
-      emitCombatEffect({
-        type: 'cast',
+      const details = {
         side: caster ? 'enemy' : 'player',
         casterId: caster ? caster.id : 'hero',
         cardId: card.id,
@@ -349,15 +384,18 @@ export async function fireReadyAbilities(epoch = currentResolutionEpoch()): Prom
         cost: card.max,
         overflowWasted,
         encounter: state.encounter,
-      });
-    }
+      } as const;
+      emitCombatEffect({ type: 'ready', ...details });
+      return { card, caster, details };
+    });
     if (state.turn === 'player') {
       renderHeroHUD();
       renderAbilityTray();
     } else {
       renderEnemies();
     }
-    for (const { card, caster } of ready) {
+    for (const { card, caster, details } of wave) {
+      emitCombatEffect({ type: 'cast', ...details });
       await card.execute({ caster });
       if (epoch !== currentResolutionEpoch()) return;
       await wait(220);
@@ -375,9 +413,11 @@ function tickWeak(side: 'player' | 'enemy'): void {
     actor.status.weakTurns -= 1;
     if (actor.status.weakTurns === 0) {
       emitCombatEffect({ type: 'statusExpired', side, casterId, cardId: actor.status.weakSource, status: 'weak' });
-      actor.status.weakAmount = 0;
+      actor.status.weakFraction = 0;
       actor.status.weakSource = null;
     }
+    // The following Regeneration step always repaints enemies, but only repaints a healing hero.
+    if (actor === state.hero) renderHeroHUD();
   }
 }
 
@@ -397,6 +437,9 @@ async function applyTurnOperations(
           break;
         case 'turn':
           state.turn = op.value;
+          break;
+        case 'tickRegen':
+          tickRegen(op.side);
           break;
         case 'ap':
           state.ap = op.value;
@@ -674,7 +717,70 @@ export function startEncounter(num: number): void {
   }
 }
 
+// Opt-in experimental playtest (#30). Seeded, fixed-stats single encounters that
+// never touch the run save, BEST/high scores or analytics.
+// Each preset replaces every mutable collection, so the normal game can be
+// resumed by reference even when browser storage is unavailable.
+let suspendedRun: typeof state | undefined;
+let restoreRandom: (() => void) | undefined;
+
+function leavePreset(): void {
+  restoreRandom?.();
+  restoreRandom = undefined;
+  if (suspendedRun) Object.assign(state, suspendedRun);
+  suspendedRun = undefined;
+}
+
+function startPlaytestEncounter(setup: PlaytestSetup): void {
+  suspendedRun ??= { ...state };
+  restoreRandom?.();
+  restoreRandom = installSeededRandom(setup.seed);
+  state.playtest = setup;
+  state.hero = createHero(buildPlaytestLoadout(setup));
+  state.gold = 0;
+  state.goldEarnedThisEncounter = 0;
+  state.powerDraftRerolls = 0;
+  const def = PLAYTEST_WAVES[setup.kind];
+  state.encounter = def.level;
+  state.stage = stageForEncounter(def.level);
+  state.phase = 'combat';
+  state.turn = 'player';
+  state.ap = 1;
+  state.pendingExtraTurn = false;
+  state.isBusy = false;
+  state.selected = null;
+  state.dragStart = null;
+  state.pendingBounties = [];
+  state.pendingPowers = [];
+  state.enemies = def.wave.map(key => makeEnemy(key, def.level));
+  state.targetEnemyId = findLivingEnemy(state.enemies, null)?.id ?? null;
+  initBoard();
+  renderGame();
+  renderGoldWallet();
+}
+
+export function startPlaytest(setup: PlaytestSetup): boolean {
+  const step = transitionRun(state, { type: 'START_PLAYTEST', setup });
+  if (step.kind !== 'playtest_start') return false;
+  resetTurnAuthority();
+  applyRunEffects(step.effects);
+  return true;
+}
+
+export function exitPlaytest(): void {
+  const step = transitionRun(state, { type: 'EXIT_PLAYTEST' });
+  if (step.kind !== 'playtest_exit') return;
+  applyRunEffects(step.effects);
+}
+
+function rerunPlaytest(nextSeed?: number): void {
+  if (!state.playtest) return;
+  const setup = nextSeed === undefined ? state.playtest : { ...state.playtest, seed: nextSeed };
+  startPlaytest(setup);
+}
+
 function applyFreshRun(event: { type: 'NEW_RUN' | 'PLAY_AGAIN' | 'CONFIRM_RESET' }): void {
+  if (event.type === 'NEW_RUN') leavePreset();
   const step = transitionRun(state, event);
   if (step.kind === 'fresh') {
     resetTurnAuthority();

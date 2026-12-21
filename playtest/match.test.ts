@@ -198,8 +198,8 @@ test('match ENTER writes combined with stage entry match live startEncounter res
   state.hero.hp = 95;
   state.hero.shield = 40;
   state.hero.status.guard = 0.5;
-  state.hero.status.guardSource = 'tonic_shield';
-  state.hero.abilities = ['firecracker', 'dust_cloak', 'tonic_shield'].map(createAbility);
+  state.hero.status.guardSource = 'guard_t1';
+  state.hero.abilities = ['dynamite_t1', 'heal_t1', 'shield_t1'].map(createAbility);
   state.hero.abilities[0].current = 4;
   state.hero.abilities[1].current = 6;
   state.pendingExtraTurn = true;
@@ -220,7 +220,7 @@ test('match ENTER writes combined with stage entry match live startEncounter res
   assert.equal(state.hero.shield, 0);
   assert.equal(state.hero.status.guard, 0);
   assert.deepEqual(state.hero.abilities.map(card => card.current), [0, 0, 0]);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['firecracker', 'dust_cloak', 'tonic_shield']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_t1', 'heal_t1', 'shield_t1']);
 
   state.hero.shield = 40;
   state.hero.status.guard = 0.5;
@@ -286,7 +286,7 @@ test('standalone fireReadyAbilities ends combat on a win, expiring shield before
   startEncounter(1);
   const writes = test.mock.method(window.localStorage, 'setItem');
   state.hero.shield = 18;
-  state.hero.status.shieldSource = 'tonic_shield';
+  state.hero.status.shieldSource = 'shield_t1';
   state.enemies[0].hp = 1;
   state.hero.abilities[0].current = state.hero.abilities[0].max;
 
@@ -309,7 +309,7 @@ test('standalone fireReadyAbilities ends combat on a win, expiring shield before
 
 test('standalone fireReadyAbilities ends combat on a loss, including simultaneous KO and fifth-level defeat', async () => {
   startEncounter(5);
-  const enemyCard = createAbility('fan_hammer');
+  const enemyCard = createAbility('dynamite_t3');
   state.enemies[0].abilities = [enemyCard];
   enemyCard.current = enemyCard.max;
   state.turn = 'enemy';
@@ -361,14 +361,14 @@ test('fifth-level win expires shield before draft while permanent upgrades persi
   assert.equal(restored.turn, 'player');
   assert.equal(restored.isBusy, true);
 
-  state.pendingPowers = [createAbility('tonic_shield')];
+  state.pendingPowers = [createAbility('shield_t1')];
   choosePower(0);
   assert.equal(state.encounter, 6);
   assert.equal(state.hero.lv, 6);
   assert.equal(state.hero.atk, 30);
 });
 
-test('v3 combat and draft checkpoints round-trip with derived stage and authoritative player side', () => {
+test('v4 combat and draft checkpoints round-trip with derived stage and authoritative player side', () => {
   startEncounter(6);
   state.hero.lv = 6;
   state.hero.hp = 120;
@@ -403,7 +403,7 @@ test('v3 combat and draft checkpoints round-trip with derived stage and authorit
   state.targetEnemyId = null;
   state.phase = 'power_draft';
   state.isBusy = true;
-  state.pendingPowers = ['dust_cloak', 'tonic_shield', 'spur_jab'].map(createAbility);
+  state.pendingPowers = ['snap_shot_t1', 'shield_t1', 'strength_t1'].map(createAbility);
   state.powerDraftRerolls = 1;
   const powerRaw = encodeCheckpoint(state);
   const power = decodeCheckpoint(powerRaw);
@@ -413,7 +413,7 @@ test('v3 combat and draft checkpoints round-trip with derived stage and authorit
   assert.equal(power.isBusy, true);
   assert.equal(power.gold, 45);
   assert.equal(power.powerDraftRerolls, 1);
-  assert.deepEqual(power.pendingPowers.map(card => card.id), ['dust_cloak', 'tonic_shield', 'spur_jab']);
+  assert.deepEqual(power.pendingPowers.map(card => card.id), ['snap_shot_t1', 'shield_t1', 'strength_t1']);
   assert.equal(encodeCheckpoint({ ...state, ...power }), powerRaw);
 });
 
@@ -453,5 +453,18 @@ test('stage entry records BEST only when the entered encounter exceeds the store
   assert.equal(higher.kind, 'entered');
   if (higher.kind === 'entered') {
     assert.ok(higher.writes.some(write => write.type === 'SAVE_BEST' && write.encounter === 10));
+  }
+});
+
+test('CHECK reports both terminal outcomes without clearing duel effects', () => {
+  startNewGame();
+  state.enemies[0].hp = 0;
+  state.hero.shield = 9;
+  for (const outcome of ['won', 'lost'] as const) {
+    if (outcome === 'lost') state.hero.hp = 0;
+    assert.deepEqual(transitionMatch(state, { type: 'CHECK' }), {
+      kind: 'checked', stop: false, outcome, writes: [],
+    });
+    assert.equal(state.hero.shield, 9);
   }
 });

@@ -5,7 +5,7 @@ import { ROWS, type TileType } from '../types';
 
 const colors: Record<TileType, string> = {
   skull: '#ff703e', dynamite: '#ff5252', gold: '#ffc12f',
-  star: '#71caff', tonic: '#de93ff', cactus: '#88ef73',
+  star: '#de93ff', tonic: '#71caff', cactus: '#88ef73',
 };
 
 export function playMatch({ runs, matchedList }: BoardMatch, combo: number): number {

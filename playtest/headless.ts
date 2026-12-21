@@ -78,18 +78,48 @@ const TILE_CHAR: Record<TileType, string> = {
 };
 
 const COMPACT_POWER_DESC: Record<string, string> = {
-  firecracker: '2x2 most-skull,3/skull+1/other ALL,capture charge',
-  dynamite_toss: '3x3 most-skull,3/skull+1/other ALL,capture charge',
-  fan_hammer: '4x4 most-skull,3/skull+1/other ALL,capture charge',
-  tonic_shield: '+18SHD +50%Guard',
-  barrier_tonic: '+35SHD +60%Guard',
-  bulwark_tonic: '+60SHD +70%Guard',
-  dust_cloak: '+12%HP heal',
-  cover: '+22%HP heal',
-  ironclad_grit: '+38%HP heal',
-  spur_jab: '+8dmg next atk',
-  quickdraw: 'repeat next atk dmg',
-  desperado: 'Bleed+5(3hits) Weak-5(2T)',
+  dynamite_t1: '2x2 most-skull,15%/5% ATK ALL,capture charge',
+  dynamite_t2: '3x3 most-skull,15%/5% ATK ALL,capture charge',
+  dynamite_t3: '4x4 most-skull,15%/5% ATK ALL,capture charge',
+  skull_explosion_t1: 'detonate<=2 skulls,40%+20%/skull focused',
+  skull_explosion_t2: 'detonate<=3 skulls,60%+20%/skull focused',
+  skull_explosion_t3: 'detonate<=4 skulls,80%+20%/skull focused',
+  chain_reaction_t1: '2x60% ATK random living',
+  chain_reaction_t2: '3x60% ATK random living',
+  chain_reaction_t3: '4x60% ATK random living',
+  snap_shot_t1: '55% ATK one foe',
+  snap_shot_t2: '85% ATK one foe',
+  snap_shot_t3: '120% ATK one foe',
+  deadeye_t1: '60% ATK bypass SHD',
+  deadeye_t2: '90% ATK bypass SHD',
+  deadeye_t3: '120% ATK bypass SHD',
+  high_noon_t1: '65% ATK +50% below half HP',
+  high_noon_t2: '100% ATK +50% below half HP',
+  high_noon_t3: '145% ATK +50% below half HP',
+  heal_t1: '+8% HP heal',
+  heal_t2: '+14% HP heal',
+  heal_t3: '+20% HP heal',
+  regeneration_t1: 'regen 3% x3T',
+  regeneration_t2: 'regen 5% x3T',
+  regeneration_t3: 'regen 8% x3T',
+  shield_t1: '+5% HP stack SHD',
+  shield_t2: '+8% HP stack SHD',
+  shield_t3: '+12% HP stack SHD',
+  guard_t1: 'Guard 35% x2 hits',
+  guard_t2: 'Guard 55% x2 hits',
+  guard_t3: 'Guard 75% x2 hits',
+  bleed_t1: 'Bleed +15% x3 hits',
+  bleed_t2: 'Bleed +25% x3 hits',
+  bleed_t3: 'Bleed +40% x3 hits',
+  strength_t1: 'Strength +30% next atk',
+  strength_t2: 'Strength +55% next atk',
+  strength_t3: 'Strength +85% next atk',
+  double_attack_t1: 'Double 50% of hit',
+  double_attack_t2: 'Double 75% of hit',
+  double_attack_t3: 'Double 100% of hit',
+  weak_t1: 'Weak -20% x2T',
+  weak_t2: 'Weak -35% x2T',
+  weak_t3: 'Weak -50% x2T',
 };
 
 function compactPowerDesc(id: string, fallback: string): string {
@@ -97,12 +127,14 @@ function compactPowerDesc(id: string, fallback: string): string {
 }
 
 function formatStatuses(status: StatusEffects): string {
+  const pct = (f: number) => `${Math.round(f * 100)}%`;
   return [
-    status.strength > 0 && `STR+${status.strength}`,
-    status.repeat && 'REPEAT',
-    status.bleedAttacks > 0 && `BLEED+${status.bleedDamage}(${status.bleedAttacks})`,
-    status.weakTurns > 0 && `WEAK-${status.weakAmount}(${status.weakTurns}T)`,
-    status.guard > 0 && `GUARD${Math.round(status.guard * 100)}%`,
+    status.strength > 0 && `STR+${pct(status.strength)}`,
+    status.doubleAttack > 0 && `DOUBLE${pct(status.doubleAttack)}`,
+    status.bleedAttacks > 0 && `BLEED+${pct(status.bleedFraction)}(${status.bleedAttacks})`,
+    status.weakTurns > 0 && `WEAK-${pct(status.weakFraction)}(${status.weakTurns}T)`,
+    status.guardHits > 0 && `GUARD${pct(status.guard)}x${status.guardHits}`,
+    status.regenTurns > 0 && `REGEN${pct(status.regenFraction)}(${status.regenTurns}T)`,
   ].filter(Boolean).join(',');
 }
 
@@ -462,11 +494,11 @@ export class HeadlessPlaytestSession {
             if (ab.color === 'star') {
               score += target && target.hp > 40 ? 420 : 220;
             } else if (ab.color === 'cactus') {
-              score += hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : 30;
+              score += (ab.scaling.guard || ab.scaling.shieldFraction ? 150 : hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : 30) * (this.heuristicWeights.defense ?? 1);
             } else if (ab.color === 'tonic') {
-              score += (state.hero.shield === 0 && state.hero.status.guard === 0 ? 150 : 55) * (this.heuristicWeights.defense ?? 1);
+              score += 155;
             } else if (ab.color === 'dynamite') {
-              score += 110 + 45 * livingEnemies.length;
+              score += 110 + 45 * (ab.scaling.blastSize ? livingEnemies.length : 1);
             }
           }
         }
@@ -1296,11 +1328,11 @@ export class HeadlessPlaytestSession {
           if (ab.color === 'star') {
             score += (target && target.hp > 40 ? 420 : 220) * offW;
           } else if (ab.color === 'cactus') {
-            score += (hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : 30) * defW;
+            score += (ab.scaling.guard || ab.scaling.shieldFraction ? 150 : hpRatio < 0.7 ? 200 + (1 - hpRatio) * 220 : 30) * defW;
           } else if (ab.color === 'tonic') {
-            score += (state.hero.shield === 0 && state.hero.status.guard === 0 ? 150 : 55) * defW;
+            score += 155 * offW;
           } else if (ab.color === 'dynamite') {
-            score += (110 + 45 * livingEnemies.length) * offW;
+            score += (110 + 45 * (ab.scaling.blastSize ? livingEnemies.length : 1)) * offW;
           }
         }
       }

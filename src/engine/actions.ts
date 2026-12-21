@@ -8,10 +8,11 @@ import {
   type Hero,
   type SkullHit,
   type TileType,
+  type TurnSide,
 } from '../types';
 import { applyGravityAndRefill } from './board';
 import { emitCombatEffect } from './effects';
-import { powerAmount } from './power-amount';
+import { regenAmount } from './power-amount';
 import { chargeMatchedCards, currentResolutionEpoch, getTargetEnemy, state, wait } from './state';
 import { renderBoard } from '../ui/board-view';
 import { showHit, triggerHeroShootAnim } from '../ui/fx';
@@ -36,8 +37,13 @@ export interface AttackOptions {
   caster?: Hero | Enemy;
   cardId?: string | null;
   combo?: number;
-  isRepeat?: boolean;
-  repeatSource?: string | null;
+  isDouble?: boolean;
+  doubleSource?: string | null;
+  doubleFraction?: number;
+  // Snapshot for all primary hits in a single multi-hit or area attack.
+  strengthBuff?: Pick<Hero['status'], 'strength' | 'strengthSource'>;
+  // Deadeye: damage ignores the target's shield pool entirely.
+  bypassShield?: boolean;
 }
 
 type Combatant = Hero | Enemy;
@@ -66,61 +72,70 @@ export function awardGoldForPlayerTiles(count: number): { gained: number; capped
 
 function resolveHit(target: Combatant, baseAmount: number, options: AttackOptions): void {
   const attacker = options.caster;
-  const isRepeat = options.isRepeat === true;
-  const canModify = baseAmount > 0 && !isRepeat;
-  const strength = canModify && attacker ? attacker.status.strength : 0;
-  const weak = canModify && attacker && attacker.status.weakTurns > 0 ? attacker.status.weakAmount : 0;
-  const bleed = !isRepeat && target.status.bleedAttacks > 0 ? target.status.bleedDamage : 0;
-  const guard = !isRepeat && target.status.guard > 0 ? target.status.guard : 0;
+  const isDouble = options.isDouble === true;
+  const buff = options.strengthBuff ?? attacker?.status;
+  const strength = isDouble ? 0 : buff?.strength ?? 0;
+  const weak = attacker && attacker.status.weakTurns > 0 ? attacker.status.weakFraction : 0;
+  const bleed = target.status.bleedAttacks > 0 ? target.status.bleedFraction : 0;
+  const guard = target.status.guardHits > 0 ? target.status.guard : 0;
+  const bypass = options.bypassShield === true;
 
-  const raw = Math.max(0, baseAmount + strength + bleed - weak);
+  // Percentage effects scale the hits they modify: Strength and Bleed amplify
+  // the hit, Weak reduces it, then Guard reduces it, then Shield absorbs it.
+  const raw = baseAmount * (1 + strength) * (1 + bleed) * (1 - weak);
   const shieldBefore = target.shield;
   const hpBefore = target.hp;
   const hitFor = (amount: number, reduction: number) =>
     amount > 0 ? calculateHitDamage(amount * (1 - reduction)) : 0;
   const loss = (amount: number, reduction = guard, shield = shieldBefore) =>
-    Math.min(hpBefore, Math.max(0, hitFor(amount, reduction) - shield));
+    Math.min(hpBefore, Math.max(0, hitFor(amount, reduction) - (bypass ? 0 : shield)));
   const hit = hitFor(raw, guard);
-  const absorbed = Math.min(shieldBefore, hit);
+  const absorbed = bypass ? 0 : Math.min(shieldBefore, hit);
   const hpLost = loss(raw);
   const overkill = hit - absorbed - hpLost;
 
   // Hold the opposing side fixed. Each step credits only its marginal HP change,
-  // including rounding, shield and lethal caps. Repeat is its own direct hit.
-  const baselineHpLost = loss(baseAmount - weak);
-  const withStrength = loss(baseAmount + strength - weak);
-  const undefended = loss(baseAmount + strength + bleed, 0, 0);
+  // including rounding, shield and lethal caps. Double Attack is its own direct hit.
+  const baselineHpLost = loss(baseAmount * (1 - weak));
+  const withStrength = loss(baseAmount * (1 + strength) * (1 - weak));
+  const undefended = loss(baseAmount * (1 + strength) * (1 + bleed), 0, 0);
   const weakened = loss(raw, 0, 0);
   const guarded = loss(raw, guard, 0);
   const prevented = undefended - guarded;
-  const bonusDamage = isRepeat ? hpLost : hpLost - baselineHpLost;
+  const bonusDamage = isDouble ? baselineHpLost : hpLost - baselineHpLost;
   const contributions: DamageEffectEvent['contributions'] = [];
   const credit = (trigger: typeof contributions[number]['trigger'], cardId: string | null | undefined, amount: number) => {
     if (cardId) contributions.push({ trigger, cardId, amount });
   };
-  if (strength) credit('strength', attacker?.status.strengthSource, withStrength - baselineHpLost);
+  if (strength) credit('strength', buff?.strengthSource, withStrength - baselineHpLost);
   if (bleed) credit('bleed', target.status.bleedSource, hpLost - withStrength);
   if (weak) credit('weak', attacker?.status.weakSource, undefended - weakened);
   if (guard) credit('guard', target.status.guardSource, weakened - guarded);
   if (absorbed) credit('shield', target.status.shieldSource, guarded - hpLost);
   const bonusSources = contributions.filter(c => c.trigger === 'strength' || c.trigger === 'bleed').map(c => c.cardId);
-  if (isRepeat && options.repeatSource) bonusSources.push(options.repeatSource);
+  if (isDouble && options.doubleSource) bonusSources.push(options.doubleSource);
   const preventedSources = contributions.filter(c => c.trigger === 'weak' || c.trigger === 'guard').map(c => c.cardId);
 
-  target.shield = shieldBefore - absorbed;
-  if (target.shield === 0) target.status.shieldSource = null;
+  if (!bypass) {
+    target.shield = shieldBefore - absorbed;
+    if (target.shield === 0) target.status.shieldSource = null;
+  }
   target.hp = Math.max(0, hpBefore - hpLost);
 
-  if (canModify && attacker && attacker.status.strength > 0) {
+  if (!isDouble && attacker && attacker.status.strength > 0) {
     attacker.status.strength = 0;
     attacker.status.strengthSource = null;
   }
-  if (!isRepeat) {
-    if (target.status.bleedAttacks > 0) {
-      target.status.bleedAttacks -= 1;
-      if (target.status.bleedAttacks === 0) target.status.bleedSource = null;
+  if (target.status.bleedAttacks > 0) {
+    target.status.bleedAttacks -= 1;
+    if (target.status.bleedAttacks === 0) {
+      target.status.bleedSource = null;
+      target.status.bleedFraction = 0;
     }
-    if (target.status.guard > 0) {
+  }
+  if (target.status.guardHits > 0) {
+    target.status.guardHits -= 1;
+    if (target.status.guardHits === 0) {
       target.status.guard = 0;
       target.status.guardSource = null;
     }
@@ -134,8 +149,8 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
     side,
     casterId,
     targetId: actorId(target),
-    origin: isRepeat ? 'repeat' : options.origin ?? 'power',
-    cardId: isRepeat ? options.repeatSource ?? null : options.cardId ?? null,
+    origin: isDouble ? 'double' : options.origin ?? 'power',
+    cardId: isDouble ? options.doubleSource ?? null : options.cardId ?? null,
     raw,
     hpLost,
     baselineHpLost,
@@ -151,13 +166,13 @@ function resolveHit(target: Combatant, baseAmount: number, options: AttackOption
   });
 }
 
-function expireUnusedRepeat(caster: Combatant, cardId: string): void {
+function expireUnusedDoubleAttack(caster: Combatant, cardId: string): void {
   emitCombatEffect({
-    type: 'statusExpired', side: actorSide(caster), casterId: actorId(caster), cardId, status: 'repeat',
+    type: 'statusExpired', side: actorSide(caster), casterId: actorId(caster), cardId, status: 'doubleAttack',
   });
 }
 
-// Return whether this target received a repeat, even if fully shielded.
+// Return whether this target received a double-attack hit, even if fully shielded.
 function applyAttack(
   target: Combatant | null,
   baseAmount: number,
@@ -166,43 +181,47 @@ function applyAttack(
 ): boolean {
   if (!target || target.hp <= 0 || baseAmount <= 0) return false;
   const attacker = options.caster;
-  const repeatSource = options.repeatSource !== undefined
-    ? options.repeatSource
-    : !options.isRepeat && attacker?.status.repeat
-      ? attacker.status.repeatSource
+  const doubleSource = options.doubleSource !== undefined
+    ? options.doubleSource
+    : !options.isDouble && attacker && attacker.status.doubleAttack > 0
+      ? attacker.status.doubleAttackSource
       : null;
-  if (repeatSource && options.repeatSource === undefined && attacker) {
-    attacker.status.repeat = false;
-    attacker.status.repeatSource = null;
+  const doubleFraction = options.doubleFraction ?? attacker?.status.doubleAttack ?? 0;
+  if (doubleSource && options.doubleSource === undefined && attacker) {
+    attacker.status.doubleAttack = 0;
+    attacker.status.doubleAttackSource = null;
   }
 
   const isHeroTarget = isHero(target);
   const isSkull = options.origin === 'skull';
   if (isSkull && !isHeroTarget) triggerHeroShootAnim();
 
-  const hitOnce = (repeat: boolean, source: string | null) => {
+  const hitOnce = (isDoubleHit: boolean, source: string | null) => {
     const beforeHp = target.hp;
     const beforeShield = target.shield;
-    resolveHit(target, baseAmount, { ...options, isRepeat: repeat, repeatSource: source });
+    const amount = isDoubleHit
+      ? baseAmount * doubleFraction
+      : baseAmount;
+    resolveHit(target, amount, { ...options, isDouble: isDoubleHit, doubleSource: source });
     const hpLost = beforeHp - target.hp;
     const absorbed = beforeShield - target.shield;
     if (isHeroTarget) {
-      showHit('hero-sprite-wrap', hpLost, absorbed, !repeat && isSkull ? skull : undefined);
+      showHit('hero-sprite-wrap', hpLost, absorbed, !isDoubleHit && isSkull ? skull : undefined);
       renderHeroHUD();
     } else {
       if (target.hp === 0 && target.id === state.targetEnemyId) getTargetEnemy();
       renderEnemies();
-      showHit(`enemy-wrap-${target.id}`, hpLost, absorbed, !repeat && isSkull ? skull : undefined);
+      showHit(`enemy-wrap-${target.id}`, hpLost, absorbed, !isDoubleHit && isSkull ? skull : undefined);
     }
   };
 
   hitOnce(false, null);
-  if (repeatSource && target.hp > 0) {
-    hitOnce(true, repeatSource);
+  if (doubleSource && target.hp > 0) {
+    hitOnce(true, doubleSource);
     return true;
   }
-  // A blast supplies its own source and settles Repeat after the entire wave.
-  if (repeatSource && options.repeatSource === undefined && attacker) expireUnusedRepeat(attacker, repeatSource);
+  // An area attack supplies its own source and settles Double Attack after the wave.
+  if (doubleSource && options.doubleSource === undefined && attacker) expireUnusedDoubleAttack(attacker, doubleSource);
   return false;
 }
 
@@ -240,6 +259,29 @@ export function healActor(
   return { restored, wasted: Math.max(0, amount - restored) };
 }
 
+// Regeneration ticks at the start of the affected side's turn: whole-HP healing
+// rounded per tick from the stored fraction (already scaled by the caster's power
+// multiplier when applied). Unused turns expire silently at duel cleanup.
+export function tickRegen(side: TurnSide): void {
+  const actors: Combatant[] = side === 'player' ? [state.hero] : state.enemies.filter(enemy => enemy.hp > 0);
+  for (const actor of actors) {
+    if (actor.status.regenTurns <= 0) continue;
+    const amount = regenAmount(actor.maxHp, actor.status.regenFraction);
+    healActor(actor, amount, { cardId: actor.status.regenSource ?? 'regen' });
+    actor.status.regenTurns -= 1;
+    if (actor.status.regenTurns === 0) {
+      emitCombatEffect({
+        type: 'statusExpired', side, casterId: actorId(actor),
+        cardId: actor.status.regenSource, status: 'regen',
+      });
+      actor.status.regenFraction = 0;
+      actor.status.regenSource = null;
+    }
+    if (isHero(actor)) renderHeroHUD();
+  }
+  renderEnemies();
+}
+
 export function scoreBlastOrigin(r0: number, c0: number, size: 2 | 3 | 4): number {
   let count = 0;
   for (let r = r0; r < r0 + size; r++) {
@@ -275,8 +317,8 @@ export async function destroyRandomArea(
   options: {
     caster?: Hero | Enemy;
     cardId?: string;
-    blastSkullDamage?: number;
-    blastOtherDamage?: number;
+    blastSkullFraction?: number;
+    blastOtherFraction?: number;
   } = {},
 ): Promise<void> {
   const { r0, c0 } = pickBlastOrigin(size);
@@ -340,33 +382,67 @@ export async function destroyRandomArea(
   await wait(220);
   if (epoch !== currentResolutionEpoch()) return;
 
-  // Captured skulls deal blastSkullDamage and every other captured tile deals
-  // blastOtherDamage, summed once per living opponent after power scaling.
-  // Captures never fire a bonus skull attack, grant extra turns or charge twice
-  // per opponent. Repeat duplicates the attack damage once across the wave.
+  // Captured skulls deal blastSkullFraction of the caster's ATK and every other
+  // captured tile deals blastOtherFraction, summed once per living opponent after
+  // power scaling. Captures never fire a bonus skull attack, grant extra turns or
+  // charge twice per opponent. Double Attack repeats only the first surviving hit.
   const skulls = capturedByType.skull ?? 0;
-  const baseDamage = skulls * (options.blastSkullDamage ?? 0) + (captured - skulls) * (options.blastOtherDamage ?? 0);
+  const f1 = options.blastSkullFraction ?? 0;
+  const f2 = options.blastOtherFraction ?? 0;
+  const baseDamage = caster.atk * (skulls * f1 + (captured - skulls) * f2);
   if (baseDamage > 0) {
-    const damage = powerAmount(baseDamage, caster.abilityMult);
-    const repeatSource = caster.status.repeat ? caster.status.repeatSource : null;
-    if (repeatSource) {
-      caster.status.repeat = false;
-      caster.status.repeatSource = null;
+    const damage = baseDamage * caster.abilityMult;
+    const doubleSource = caster.status.doubleAttack > 0 ? caster.status.doubleAttackSource : null;
+    const strengthBuff = { ...caster.status };
+    const doubleFraction = caster.status.doubleAttack;
+    if (doubleSource) {
+      caster.status.doubleAttack = 0;
+      caster.status.doubleAttackSource = null;
     }
     const opponents: Combatant[] = side === 'player'
       ? state.enemies.filter((enemy) => enemy.hp > 0)
       : [state.hero];
-    let repeated = false;
+    let doubled = false;
     for (const opponent of opponents) {
       if (opponent.hp <= 0) continue;
-      const didRepeat = applyAttack(opponent, damage, {
+      const didDouble = applyAttack(opponent, damage, {
         origin: 'blast',
         caster,
         cardId: options.cardId ?? null,
-        repeatSource,
+        strengthBuff,
+        doubleSource: doubled ? null : doubleSource,
+        doubleFraction,
       });
-      if (didRepeat) repeated = true;
+      if (didDouble) doubled = true;
     }
-    if (repeatSource && !repeated) expireUnusedRepeat(caster, repeatSource);
+    if (doubleSource && !doubled) expireUnusedDoubleAttack(caster, doubleSource);
   }
+}
+
+// Skull Explosion: remove up to maxSkulls skulls in row-major order (deterministic
+// target selection), refill the board, and report how many were detonated. The
+// detonated skulls are not regular attacks: no charge, no gold, no skull damage.
+export async function detonateSkulls(
+  maxSkulls: number,
+  epoch = currentResolutionEpoch(),
+): Promise<number> {
+  const cells: { r: number; c: number }[] = [];
+  for (let r = 0; r < ROWS && cells.length < maxSkulls; r++) {
+    for (let c = 0; c < COLS && cells.length < maxSkulls; c++) {
+      if (state.board[r][c] === 'skull') cells.push({ r, c });
+    }
+  }
+  if (typeof document !== 'undefined') {
+    for (const { r, c } of cells) {
+      document.getElementById(`tile-${r}-${c}`)?.classList.add('tile-matched');
+    }
+  }
+  await wait(240);
+  if (epoch !== currentResolutionEpoch()) return 0;
+  for (const { r, c } of cells) state.board[r][c] = null;
+  const spawned = applyGravityAndRefill();
+  renderBoard(spawned);
+  await wait(220);
+  if (epoch !== currentResolutionEpoch()) return 0;
+  return cells.length;
 }

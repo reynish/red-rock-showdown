@@ -37,6 +37,8 @@ For an explicit comparison, set `PROVIDER` and `MODEL` to the requested Pi ident
 
 ## Other checks
 
-`npm run playtest:check` verifies TypeScript. Unit tests exercise specific rules, including the four roles and capture-charge blasts (`roles.test.ts`), the 12-card shared catalog (`shared-cards.test.ts`, `synergies.test.ts`), gold and atomic rerolls (`economy.test.ts`), release-scoped v3 checkpoints (`run.test.ts`, `checkpoint.test.ts`) and scoring (`ability-score.test.ts`).
+`npm run playtest:check` verifies TypeScript. Unit tests exercise specific rules, including the four roles and capture-charge blasts (`roles.test.ts`), the 42-card shared catalog (`shared-cards.test.ts`, `synergies.test.ts`), gold and atomic rerolls (`economy.test.ts`), release-scoped v4 checkpoints (`run.test.ts`, `checkpoint.test.ts`) and scoring (`ability-score.test.ts`).
 
 The diagnostic helpers `deadeye_batch_sim`, `/playtest-sim`, `runBatchSimulation`, `stepAuto`, [ability-score.ts](ability-score.ts), [paired-diagnostics.ts](paired-diagnostics.ts) and `node --import tsx playtest/redesign-diagnostics.ts` use non-model policies. None qualifies as a playtest or establishes validated balance on its own. `scoreAbility` and paired diagnostics are never imported by bot draft policy, enemy AI or tier odds. Never invoke diagnostic batch helpers as a fallback or alongside an active campaign because the harness shares game state.
+
+See the [four-build diagnostic report](../docs/four-build/README.md) for seeded offline comparisons, limitations and reproduction steps.

@@ -715,3 +715,17 @@ body {
 .hero-stat-list dt::first-letter { text-transform: uppercase; }
 .hero-stat-list dd { text-align: right; color: #bcf8e9; }
 #modal-card:has(#hero-stats-title) :focus-visible { outline: 2px solid #ffdf89; outline-offset: 2px; }
+
+#modal-card:has(#btn-playtest-start) button[aria-pressed="true"] {
+  outline: 2px solid #ffe18a;
+  outline-offset: -2px;
+  background: linear-gradient(#325a56, #123430);
+}
+#modal-card:has(#btn-playtest-start) button:focus-visible {
+  outline: 3px dashed white;
+  outline-offset: 1px;
+}
+@media (max-width: 639px) {
+  #modal-card:has(#btn-playtest-start) { padding: 15px; }
+  #stage-banner-text { text-align: center; }
+}

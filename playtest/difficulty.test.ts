@@ -23,20 +23,20 @@ test('boss stats interpolate before rounding and accelerate in the second half',
   }
 });
 
-test('Canyon Brute keeps its Tier II defensive power from levels 21 through 60', () => {
+test('Canyon Brute keeps its Tier II defensive powers from levels 21 through 60', () => {
   for (const [level, expected] of [
-    [20, ['firecracker']],
-    [21, ['dynamite_toss', 'barrier_tonic']],
-    [60, ['dynamite_toss', 'barrier_tonic']],
-    [61, ['fan_hammer', 'bulwark_tonic']],
+    [20, ['dynamite_t1']],
+    [21, ['dynamite_t2', 'shield_t2']],
+    [60, ['dynamite_t2', 'shield_t2']],
+    [61, ['dynamite_t3', 'shield_t3']],
   ] as const) {
     assert.deepEqual(makeEnemy('brute', level).abilities.map(card => card.id), expected);
   }
 });
 
-test('every wave uses unmodified 12-card core catalog powers with distinct colours per outlaw', () => {
+test('every wave uses unmodified 42-card core catalog powers with distinct colours per outlaw', () => {
   const catalog = new Map(getAllAbilities().map(card => [card.id, card]));
-  assert.equal(catalog.size, 12);
+  assert.equal(catalog.size, 42);
   for (let level = 1; level <= GAME_LEVEL_CAP; level++) {
     const enemies = getEncounterWave(level).map(key => makeEnemy(key, level));
     const cards = enemies.flatMap(enemy => enemy.abilities);

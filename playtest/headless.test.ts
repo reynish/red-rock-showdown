@@ -74,9 +74,9 @@ test('ranked legal moves and heuristic bot skip lethal bonus at 45 HP and take l
   for (const hp of [45, 44] as const) {
     const session = new HeadlessPlaytestSession({ maxLevel: 15 });
     state.hero.atk = 30;
-    const spurJab = createAbility('spur_jab');
-    spurJab.current = 3; // 4 stars fires SPUR JAB
-    state.hero.abilities = [spurJab];
+    const strength = createAbility('strength_t1');
+    strength.current = 3; // 4 stars fires STRENGTH
+    state.hero.abilities = [strength];
 
     const boss = state.enemies[0];
     boss.isBoss = true;
@@ -124,7 +124,7 @@ test('heuristic target selection counts shield in lethal checks and KOs an unshi
       atk: 80,
       shield: 0,
       abilityMult: 1,
-      abilities: [createAbility('spur_jab'), createAbility('firecracker')],
+      abilities: [createAbility('dynamite_t2'), createAbility('shield_t1')],
     };
     threat.abilities.forEach((ab) => {
       ab.current = 5;
@@ -161,25 +161,25 @@ test('heuristic target selection counts shield in lethal checks and KOs an unshi
 
 test('a full draft rejects the wrong slot and defaults to replacing the matching color', () => {
   const session = new HeadlessPlaytestSession({ maxLevel: 100 });
-  state.hero.abilities = ['spur_jab', 'firecracker', 'dust_cloak'].map(createAbility);
+  state.hero.abilities = ['strength_t1', 'dynamite_t1', 'heal_t1'].map(createAbility);
   state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('dynamite_toss')];
+  state.pendingPowers = [createAbility('dynamite_t2')];
   assert.equal(session.stepDraftChoice(0, 0).ok, false);
   assert.equal(state.phase, 'power_draft');
   assert.equal(session.stepDraftChoice(0).ok, true);
   assert.deepEqual(state.hero.abilities.map(card => card.id),
-    ['spur_jab', 'dynamite_toss', 'dust_cloak']);
+    ['strength_t1', 'dynamite_t2', 'heal_t1']);
 });
 
 test('a matching color replaces its slot before the tray is full and leaves room for another color', () => {
   const session = new HeadlessPlaytestSession({ maxLevel: 100 });
   state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('dynamite_toss')];
+  state.pendingPowers = [createAbility('dynamite_t2')];
   assert.equal(session.stepDraftChoice(0, 1).ok, false);
   assert.equal(session.stepDraftChoice(0, 0).ok, true);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_t2']);
   state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('spur_jab')];
+  state.pendingPowers = [createAbility('strength_t1')];
   assert.equal(session.stepDraftChoice(0).ok, true);
-  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_toss', 'spur_jab']);
+  assert.deepEqual(state.hero.abilities.map(card => card.id), ['dynamite_t2', 'strength_t1']);
 });

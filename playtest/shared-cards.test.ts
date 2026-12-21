@@ -32,9 +32,9 @@ function setup() {
   return state.enemies;
 }
 
-test('all 12 core cards mirror damage, prevention, healing, statuses, charge and blasts in a duel', async () => {
+test('all 42 core cards mirror damage, prevention, healing, statuses, charge and blasts in a duel', async () => {
   const all = getAllAbilities();
-  assert.equal(all.length, 12);
+  assert.equal(all.length, 42);
   let seed = 7;
   for (const { id } of all) {
     const outcomes = [];
@@ -51,7 +51,7 @@ test('all 12 core cards mirror damage, prevention, healing, statuses, charge and
       actor.hp = 200;
       target.hp = target.maxHp = 500;
       const power = createAbility(id);
-      const ally = createAbility('firecracker');
+      const ally = createAbility('dynamite_t1');
       actor.abilities = [power, ally];
       chargeMatchedCards({ [power.color]: power.max + 2 });
       assert.equal(power.current, power.max + 2);
@@ -75,7 +75,7 @@ test('all 12 core cards mirror damage, prevention, healing, statuses, charge and
 
 test('cascade waves charge every matching card on living allies once and cap overflow', async () => {
   const enemies = setup();
-  for (const e of enemies) e.abilities = [createAbility('firecracker')];
+  for (const e of enemies) e.abilities = [createAbility('dynamite_t1')];
   enemies[2].hp = 0;
   enemies[0].abilities[0].current = 5;
   chargeMatchedCards({ dynamite: 3, skull: 3 });
@@ -93,42 +93,47 @@ test('unowned colours and Gold tiles never charge the player or grant extra turn
   state.instantMode = true;
   state.turn = 'player';
   chargeMatchedCards({ gold: 6, star: 6, tonic: 6, cactus: 6, skull: 3 });
-  assert.deepEqual(state.hero.abilities.map(card => [card.id, card.current]), [['firecracker', 0]]);
+  assert.deepEqual(state.hero.abilities.map(card => [card.id, card.current]), [['dynamite_t1', 0]]);
   assert.equal(state.pendingExtraTurn, false);
   assert.equal(state.hero.hp, state.hero.maxHp);
 });
 
-test('Blue shields and Guard protect only the caster, applying Guard before shield without stacking', async () => {
+test('Green Shield stacks on the caster and Guard reduces exactly the next 2 incoming hits', async () => {
   const [caster, ally] = setup();
-  state.hero.hp = state.hero.maxHp = 200;
-  caster.abilities = [createAbility('tonic_shield')];
+  state.hero.hp = state.hero.maxHp = 400;
+  caster.abilities = [createAbility('shield_t1')];
+  caster.maxHp = 200;
   caster.hp = 100;
   caster.shield = 0;
   caster.abilities[0].current = 7;
   await fireReadyAbilities();
   assert.equal(ally.shield, 0);
-  assert.equal(ally.status.guard, 0);
-  assert.equal(caster.shield, 18);
-  assert.equal(caster.status.guard, 0.5);
+  assert.equal(caster.shield, 10, '5% of 200 max HP');
 
   caster.abilities[0].current = 7;
   await fireReadyAbilities();
-  assert.equal(caster.status.guard, 0.5);
-  assert.equal(caster.shield, 36);
+  assert.equal(caster.shield, 20, 'shield stacks within the encounter');
 
-  caster.shield = 18;
+  caster.shield = 0;
+  caster.abilities = [createAbility('guard_t1')];
+  caster.abilities[0].current = 5;
+  await fireReadyAbilities();
+  assert.equal(caster.status.guard, 0.35);
+  assert.equal(caster.status.guardHits, 2);
+
   dealDamageToEnemy(caster, 40);
-  assert.equal(caster.hp, 98);
-  assert.equal(caster.shield, 0);
-  assert.equal(caster.status.guard, 0);
-  dealDamageToEnemy(caster, 10);
-  assert.equal(caster.hp, 88);
-  assert.equal(caster.shield, 0);
+  assert.equal(caster.hp, 100 - Math.round(40 * 0.65));
+  assert.equal(caster.status.guardHits, 1);
+  dealDamageToEnemy(caster, 40);
+  assert.equal(caster.status.guardHits, 0);
+  assert.equal(caster.status.guard, 0, 'guard expires after 2 hits');
+  dealDamageToEnemy(caster, 40);
+  assert.equal(caster.hp, 100 - Math.round(40 * 0.65) * 2 - 40);
 });
 
 test('AI values a shared match that readies multiple allies', () => {
   const enemies = setup();
-  for (const enemy of enemies) enemy.abilities = [createAbility('firecracker')];
+  for (const enemy of enemies) enemy.abilities = [createAbility('dynamite_t1')];
   const move = (type: TileType): CandidateMove => ({
     r1: 0, r2: 0, c1: 0, c2: 1,
     res: { hasExtraTurn: false, matchedList: [0, 1, 2].map(c => ({ r: 0, c, type })) },
@@ -137,24 +142,24 @@ test('AI values a shared match that readies multiple allies', () => {
   assert.equal(pickBestEnemyMove([move('skull'), dynamite]), dynamite);
 });
 
-test('Purple Repeat duplicates attack damage once without recursive procs, double blasts or double healing', async () => {
+test('Purple Double Attack repeats a hit for its fraction without recursive procs or double healing', async () => {
   {
     const [enemy] = setup();
     state.enemies = [enemy];
     state.turn = 'player';
     enemy.hp = enemy.maxHp = 200;
     state.hero.atk = 18;
-    state.hero.abilities = [createAbility('quickdraw')];
+    state.hero.abilities = [createAbility('double_attack_t1')];
     state.hero.abilities[0].current = 10;
     await fireReadyAbilities();
-    assert.equal(state.hero.status.repeat, true);
+    assert.equal(state.hero.status.doubleAttack, 0.5);
     const events: number[] = [];
     const off = onCombatEffect(e => { if (e.type === 'damage') events.push(e.hpLost); });
     dealDamageToEnemy(enemy, 18);
     off();
-    assert.deepEqual(events, [18, 18]);
-    assert.equal(enemy.hp, 200 - 36);
-    assert.equal(state.hero.status.repeat, false);
+    assert.deepEqual(events, [18, 9], 'original hit then 50% of the original hit');
+    assert.equal(enemy.hp, 200 - 27);
+    assert.equal(state.hero.status.doubleAttack, 0);
   }
 
   {
@@ -162,10 +167,10 @@ test('Purple Repeat duplicates attack damage once without recursive procs, doubl
     state.enemies = [enemy];
     state.turn = 'player';
     enemy.hp = enemy.maxHp = 10;
-    state.hero.status.repeat = true;
-    state.hero.status.repeatSource = 'quickdraw';
+    state.hero.status.doubleAttack = 0.5;
+    state.hero.status.doubleAttackSource = 'double_attack_t1';
     dealDamageToEnemy(enemy, 18);
-    assert.equal(enemy.hp, 0);
+    assert.equal(enemy.hp, 0, 'a lethal first hit leaves no double target');
   }
 
   {
@@ -174,12 +179,12 @@ test('Purple Repeat duplicates attack damage once without recursive procs, doubl
     state.turn = 'player';
     state.hero.hp = 50;
     state.hero.maxHp = 180;
-    state.hero.abilities = [createAbility('quickdraw'), createAbility('dust_cloak')];
+    state.hero.abilities = [createAbility('double_attack_t1'), createAbility('heal_t1')];
     state.hero.abilities[0].current = 10;
-    state.hero.abilities[1].current = 6;
+    state.hero.abilities[1].current = 7;
     await fireReadyAbilities();
-    assert.equal(state.hero.hp, 50 + Math.round(180 * 0.12));
-    assert.equal(state.hero.status.repeat, true, 'non-damaging heal does not consume Repeat');
+    assert.equal(state.hero.hp, 50 + Math.round(180 * 0.08));
+    assert.equal(state.hero.status.doubleAttack, 0.5, 'non-damaging heal does not consume Double Attack');
   }
 
   {
@@ -188,48 +193,51 @@ test('Purple Repeat duplicates attack damage once without recursive procs, doubl
     state.turn = 'player';
     e0.hp = e0.maxHp = 200;
     e1.hp = e1.maxHp = 200;
-    state.hero.abilities = [createAbility('quickdraw'), createAbility('firecracker')];
+    state.hero.atk = 18;
+    state.hero.abilities = [createAbility('double_attack_t1'), createAbility('dynamite_t1')];
     state.hero.abilities[0].current = 10;
     state.hero.abilities[1].current = 7;
-    state.board = calmBoard();
+    state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
     await fireReadyAbilities();
-    assert.equal(e0.hp, 200 - 12, '6 base blast damage repeated once');
-    assert.equal(e1.hp, 200 - 12);
-    assert.equal(state.hero.status.repeat, false);
+    const base = Math.round(18 * 4 * 0.05);
+    assert.equal(e0.hp, 200 - base - Math.round(base * 0.5), 'blast damage repeated once at 50%');
+    assert.equal(e1.hp, 200 - base, 'Double Attack repeats only one hit');
+    assert.equal(state.hero.status.doubleAttack, 0);
   }
 });
 
-test('Purple Bleed triggers on next Y attacks received and Weak reduces damage over Y turns', async () => {
+test('Purple Bleed amplifies the next 3 hits received and Weak reduces outgoing damage for 2 turns', async () => {
   const [enemy] = setup();
   state.enemies = [enemy];
   state.turn = 'player';
   state.hero.hp = state.hero.maxHp = 200;
   enemy.hp = enemy.maxHp = 200;
-  state.hero.abilities = [createAbility('desperado')];
-  state.hero.abilities[0].current = 15;
+  state.hero.abilities = [createAbility('bleed_t1'), createAbility('weak_t1')];
+  state.hero.abilities[0].current = 3;
+  state.hero.abilities[1].current = 3;
   await fireReadyAbilities();
-  assert.equal(enemy.status.bleedDamage, 5);
+  assert.equal(enemy.status.bleedFraction, 0.15);
   assert.equal(enemy.status.bleedAttacks, 3);
-  assert.equal(enemy.status.weakAmount, 5);
+  assert.equal(enemy.status.weakFraction, 0.2);
   assert.equal(enemy.status.weakTurns, 2);
 
   dealDamageToEnemy(enemy, 10);
   dealDamageToEnemy(enemy, 10);
   dealDamageToEnemy(enemy, 10);
   dealDamageToEnemy(enemy, 10);
-  assert.equal(enemy.hp, 200 - (15 * 3 + 10));
+  assert.equal(enemy.hp, 200 - (Math.round(11.5) * 3 + 10));
   assert.equal(enemy.status.bleedAttacks, 0);
 
   state.turn = 'enemy';
   dealDamageToHero(18, { caster: enemy, origin: 'skull' });
-  assert.equal(state.hero.hp, 200 - 13);
+  assert.equal(state.hero.hp, 200 - Math.round(18 * 0.8));
 });
 
 test('Dynamite board blasts clear exact 2x2, 3x3 and 4x4 areas on both sides, charge captures and pay player Gold', async () => {
   const cases: readonly [string, 2 | 3 | 4][] = [
-    ['firecracker', 2],
-    ['dynamite_toss', 3],
-    ['fan_hammer', 4],
+    ['dynamite_t1', 2],
+    ['dynamite_t2', 3],
+    ['dynamite_t3', 4],
   ];
 
   for (const [cardId, size] of cases) {
@@ -239,6 +247,7 @@ test('Dynamite board blasts clear exact 2x2, 3x3 and 4x4 areas on both sides, ch
       state.turn = side;
       const actor = side === 'player' ? state.hero : enemy;
       const target = side === 'player' ? enemy : state.hero;
+      actor.atk = 20;
       target.hp = target.maxHp = 500;
       state.gold = 0;
 
@@ -288,8 +297,8 @@ test('Dynamite board blasts clear exact 2x2, 3x3 and 4x4 areas on both sides, ch
       assert.equal(refilledCount, size * size, `${cardId} (${side}) refilled cell count`);
 
       const capturedGold = size * size - skulls;
-      const expectedDamage = 3 * skulls + capturedGold;
-      assert.equal(500 - target.hp, expectedDamage, `${cardId} (${side}) 3/skull + 1/other damage`);
+      const expectedDamage = Math.round(20 * (skulls * 0.15 + capturedGold * 0.05));
+      assert.equal(500 - target.hp, expectedDamage, `${cardId} (${side}) 15%/skull + 5%/other ATK damage`);
       if (side === 'player') {
         assert.equal(state.gold, capturedGold, `${cardId} player-captured gold pays wallet`);
       } else {
@@ -304,10 +313,10 @@ test('drafted replacement keeps one card per color and advances cleanly', () => 
   setup();
   state.turn = 'player';
   state.phase = 'power_draft';
-  state.pendingPowers = [createAbility('dynamite_toss')];
+  state.pendingPowers = [createAbility('dynamite_t2')];
   choosePower(0, 0);
   assert.equal(state.hero.abilities.length, 1);
-  assert.equal(state.hero.abilities[0].id, 'dynamite_toss');
+  assert.equal(state.hero.abilities[0].id, 'dynamite_t2');
 });
 
 test('unused TILE_TYPES export remains six board tiles with Gold as currency', () => {

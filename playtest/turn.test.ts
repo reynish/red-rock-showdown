@@ -161,8 +161,10 @@ test('SETTLED consumes either extra source, keeps the side, and writes AP even a
     assert.equal(decision.next.step, 'handoff');
     assert.equal(decision.next.side, 'player');
     assert.deepEqual(decision.operations, [
+      { kind: 'write', type: 'tickWeak', side: 'player' },
       { kind: 'write', type: 'pendingExtraTurn', value: false },
       { kind: 'write', type: 'ap', value: 2 },
+      { kind: 'write', type: 'tickRegen', side: 'player' },
       { kind: 'effect', type: 'extraTurn' },
     ]);
   }
@@ -173,8 +175,10 @@ test('SETTLED consumes either extra source, keeps the side, and writes AP even a
   );
   assert.equal(saturated.next.side, 'enemy');
   assert.deepEqual(saturated.operations, [
+    { kind: 'write', type: 'tickWeak', side: 'enemy' },
     { kind: 'write', type: 'pendingExtraTurn', value: false },
     { kind: 'write', type: 'ap', value: MAX_TURN_AP },
+    { kind: 'write', type: 'tickRegen', side: 'enemy' },
     { kind: 'effect', type: 'extraTurn' },
   ]);
 });
@@ -191,6 +195,7 @@ test('SETTLED without extras switches sides and assigns AP 1', () => {
     assert.deepEqual(decision.operations, [
       { kind: 'write', type: 'tickWeak', side },
       { kind: 'write', type: 'turn', value: expected },
+      { kind: 'write', type: 'tickRegen', side: expected },
       { kind: 'write', type: 'ap', value: 1 },
       { kind: 'effect', type: 'switchTurn' },
     ]);
@@ -413,7 +418,7 @@ test('live attemptSwap covers invalid reversal, awaited enemy turn, single save,
   shot.current = shot.max;
   scenario();
   state.hero.shield = 18;
-  state.hero.status.shieldSource = 'tonic_shield';
+  state.hero.status.shieldSource = 'shield_t1';
   const expired: unknown[] = [];
   const unsubscribe = onCombatEffect(event => {
     if (event.type === 'shieldExpired') expired.push(event);
@@ -424,7 +429,7 @@ test('live attemptSwap covers invalid reversal, awaited enemy turn, single save,
     unsubscribe();
   }
   assert.deepEqual(expired, [
-    { type: 'shieldExpired', side: 'player', casterId: 'hero', cardId: 'tonic_shield', amount: 18 },
+    { type: 'shieldExpired', side: 'player', casterId: 'hero', cardId: 'shield_t1', amount: 18 },
   ]);
   assert.equal(state.phase, 'bounty_draft');
   assert.equal(shot.current, shot.max, 'lethal skull ends combat before ready cards fire');
@@ -498,7 +503,7 @@ test('both player and enemy chain extra turns through AP 4 and saturate while st
 
   state.ap = 1;
   state.hero.hp = state.hero.maxHp = 50000;
-  const spur = createAbility('spur_jab');
+  const spur = createAbility('strength_t1');
   state.enemies[0].abilities = [spur];
   const offsets = [0, 2, 1, 0, 2, 1, 0];
   const fillers: TileType[] = ['tonic', 'gold', 'dynamite', 'cactus'];
@@ -536,7 +541,7 @@ test('both player and enemy chain extra turns through AP 4 and saturate while st
 
 test('power-created rematch re-enters Clearing with fresh local extra, matching live recursion', async () => {
   const setup = () => {
-    state.hero.abilities = [createAbility('firecracker')];
+    state.hero.abilities = [createAbility('dynamite_t1')];
     state.hero.abilities[0].current = 7;
     state.enemies[0].hp = state.enemies[0].maxHp = 50000;
     state.board = baseBoard();

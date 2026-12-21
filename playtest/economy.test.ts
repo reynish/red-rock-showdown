@@ -64,7 +64,7 @@ test('gold income counts player matches, cascades and captures up to 25 per enco
 
   state.turn = 'player';
   state.board = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'gold' as TileType));
-  state.hero.abilities = [createAbility('firecracker')];
+  state.hero.abilities = [createAbility('dynamite_t1')];
   state.hero.abilities[0].current = 7;
   const { fireReadyAbilities } = await import('../src/engine/combat');
   await fireReadyAbilities();
@@ -180,14 +180,14 @@ test('reload during a rerolled power draft restores exact offers, wallet and rer
   assert.equal(encodeCheckpoint(state), saved);
 });
 
-test('reduced 12-card pools produce legal distinct-colour offers and repeated rerolls never hang or mischarge', () => {
-  const tray = ['firecracker', 'dust_cloak', 'spur_jab'].map(createAbility);
+test('42-card pools produce legal distinct-colour offers and repeated rerolls never hang or mischarge', () => {
+  const tray = ['dynamite_t1', 'heal_t1', 'strength_t1'].map(createAbility);
   assert.deepEqual(legalPowerSlots(tray, 'dynamite'), [0]);
   assert.deepEqual(legalPowerSlots(tray, 'tonic'), [0, 1, 2]);
   assert.deepEqual(legalPowerSlots(tray.slice(0, 2), 'tonic'), [2]);
 
   for (let i = 0; i < 30; i++) {
-    const offers = rollPowerDraftChoices(tray, { excludeIds: ['tonic_shield', 'barrier_tonic'] });
+    const offers = rollPowerDraftChoices(tray, { excludeIds: ['snap_shot_t1', 'snap_shot_t2'] });
     assert.equal(isValidDraftScreen(offers, tray), true);
     assert.equal(new Set(offers.map(card => card.color)).size, 3);
     assert.ok(offers.every(card => !tray.some(owned => owned.id === card.id)));
@@ -198,16 +198,16 @@ test('reduced 12-card pools produce legal distinct-colour offers and repeated re
   state.isBusy = true;
   state.encounter = 15;
   state.hero.lv = 15;
-  state.hero.abilities = ['fan_hammer', 'bulwark_tonic', 'ironclad_grit'].map(createAbility);
+  state.hero.abilities = ['dynamite_t3', 'shield_t3', 'heal_t3'].map(createAbility);
   state.enemies.forEach(enemy => { enemy.hp = 0; });
   state.gold = 2000;
-  let sawDesperado = false;
+  const colorsSeen = new Set<string>();
   for (let i = 0; i < 20; i++) {
     state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
     assert.equal(isValidDraftScreen(state.pendingPowers, state.hero.abilities), true);
-    sawDesperado ||= state.pendingPowers.some(card => card.id === 'desperado');
+    for (const card of state.pendingPowers) colorsSeen.add(card.color);
   }
-  assert.ok(sawDesperado, 'unowned Purple card appears whenever Purple is one of the three rolled colours');
+  assert.deepEqual([...colorsSeen].sort(), ['cactus', 'dynamite', 'star', 'tonic'], 'all four colours still appear from a full tray');
   state.pendingPowers = rollPowerDraftChoices(state.hero.abilities);
 
   let expectedGold = 2000;
@@ -233,20 +233,20 @@ test('reduced 12-card pools produce legal distinct-colour offers and repeated re
 });
 
 test('valid draft screens reject duplicate colours, equipped IDs and short screens', () => {
-  const owned = [createAbility('firecracker')];
+  const owned = [createAbility('dynamite_t1')];
   assert.equal(isValidDraftScreen([
-    createAbility('tonic_shield'),
-    createAbility('barrier_tonic'),
-    createAbility('spur_jab'),
+    createAbility('snap_shot_t1'),
+    createAbility('deadeye_t1'),
+    createAbility('strength_t1'),
   ], owned), false, 'two Blue offers on one screen are invalid');
   assert.equal(isValidDraftScreen([
-    createAbility('firecracker'),
-    createAbility('tonic_shield'),
-    createAbility('spur_jab'),
+    createAbility('dynamite_t1'),
+    createAbility('snap_shot_t1'),
+    createAbility('strength_t1'),
   ], owned), false, 'equipped ID cannot be offered');
   assert.equal(isValidDraftScreen([
-    createAbility('tonic_shield'),
-    createAbility('dust_cloak'),
+    createAbility('snap_shot_t1'),
+    createAbility('heal_t1'),
   ], owned), false, 'short screen is invalid');
 });
 
@@ -280,9 +280,9 @@ test('reroll anchors the footer, ignores repeat keys and guards the second tap a
   } });
   try {
     state.gold = 81;
-    state.hero.abilities = [createAbility('firecracker')];
+    state.hero.abilities = [createAbility('dynamite_t1')];
     function render() {
-      showPowerDraftModal([createAbility('tonic_shield')], index => { picked = index; }, () => {
+      showPowerDraftModal([createAbility('snap_shot_t1')], index => { picked = index; }, () => {
         state.gold -= powerRerollPrice(state.powerDraftRerolls++);
         render();
         return true;

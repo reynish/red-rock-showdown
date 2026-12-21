@@ -1,7 +1,8 @@
 import { SoundFX } from '../audio/sound-fx';
+import { exitPlaytest, startPlaytest } from '../engine/combat';
 import { transitionRun } from '../engine/run';
 import { state } from '../engine/state';
-import { hideModal, openModal, showFieldGuide } from './modals';
+import { hideModal, openModal, showFieldGuide, showPlaytestChooser } from './modals';
 
 const row = 'wood-btn flex min-h-13 w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left font-bold tracking-wide';
 
@@ -62,8 +63,13 @@ function showSettings(onReset: () => void): void {
         Field Guide
         <span class="ml-auto flex items-center gap-1 text-xs text-amber-200">MANUAL ${icon('m9 6 6 6-6 6')}</span>
       </button>
+      <button id="btn-playtest" type="button" class="${row}">
+        ${icon('M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z')}
+        Playtest builds
+        <span class="ml-auto flex items-center gap-1 text-xs text-fuchsia-200">#30 ${icon('m9 6 6 6-6 6')}</span>
+      </button>
       <button id="btn-restart" type="button" class="${row} mt-2 text-rose-200">
-        ${icon('M3 4v6h6 M3 10a9 9 0 1 1 2 8')} Reset game
+        ${icon('M3 4v6h6 M3 10a9 9 0 1 1 2 8')} ${state.playtest ? 'Exit playtest' : 'Reset game'}
       </button>
       <p id="reset-status" role="status" class="text-center text-sm empty:hidden"></p>
     </div>`, true);
@@ -71,6 +77,13 @@ function showSettings(onReset: () => void): void {
 
   content.querySelector('#btn-close-settings')?.addEventListener('click', hideModal);
   content.querySelector('#btn-guide')?.addEventListener('click', showFieldGuide);
+  content.querySelector('#btn-playtest')?.addEventListener('click', () => {
+    if (state.isBusy) {
+      content.querySelector('#reset-status')!.textContent = 'Try again when your turn starts.';
+      return;
+    }
+    showPlaytestChooser(startPlaytest);
+  });
   content.querySelector('#btn-mute')?.addEventListener('click', function (this: Element) {
     this.setAttribute('aria-checked', String(SoundFX.toggleMute()));
   });
@@ -79,6 +92,11 @@ function showSettings(onReset: () => void): void {
     this.setAttribute('aria-checked', String(state.speedMult === 2));
   });
   content.querySelector('#btn-restart')?.addEventListener('click', () => {
+    if (state.playtest) {
+      hideModal();
+      exitPlaytest();
+      return;
+    }
     const step = transitionRun(state, { type: 'REQUEST_RESET' });
     const status = content.querySelector('#reset-status')!;
     if (step.kind === 'ignored') {
