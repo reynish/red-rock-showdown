@@ -78,7 +78,7 @@ The trophy at the top left opens **High scores**. This browser stores your ten h
 
 The game saves version 4 checkpoints in this browser’s local storage at the start of each player turn, including extra turns. If you refresh or leave during a swap, cascade or enemy move, reopening the game returns you to the last playable turn. Pending bounty and power drafts save the exact offers, gold wallet, encounter gold counter and draft reroll counter, along with active duel statuses. Earlier saves start a fresh run.
 
-Every checkpoint includes a schema number (`version`) and a separate release string (`gameVersion`). Both must match to resume. Each release uses its own local storage key so older tabs cannot replace or delete a newer run. Boot imports a compatible save from the former shared key when the release key is absent. An update to a different release, a missing version or an invalid checkpoint starts a new level 1 run. BEST and completed scores survive updates. A higher BEST records the release that earned it. Ties and lower levels preserve its origin.
+Every checkpoint includes a schema number (`version`) and a separate release string (`gameVersion`). Both must match to resume. Each release uses its own local storage key so older tabs cannot replace or delete a newer run. Where Web Locks are available, tabs boot one at a time during an update. Boot imports a compatible save from the former shared key when the release key is absent. An update to a different release, a missing version or an invalid checkpoint starts a new level 1 run. BEST and completed scores survive updates. A higher BEST records the release that earned it. Ties and lower levels preserve its origin.
 
 A “Previous game restored” notice shows the level when you return. Confirming a reset replaces the save. Victory and defeat clear it. Your best level and high scores stay separate and are preserved across releases. Saves stay on this device and browser profile. Clearing site data removes them, and blocking site storage prevents autosaving.
 
@@ -97,7 +97,7 @@ Campaign checkpoints (version 4 on disk) validate armed effects against the sour
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Boot : read release key then use shared save if absent
+    [*] --> Boot : prefer release key over shared save
     Boot --> Combat : BOOT fresh or restored combat
     Boot --> BountyDraft : BOOT saved bounty
     Boot --> PowerDraft : BOOT saved powers and rerolls
