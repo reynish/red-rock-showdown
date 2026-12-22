@@ -14,6 +14,7 @@ import {
   selectTargetEnemy,
   startEncounter,
   startNewGame,
+  RUN_KEY,
 } from '../src/engine/combat';
 import { decodeCheckpoint } from '../src/engine/checkpoint';
 import { loadHighScores } from '../src/engine/scores';
@@ -23,7 +24,6 @@ import { showPowerDraftModal } from '../src/ui/modals';
 import { initSettings } from '../src/ui/settings';
 import { COLS, ROWS, TILE_TYPES, type TileType } from '../src/types';
 
-const RUN_KEY = 'deadeye_current_run';
 let storage: Map<string, string>;
 let runWrites: number;
 

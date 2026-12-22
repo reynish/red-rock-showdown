@@ -21,7 +21,7 @@ Replay from the result screen or switch via Settings. **Exit playtest** resumes 
 
 Open [Red Rock Showdown](https://reynish.github.io/red-rock-showdown/) online and leave it open for the first download. Use **Install app** in a supported browser or **Share → Add to Home Screen** in Safari on iPhone. Open the installed app online once too, as it may have separate storage.
 
-After setup, reopen the same address or app offline to resume your last saved turn or reset from Settings. Try an offline reload before travelling. Fonts may look different offline. Clearing site data removes saves and the offline copy. To use a downloaded update, close all game tabs and app windows, then reopen.
+After setup, reopen the same address or app offline to resume your last saved turn or reset from Settings. Try an offline reload before travelling. Fonts may look different offline. Clearing site data removes saves and the offline copy. On an online reload or return to the tab, the browser checks for updates. Once the worker has cached and verified the entire build, it reopens controlled game tabs on that build. An incomplete download leaves the previous build playable.
 
 The production build generates `sw.js` from the finished files, including art for later levels. `npm test` checks the manifest and install requests against a temporary Vite build. The development server does not register the worker.
 
@@ -70,7 +70,7 @@ The three-slot tray shows each equipped power’s matching gem and charge count.
 
 ### Settings and high scores
 
-Open **Settings** with the gear at the top right to mute sound, toggle 2× speed or read the Field Guide. **Reset game** asks for confirmation before replacing your current run. Resetting keeps your high scores and best level.
+Open **Settings** with the gear at the top right to mute sound, toggle 2× speed or read the Field Guide. **Reset game** asks for confirmation before replacing your current run. Resetting keeps your high scores and best level. Mute and speed preferences are stored separately from the campaign.
 
 The trophy at the top left opens **High scores**. This browser stores your ten highest levels reached on runs that ended in defeat or victory, with each end date and game version. Earlier records without a version show “unknown”. Ties show the newest first. The current run and abandoned runs stay off the list. The separate best-level record includes progress during a run. Older versions saved only that number, so dated scores begin with runs finished after this update.
 
@@ -78,7 +78,7 @@ The trophy at the top left opens **High scores**. This browser stores your ten h
 
 The game saves version 4 checkpoints in this browser’s local storage at the start of each player turn, including extra turns. If you refresh or leave during a swap, cascade or enemy move, reopening the game returns you to the last playable turn. Pending bounty and power drafts save the exact offers, gold wallet, encounter gold counter and draft reroll counter, along with active duel statuses. Earlier saves start a fresh run.
 
-Every checkpoint includes a schema number (`version`) and a separate release string (`gameVersion`). Both must match to resume. An update to a different release, a missing version or an invalid checkpoint starts a new level 1 run. BEST and completed scores survive updates. A higher BEST records the release that earned it. Ties and lower levels preserve its origin.
+Every checkpoint includes a schema number (`version`) and a separate release string (`gameVersion`). Both must match to resume. Each release uses its own local storage key so older tabs cannot replace or delete a newer run. Where Web Locks are available, tabs boot one at a time during an update. Boot imports a compatible save from the former shared key when the release key is absent. An update to a different release, a missing version or an invalid checkpoint starts a new level 1 run. BEST and completed scores survive updates. A higher BEST records the release that earned it. Ties and lower levels preserve its origin.
 
 A “Previous game restored” notice shows the level when you return. Confirming a reset replaces the save. Victory and defeat clear it. Your best level and high scores stay separate and are preserved across releases. Saves stay on this device and browser profile. Clearing site data removes them, and blocking site storage prevents autosaving.
 
@@ -97,7 +97,7 @@ Campaign checkpoints (version 4 on disk) validate armed effects against the sour
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Boot
+    [*] --> Boot : prefer release key over shared save
     Boot --> Combat : BOOT fresh or restored combat
     Boot --> BountyDraft : BOOT saved bounty
     Boot --> PowerDraft : BOOT saved powers and rerolls
@@ -148,7 +148,7 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Playing : ENTER [integer encounter 1 to 100] / clear duel effects, set stage, save BEST if higher, enter match and save
+    [*] --> Playing : ENTER [integer encounter 1 to 100] / clear duel effects, set stage, save BEST if higher, enter match and save for this release
     Playing --> AwaitBounty : CHECK won [below effective cap and not fifth level] / lock, clear shields and unused statuses, victory sound, save BEST, roll 3 bounties, save
     Playing --> AwaitPower : CHECK won [below effective cap and fifth level] / lock, clear shields and unused statuses, victory sound, save BEST, reset rerolls, roll 3 distinct unowned powers, save
     Playing --> Ended : CHECK won [encounter at least effective cap] / lock, clear shields and unused statuses, render HUD, victory sound, save BEST, no offers
@@ -180,6 +180,7 @@ stateDiagram-v2
     Won --> [*]
     Lost --> [*]
     note right of Fighting
+        Restored matches require a compatible release checkpoint.
         CHECK reports an outcome without writes. Continue while hero and any enemy live.
         Stage or the preset adapter clears duel effects on either terminal outcome.
         Preset wins and losses go directly to local results.
@@ -194,7 +195,7 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PlayerReady
+    [*] --> PlayerReady : new turn or compatible release restore
     PlayerReady --> SwapAnimating : SWAP [combat, player side, not busy, integer in-bounds adjacent cells] / lock, clear selection, swap and animate
     SwapAnimating --> PlayerReady : VALIDATED invalid / invalid FX, reverse swap, unlock, no turn, AI or save
     SwapAnimating --> Clearing : VALIDATED valid / combo 0, earnedExtraTurn false

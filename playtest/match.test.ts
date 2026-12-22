@@ -14,6 +14,7 @@ import {
   selectTargetEnemy,
   startEncounter,
   startNewGame,
+  RUN_KEY,
 } from '../src/engine/combat';
 import {
   evaluateMatchOutcome,
@@ -27,7 +28,6 @@ import { loadHighScores } from '../src/engine/scores';
 import { writeSave } from '../src/engine/storage';
 import { GAME_LEVEL_CAP, type GamePhase } from '../src/types';
 
-const RUN_KEY = 'deadeye_current_run';
 const BEST_KEY = 'deadeye_best_level';
 const NON_COMBAT_PHASES: readonly GamePhase[] = ['bounty_draft', 'power_draft', 'victory', 'defeat'];
 

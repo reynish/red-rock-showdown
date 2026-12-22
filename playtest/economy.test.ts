@@ -9,13 +9,13 @@ import {
   rerollPowerDraft,
   startEncounter,
   startNewGame,
+  RUN_KEY,
 } from '../src/engine/combat';
 import { encodeCheckpoint } from '../src/engine/checkpoint';
 import { transitionStage } from '../src/engine/stage';
 import { state } from '../src/engine/state';
 import { powerRerollPrice, COLS, ROWS, TILE_TYPES, type TileType } from '../src/types';
 
-const RUN_KEY = 'deadeye_current_run';
 let storage: Map<string, string>;
 let runWrites: number;
 

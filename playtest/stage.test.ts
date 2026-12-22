@@ -10,6 +10,7 @@ import {
   fireReadyAbilities,
   startEncounter,
   startNewGame,
+  RUN_KEY,
 } from '../src/engine/combat';
 import { loadHighScores } from '../src/engine/scores';
 import { state } from '../src/engine/state';
@@ -34,7 +35,6 @@ import {
   type HeroAbility,
 } from '../src/types';
 
-const RUN_KEY = 'deadeye_current_run';
 const storage = new Map<string, string>();
 const trace: string[] = [];
 

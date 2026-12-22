@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attemptSwap, chooseBounty, choosePower, restoreGame, startEncounter, startNewGame } from '../src/engine/combat';
+import { attemptSwap, chooseBounty, choosePower, restoreGame, startEncounter, startNewGame, RUN_KEY as runKey } from '../src/engine/combat';
 import { state } from '../src/engine/state';
 import { COLS, ROWS, TILE_TYPES } from '../src/types';
 
 const storage = new Map<string, string>();
-const runKey = 'deadeye_current_run';
 
 test.beforeEach(() => {
   let seed = 42;

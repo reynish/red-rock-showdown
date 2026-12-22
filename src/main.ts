@@ -2,7 +2,7 @@
 import './styles/main.css';
 import { initWebAnalytics, reportGameOpen } from './ui/analytics';
 import { initSettings } from './ui/settings';
-import { attemptSwap, bootGame, resetGame } from './engine/combat';
+import { attemptSwap, bootGame, resetGame, RUN_KEY } from './engine/combat';
 import { transitionRun } from './engine/run';
 import { state } from './engine/state';
 import { HERO_STAGE_HTML } from './graphics/hero-sprites';
@@ -42,11 +42,23 @@ function bindControls(): void {
 
 initWebAnalytics(window, import.meta.env.PROD && import.meta.env.MODE === 'production');
 mountStaticGraphics();
-bindControls();
-const resumed = bootGame();
-reportGameOpen(state, resumed);
-if (resumed) {
-  showRestoreNotice(state.encounter);
+
+function startGame(): void {
+  bindControls();
+  const resumed = bootGame();
+  reportGameOpen(state, resumed);
+  if (resumed) showRestoreNotice(state.encounter);
+}
+
+// Activation can reopen several tabs at once. Let the first create the new
+// checkpoint before the others read it. Storage may be disabled by the browser.
+if (navigator.locks) {
+  void navigator.locks.request(RUN_KEY, startGame).catch(error => {
+    if (error.name === 'SecurityError') startGame();
+    else throw error;
+  });
+} else {
+  startGame();
 }
 
 // Back/forward cache restores the live page without running startup again.
@@ -59,7 +71,15 @@ window.addEventListener('pageshow', event => {
 });
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(error => {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
+    // A tab restored from the background may not trigger a navigation check.
+    const check = () => {
+      if (!document.hidden) void registration.update().catch(() => {}); // Offline.
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('online', check);
+    window.addEventListener('pageshow', event => { if (event.persisted) check(); });
+  }).catch(error => {
     console.warn('Offline installation unavailable', error);
   });
 }
