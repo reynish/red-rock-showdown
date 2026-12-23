@@ -1,0 +1,463 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { getEncounterWave, makeEnemy } from '../src/data/enemies';
+import { createAbility } from '../src/data/abilities';
+import { installSeededRandom } from '../src/engine/random';
+
+interface ChartMeasurement {
+  level: number;
+  n: number;
+  n_enemies: number;
+  hero_atk_med: number;
+  hero_mult_med: number;
+  hero_maxhp_med: number;
+  pdmg_per_turn_med: number;
+  incoming_per_turn_med: number;
+  kappa: number;
+}
+
+interface LevelEngineStats {
+  groupHp: number;
+  groupAtk: number;
+  maxSingleAtk: number;
+}
+
+type Swatch = (x: number, y: number) => string;
+
+interface LegendItem {
+  swatch: Swatch;
+  label: string;
+  advance: number;
+}
+
+interface FrameOptions {
+  title: string;
+  leftRight: number;
+  leftTitle: string;
+  leftTicks: number[];
+  yLeft: (v: number) => number;
+  leftTickLabel?: (t: number) => string;
+  rightTitle?: string;
+  rightTicks?: number[];
+  yRight?: (v: number) => number;
+  rightTickLabel?: (t: number) => string;
+  gridYs?: number[];
+  legendSvg: string;
+  extraHeader?: string;
+}
+
+const WIDTH = 900;
+const HEIGHT = 440;
+const TOP = 84;
+const BOTTOM = 366;
+const LEFT = 80;
+const SINGLE_RIGHT = 872;
+const DUAL_RIGHT = 824;
+const FONT = 'system-ui, sans-serif';
+const FINALE_TICK_COLOR = '#94a3b8';
+
+const fmt = (n: number): string => {
+  const r = Math.round(n * 100) / 100;
+  return String(r === 0 ? 0 : r);
+};
+
+const esc = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const sx = (level: number, right: number): number => LEFT + ((level - 1) / 99) * (right - LEFT);
+
+function textEl(
+  x: number,
+  y: number,
+  content: string,
+  size = 11,
+  anchor: 'start' | 'middle' | 'end' = 'start',
+  fill = '#111827',
+  weight?: 'bold',
+  extra = '',
+): string {
+  const w = weight ? ` font-weight="${weight}"` : '';
+  const ex = extra ? ` ${extra}` : '';
+  return `<text x="${fmt(x)}" y="${fmt(y)}" font-size="${fmt(size)}" fill="${fill}" text-anchor="${anchor}"${w}${ex}>${esc(content)}</text>`;
+}
+
+function rotatedLabel(x: number, y: number, content: string, size = 11, clockwise = false): string {
+  const deg = clockwise ? 90 : -90;
+  return textEl(x, y, content, size, 'middle', '#111827', undefined, `transform="rotate(${fmt(deg)} ${fmt(x)} ${fmt(y)})"`);
+}
+
+function lineSample(x: number, y: number, color: string, width: number, dash?: string): string {
+  const d = dash ? ` stroke-dasharray="${dash}" stroke-linecap="round"` : '';
+  return `<line x1="${fmt(x)}" y1="${fmt(y)}" x2="${fmt(x + 22)}" y2="${fmt(y)}" stroke="${color}" stroke-width="${fmt(width)}"${d}/>`;
+}
+
+const lineSwatch = (color: string, width: number, dash?: string): Swatch =>
+  (x, y) => lineSample(x, y, color, width, dash);
+
+const dotSwatch = (color: string, dash = '2 4'): Swatch =>
+  (x, y) => lineSample(x, y, color, 2.4, dash);
+
+const tickSwatch: Swatch = (x, y) =>
+  `<line x1="${fmt(x + 10)}" y1="${fmt(y - 7)}" x2="${fmt(x + 10)}" y2="${fmt(y + 5)}" stroke="${FINALE_TICK_COLOR}" stroke-width="1.5"/>` +
+  `<line x1="${fmt(x)}" y1="${fmt(y + 5)}" x2="${fmt(x + 22)}" y2="${fmt(y + 5)}" stroke="#111827" stroke-width="1"/>`;
+
+const circleLineSwatch: Swatch = (x, y) =>
+  lineSample(x, y, '#111111', 2) + `<circle cx="${fmt(x + 11)}" cy="${fmt(y)}" r="2.4" fill="#111111"/>`;
+
+const barSwatch: Swatch = (x, y) =>
+  `<rect x="${fmt(x + 3)}" y="${fmt(y - 6)}" width="16" height="12" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1"/>`;
+
+function renderLegend(y: number, startX: number, items: LegendItem[]): string {
+  let x = startX;
+  const out: string[] = [];
+  for (const item of items) {
+    out.push(item.swatch(x, y));
+    out.push(textEl(x + 28, y + 4, item.label, 11));
+    x += item.advance;
+  }
+  return out.join('');
+}
+
+function polyline(points: [number, number][], stroke: string, width: number, dash?: string): string {
+  const pts = points.map(([x, y]) => `${fmt(x)} ${fmt(y)}`).join(' ');
+  const d = dash ? ` stroke-dasharray="${dash}"` : '';
+  return `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="${fmt(width)}" stroke-linejoin="round" stroke-linecap="round"${d}/>`;
+}
+
+function frame(opts: FrameOptions): string {
+  const right = opts.leftRight;
+  const midY = (TOP + BOTTOM) / 2;
+  const out: string[] = [];
+  out.push(textEl(WIDTH / 2, 25, opts.title, 17, 'middle', '#111827', 'bold'));
+  out.push(opts.legendSvg);
+  if (opts.extraHeader) out.push(opts.extraHeader);
+
+  for (const y of opts.gridYs ?? []) {
+    out.push(`<line x1="${fmt(LEFT)}" y1="${fmt(y)}" x2="${fmt(right)}" y2="${fmt(y)}" stroke="#e2e8f0" stroke-width="1"/>`);
+  }
+
+  out.push(`<line x1="${fmt(LEFT)}" y1="${fmt(TOP)}" x2="${fmt(LEFT)}" y2="${fmt(BOTTOM)}" stroke="#111827" stroke-width="1"/>`);
+  out.push(`<line x1="${fmt(LEFT)}" y1="${fmt(BOTTOM)}" x2="${fmt(right)}" y2="${fmt(BOTTOM)}" stroke="#111827" stroke-width="1"/>`);
+
+  for (const t of [1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]) {
+    const x = sx(t, right);
+    out.push(`<line x1="${fmt(x)}" y1="${fmt(BOTTOM)}" x2="${fmt(x)}" y2="${fmt(BOTTOM + 5)}" stroke="#475569" stroke-width="1"/>`);
+    out.push(textEl(x, BOTTOM + 18, fmt(t), 10.5, 'middle'));
+  }
+
+  for (const t of opts.leftTicks) {
+    const y = opts.yLeft(t);
+    out.push(`<line x1="${fmt(LEFT - 5)}" y1="${fmt(y)}" x2="${fmt(LEFT)}" y2="${fmt(y)}" stroke="#475569" stroke-width="1"/>`);
+    out.push(textEl(LEFT - 8, y + 3.5, opts.leftTickLabel ? opts.leftTickLabel(t) : fmt(t), 10.5, 'end'));
+  }
+
+  if (opts.rightTicks && opts.yRight && opts.rightTitle) {
+    for (const t of opts.rightTicks) {
+      const y = opts.yRight(t);
+      out.push(`<line x1="${fmt(right)}" y1="${fmt(y)}" x2="${fmt(right + 5)}" y2="${fmt(y)}" stroke="#475569" stroke-width="1"/>`);
+      out.push(textEl(right + 8, y + 3.5, opts.rightTickLabel ? opts.rightTickLabel(t) : fmt(t), 10.5, 'start'));
+    }
+    out.push(`<line x1="${fmt(right)}" y1="${fmt(TOP)}" x2="${fmt(right)}" y2="${fmt(BOTTOM)}" stroke="#111827" stroke-width="1"/>`);
+    out.push(rotatedLabel(WIDTH - 14, midY, opts.rightTitle, 11, true));
+  }
+
+  out.push(rotatedLabel(18, midY, opts.leftTitle, 11));
+  out.push(textEl((LEFT + right) / 2, 412, 'Level', 12, 'middle', '#111827', 'bold'));
+
+  for (let l = 5; l <= 100; l += 5) {
+    const x = sx(l, right);
+    out.push(`<line x1="${fmt(x)}" y1="${fmt(BOTTOM - 8)}" x2="${fmt(x)}" y2="${fmt(BOTTOM)}" stroke="${FINALE_TICK_COLOR}" stroke-width="1.5"/>`);
+  }
+  return out.join('');
+}
+
+function markerGuides(right: number): string {
+  return [28, 33]
+    .map(l => {
+      const x = sx(l, right);
+      return `<line x1="${fmt(x)}" y1="${fmt(TOP)}" x2="${fmt(x)}" y2="${fmt(BOTTOM)}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3"/>`;
+    })
+    .join('');
+}
+
+function pointMarker(x: number, y: number, label: string, color: string): string {
+  const lx = x + 6;
+  const ly = y - 9;
+  return (
+    `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="4.2" fill="#ffffff" stroke="${color}" stroke-width="2"/>` +
+    `<rect x="${fmt(lx - 2)}" y="${fmt(ly - 11)}" width="${fmt(label.length * 7.5 + 4)}" height="14" rx="2" fill="#ffffff" fill-opacity="0.9"/>` +
+    textEl(lx, ly, label, 11, 'start', color, 'bold')
+  );
+}
+
+function svgDocument(title: string, desc: string, body: string): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="${FONT}">` +
+    `<title>${esc(title)}</title><desc>${esc(desc)}</desc>` +
+    `<rect x="0" y="0" width="${WIDTH}" height="${HEIGHT}" fill="#ffffff"/>` +
+    body +
+    `</svg>\n`
+  );
+}
+
+function validateMeasurements(input: unknown[]): ChartMeasurement[] {
+  if (!Array.isArray(input) || input.length !== 100) {
+    throw new Error('Expected an array of exactly 100 level measurements');
+  }
+  const numericFields: (keyof ChartMeasurement)[] = [
+    'level',
+    'n',
+    'n_enemies',
+    'hero_atk_med',
+    'hero_mult_med',
+    'hero_maxhp_med',
+    'pdmg_per_turn_med',
+    'incoming_per_turn_med',
+    'kappa',
+  ];
+  return input.map((raw, i) => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      throw new Error(`Measurement at index ${i} is not an object`);
+    }
+    const row = raw as Record<string, unknown>;
+    for (const key of numericFields) {
+      if (typeof row[key] !== 'number' || !Number.isFinite(row[key] as number)) {
+        throw new Error(`Measurement level ${i + 1} has invalid numeric field ${key}`);
+      }
+    }
+    if (row.level !== i + 1) throw new Error(`Expected level ${i + 1}, got ${row.level}`);
+    if ((row.n as number) < 0 || (row.n_enemies as number) < 1 || (row.hero_maxhp_med as number) <= 0) {
+      throw new Error(`Measurement level ${i + 1} has invalid n, n_enemies or hero_maxhp_med`);
+    }
+    for (const key of ['hero_atk_med', 'hero_mult_med', 'pdmg_per_turn_med', 'incoming_per_turn_med', 'kappa'] as const) {
+      if ((row[key] as number) < 0) throw new Error(`Measurement level ${i + 1} has negative ${key}`);
+    }
+    return row as unknown as ChartMeasurement;
+  });
+}
+
+export function renderBalanceCharts(measurements: unknown[]): { [fileName: string]: string } {
+  const rows = validateMeasurements(measurements);
+  const restoreRandom = installSeededRandom(6140398);
+  let engine: LevelEngineStats[];
+  try {
+    engine = rows.map((_, i) => {
+      const level = i + 1;
+      const enemies = getEncounterWave(level).map(key => makeEnemy(key, level));
+      return {
+        groupHp: enemies.reduce((sum, e) => sum + e.maxHp, 0),
+        groupAtk: enemies.reduce((sum, e) => sum + e.atk, 0),
+        maxSingleAtk: Math.max(...enemies.map(e => e.atk)),
+      };
+    });
+  } finally {
+    restoreRandom();
+  }
+
+  const highNoon = createAbility('high_noon_t2');
+  const highNoonHitFraction = highNoon.scaling.hitFraction ?? 1;
+  const highNoonFinisherMult = 1 + (highNoon.scaling.finisherBonusFraction ?? 0.5);
+
+  const turns = rows.map((m, i) => engine[i].groupHp / Math.max(m.pdmg_per_turn_med, 1));
+  const obsRisk = rows.map((m, i) => (m.incoming_per_turn_med * turns[i]) / m.hero_maxhp_med * 100);
+  const projRisk = rows.map((m, i) =>
+    (m.kappa * (engine[i].groupAtk / m.n_enemies) * turns[i]) / m.hero_maxhp_med * 100,
+  );
+  const highNoonHits = rows.map(m => m.hero_atk_med * m.hero_mult_med * highNoonHitFraction);
+
+  // 1. Enemy ATK vs player ATK
+  const y1 = (v: number) => BOTTOM - (v / 300) * (BOTTOM - TOP);
+  const legend1 = renderLegend(46, 52, [
+    { swatch: lineSwatch('#111111', 2), label: 'Player ATK median', advance: 178 },
+    { swatch: lineSwatch('#b91c1c', 2), label: 'Enemy group ATK sum', advance: 198 },
+    { swatch: lineSwatch('#b91c1c', 1.5, '5 4'), label: 'Strongest single enemy ATK', advance: 232 },
+    { swatch: tickSwatch, label: 'stage finale (every 5th level)', advance: 240 },
+  ]);
+  const body1 =
+    frame({
+      title: 'Enemy ATK vs Player ATK by Level',
+      leftRight: SINGLE_RIGHT,
+      leftTitle: 'ATK — base hit strength (not damage per turn)',
+      leftTicks: [0, 50, 100, 150, 200, 250, 300],
+      yLeft: y1,
+      gridYs: [0, 50, 100, 150, 200, 250, 300].map(y1),
+      legendSvg: legend1,
+    }) +
+    markerGuides(SINGLE_RIGHT) +
+    polyline(rows.map(m => [sx(m.level, SINGLE_RIGHT), y1(m.hero_atk_med)]), '#111111', 2) +
+    polyline(rows.map((_, i) => [sx(i + 1, SINGLE_RIGHT), y1(engine[i].groupAtk)]), '#b91c1c', 2) +
+    polyline(rows.map((_, i) => [sx(i + 1, SINGLE_RIGHT), y1(engine[i].maxSingleAtk)]), '#b91c1c', 1.5, '5 4') +
+    pointMarker(sx(28, SINGLE_RIGHT), y1(engine[27].groupAtk), 'L28', '#b91c1c') +
+    pointMarker(sx(33, SINGLE_RIGHT), y1(engine[32].groupAtk), 'L33', '#b91c1c');
+  const svg1 = svgDocument(
+    'Enemy ATK vs Player ATK by Level',
+    'Base hit strength (ATK), not damage per turn. Player ATK median comes from curve measurements; enemy group ATK sum and strongest single enemy ATK are computed live from getEncounterWave and makeEnemy. L28 and L33 mark highlighted reference levels; thin grey ticks mark stage finales every 5th level.',
+    body1,
+  );
+
+  // 2. Enemy HP vs player damage potential (log10)
+  const logMin = Math.log10(5);
+  const logMax = Math.log10(3000);
+  const y2 = (v: number) => BOTTOM - ((Math.log10(v) - logMin) / (logMax - logMin)) * (BOTTOM - TOP);
+  const logTicks = [20, 50, 100, 200, 500, 1000, 2500];
+  const legend2 =
+    renderLegend(43, 48, [
+      { swatch: lineSwatch('#b91c1c', 2), label: 'Enemy group HP', advance: 168 },
+      { swatch: dotSwatch('#15803d'), label: 'Observed median player damage/turn', advance: 246 },
+      { swatch: lineSwatch('#1d4ed8', 2, '6 4'), label: 'High Noon t2 hit = hero_atk_med × hero_mult_med × 1.0', advance: 400 },
+    ]) +
+    renderLegend(61, 48, [
+      {
+        swatch: lineSwatch('#1d4ed8', 2, '6 4'),
+        label: `hitFraction 1.0; screenshot check: 60 × 2.25 = 135 normal (×${fmt(highNoonFinisherMult)} = ${fmt(60 * 2.25 * highNoonFinisherMult)} finisher below 50% HP)`,
+        advance: 600,
+      },
+    ]);
+  const body2 =
+    frame({
+      title: 'Enemy Group HP vs Player Damage Potential (Log Scale)',
+      leftRight: SINGLE_RIGHT,
+      leftTitle: 'Enemy HP / player damage (log scale)',
+      leftTicks: logTicks,
+      yLeft: y2,
+      gridYs: logTicks.map(y2),
+      legendSvg: legend2,
+    }) +
+    markerGuides(SINGLE_RIGHT) +
+    polyline(rows.map((_, i) => [sx(i + 1, SINGLE_RIGHT), y2(engine[i].groupHp)]), '#b91c1c', 2) +
+    polyline(rows.map((m, i) => [sx(m.level, SINGLE_RIGHT), y2(highNoonHits[i])]), '#1d4ed8', 2, '6 4') +
+    polyline(rows.map((m) => [sx(m.level, SINGLE_RIGHT), y2(m.pdmg_per_turn_med)]), '#15803d', 2.4, '2 4') +
+    pointMarker(sx(28, SINGLE_RIGHT), y2(engine[27].groupHp), 'L28', '#b91c1c') +
+    pointMarker(sx(33, SINGLE_RIGHT), y2(engine[32].groupHp), 'L33', '#b91c1c');
+  const svg2 = svgDocument(
+    'Enemy Group HP vs Player Damage Potential (Log Scale)',
+    'Enemy group HP from the engine on a log10 y scale. The High Noon hit (hero_atk_med × hero_mult_med × 1.0) is potential single-target ability damage, distinct from observed damage per turn: it requires a full charge of the card and excludes skull hits and other powers. Observed median player damage per turn is shown as the green dotted line. L28 and L33 mark reference levels; grey ticks mark stage finales.',
+    body2,
+  );
+
+  // 3. Pressure: turns to clear and hero HP pool at risk
+  const maxTurns = Math.max(...turns);
+  const leftMax3 = Math.max(25, Math.ceil(maxTurns / 5) * 5);
+  const leftStep3 = leftMax3 / 5;
+  const yLeft3 = (v: number) => BOTTOM - (v / leftMax3) * (BOTTOM - TOP);
+  const yRight3 = (v: number) => BOTTOM - (v / 100) * (BOTTOM - TOP);
+  const leftTicks3 = Array.from({ length: 6 }, (_, i) => i * leftStep3);
+  const rightTicks3 = [0, 20, 40, 60, 80, 100];
+  const legend3 =
+    renderLegend(43, 56, [
+      { swatch: circleLineSwatch, label: 'Estimated turns to clear (left axis)', advance: 252 },
+      { swatch: lineSwatch('#15803d', 2), label: 'Observed HP at risk (right axis)', advance: 250 },
+    ]) +
+    renderLegend(61, 56, [
+      {
+        swatch: lineSwatch('#c2410c', 2, '6 4'),
+        label: 'Projected at-risk share (right axis) — extrapolates baseline kappa to the current curve',
+        advance: 640,
+      },
+    ]);
+  const turnsPoints = rows.map((m, i) => [sx(m.level, DUAL_RIGHT), yLeft3(turns[i])] as [number, number]);
+  const body3 =
+    frame({
+      title: 'Pressure: Estimated Turns to Clear and Hero HP Pool at Risk',
+      leftRight: DUAL_RIGHT,
+      leftTitle: 'Estimated turns to clear (group HP ÷ observed dmg/turn)',
+      leftTicks: leftTicks3,
+      yLeft: yLeft3,
+      gridYs: leftTicks3.map(yLeft3),
+      rightTitle: 'Hero HP pool at risk per fight',
+      rightTicks: rightTicks3,
+      yRight: yRight3,
+      rightTickLabel: t => `${fmt(t)}%`,
+      legendSvg: legend3,
+    }) +
+    markerGuides(DUAL_RIGHT) +
+    polyline(turnsPoints, '#111111', 2) +
+    turnsPoints.map(([x, y]) => `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="2.1" fill="#111111"/>`).join('') +
+    polyline(rows.map((m, i) => [sx(m.level, DUAL_RIGHT), yRight3(obsRisk[i])]), '#15803d', 2) +
+    polyline(rows.map((m, i) => [sx(m.level, DUAL_RIGHT), yRight3(projRisk[i])]), '#c2410c', 2, '6 4') +
+    pointMarker(sx(28, DUAL_RIGHT), yLeft3(turns[27]), 'L28', '#111111') +
+    pointMarker(sx(33, DUAL_RIGHT), yLeft3(turns[32]), 'L33', '#111111');
+  const svg3 = svgDocument(
+    'Pressure: Estimated Turns to Clear and Hero HP Pool at Risk',
+    'Three formulas. Turns to clear equals engine group HP divided by the greater of observed median player damage per turn and 1. Observed at-risk share equals observed median post-shield incoming damage per turn times estimated turns to clear, divided by median hero max HP, times 100. Projected at-risk share equals baseline kappa times (current engine group ATK sum divided by enemy count) times estimated turns to clear, divided by median hero max HP, times 100; it is a projection extrapolating baseline kappa to the current curve, not a measurement. Left y is turns; right y is percent of hero HP pool. L28 and L33 mark reference levels.',
+    body3,
+  );
+
+  // 4. Reach sample size and hero max HP
+  const maxN = Math.max(...rows.map(m => m.n));
+  const leftMax4 = Math.max(40, Math.ceil(maxN / 10) * 10);
+  const yLeft4 = (v: number) => BOTTOM - (v / leftMax4) * (BOTTOM - TOP);
+  const maxHeroMaxHp = Math.max(...rows.map(m => m.hero_maxhp_med));
+  const rightMax4 = Math.ceil(maxHeroMaxHp / 100) * 100;
+  const yRight4 = (v: number) => BOTTOM - (v / rightMax4) * (BOTTOM - TOP);
+  const rightTicks4 = Array.from({ length: 6 }, (_, i) => (rightMax4 / 5) * i);
+  const pitch = (DUAL_RIGHT - LEFT) / 100;
+  const barW = pitch * 0.74;
+  const legend4 = renderLegend(43, 80, [
+    { swatch: barSwatch, label: 'Campaigns reaching level (left axis)', advance: 272 },
+    { swatch: lineSwatch('#111111', 2), label: 'Median hero max HP (right axis)', advance: 260 },
+  ]);
+  const extraHeader4 = textEl(
+    WIDTH / 2,
+    63,
+    'Medians are conditioned on reaching the level: survivor bias grows as n falls from ~39 to ~20.',
+    11,
+    'middle',
+    '#334155',
+  );
+  const bars4 = rows
+    .map(m => {
+      const x = sx(m.level, DUAL_RIGHT) - barW / 2;
+      const y = yLeft4(m.n);
+      return `<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(barW)}" height="${fmt(BOTTOM - y)}" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1"/>`;
+    })
+    .join('');
+  const body4 =
+    frame({
+      title: 'Campaigns Reaching Each Level and Median Hero Max HP',
+      leftRight: DUAL_RIGHT,
+      leftTitle: 'Campaigns reaching level',
+      leftTicks: [0, leftMax4 * 0.25, leftMax4 * 0.5, leftMax4 * 0.75, leftMax4],
+      yLeft: yLeft4,
+      gridYs: [0, 0.25, 0.5, 0.75, 1].map(f => yLeft4(leftMax4 * f)),
+      rightTitle: 'Median hero max HP',
+      rightTicks: rightTicks4,
+      yRight: yRight4,
+      legendSvg: legend4,
+      extraHeader: extraHeader4,
+    }) +
+    markerGuides(DUAL_RIGHT) +
+    bars4 +
+    polyline(rows.map(m => [sx(m.level, DUAL_RIGHT), yRight4(m.hero_maxhp_med)]), '#ffffff', 4.5) +
+    polyline(rows.map(m => [sx(m.level, DUAL_RIGHT), yRight4(m.hero_maxhp_med)]), '#111111', 2) +
+    pointMarker(sx(28, DUAL_RIGHT), yRight4(rows[27].hero_maxhp_med), 'L28', '#111111') +
+    pointMarker(sx(33, DUAL_RIGHT), yRight4(rows[32].hero_maxhp_med), 'L33', '#111111');
+  const svg4 = svgDocument(
+    'Campaigns Reaching Each Level and Median Hero Max HP',
+    'Bars show n, the campaigns reaching each level out of 40 baseline campaigns; left y axis is campaigns reaching level. The black line shows median hero max HP (hero_maxhp_med) on the right y axis. Medians are conditioned on reaching the level, so survivor bias grows as n falls from ~39 to ~20 and high-level medians over-represent stronger builds. L28 and L33 mark reference levels.',
+    body4,
+  );
+
+  return {
+    'enemy-atk-vs-player.svg': svg1,
+    'enemy-hp-vs-player-damage.svg': svg2,
+    'pressure-turns-risk.svg': svg3,
+    'reach-sample-bias.svg': svg4,
+  };
+}
+
+const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (isMain) {
+  const measurements = JSON.parse(
+    readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8'),
+  ) as unknown[];
+  const charts = renderBalanceCharts(measurements);
+  const outDir = fileURLToPath(new URL('../docs/balance/', import.meta.url));
+  mkdirSync(outDir, { recursive: true });
+  for (const [fileName, svg] of Object.entries(charts)) {
+    const filePath = join(outDir, fileName);
+    writeFileSync(filePath, svg, 'utf8');
+    console.log(relative(process.cwd(), filePath));
+  }
+}
