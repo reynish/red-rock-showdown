@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""Ingest numbered campaign .jsonl traces into per-level curve measurements.
+
+Method (effective HP / EHP):
+- Per-actor effective HP is hp + shield. Between consecutive snapshots of the same
+  level, negative EHP deltas count as damage dealt (enemy EHP drop) or incoming
+  damage (hero EHP drop), so shield absorption counts as damage and heals never
+  inflate damage. Positive enemy HP deltas are tracked separately as enemy heals
+  (positive enemy shield deltas as enemy shield granted); positive hero HP and
+  shield deltas are tracked as hero heals and hero shield granted.
+- Enemy keys reset on level changes and track snapshot enemy index within the wave.
+- Per-level turns come from the final details line's turnsPerLevel map. Each level
+  contributes one observation per campaign that has a snapshot at that level, with
+  hero stats read from that campaign's first snapshot at the level.
+- Outputs per-level medians, sustain means, and kappa against the retired 8-anchor
+  curve, using static base stats and wave compositions (never current multipliers).
+
+Default validation requires exactly 40 traces and observations for levels 1-100.
+For small synthetic fixtures, pass --expected-traces and --max-level explicitly.
+"""
+import argparse
+from collections import defaultdict
+import glob
+import json
+import os
+
+BASE_STATS = {
+    "drifter": (68, 10),
+    "rustler": (82, 11),
+    "brawler": (112, 13),
+    "outlaw": (85, 12),
+    "rattler": (92, 11),
+    "dynakid": (96, 13),
+    "brute": (138, 14),
+    "hunter": (114, 14),
+    "boss": (265, 18),
+}
+
+# Static level -> sprite keys table matching getEncounterWave in src/data/enemies.ts
+# at base SHA 61403982d615e77e278a16bc0c29a0e2bc29cde3.
+WAVE_SPRITES = {
+    1: ["drifter"], 2: ["rustler"], 3: ["drifter", "drifter"], 4: ["rustler", "drifter"],
+    5: ["brawler", "rustler"], 6: ["outlaw", "drifter"], 7: ["rattler", "outlaw"], 8: ["dynakid", "outlaw"],
+    9: ["dynakid", "rattler"], 10: ["brute", "rattler"], 11: ["hunter", "outlaw"], 12: ["brute", "dynakid"],
+    13: ["hunter", "rattler", "outlaw"], 14: ["brute", "hunter", "dynakid"], 15: ["boss", "dynakid", "rattler"], 16: ["hunter", "brute", "rattler"],
+    17: ["brute", "dynakid", "dynakid"], 18: ["hunter", "hunter", "outlaw"], 19: ["brute", "brute", "hunter"], 20: ["boss", "brute", "hunter"],
+    21: ["brute", "dynakid", "dynakid"], 22: ["hunter", "hunter", "outlaw"], 23: ["brute", "brute", "hunter"], 24: ["hunter", "brute", "rattler"],
+    25: ["boss", "hunter", "dynakid"], 26: ["hunter", "hunter", "outlaw"], 27: ["brute", "brute", "hunter"], 28: ["hunter", "brute", "rattler"],
+    29: ["brute", "dynakid", "dynakid"], 30: ["boss", "brute", "hunter"], 31: ["brute", "brute", "hunter"], 32: ["hunter", "brute", "rattler"],
+    33: ["brute", "dynakid", "dynakid"], 34: ["hunter", "hunter", "outlaw"], 35: ["boss", "hunter", "dynakid"], 36: ["hunter", "brute", "rattler"],
+    37: ["brute", "dynakid", "dynakid"], 38: ["hunter", "hunter", "outlaw"], 39: ["brute", "brute", "hunter"], 40: ["boss", "brute", "hunter"],
+    41: ["brute", "dynakid", "dynakid"], 42: ["hunter", "hunter", "outlaw"], 43: ["brute", "brute", "hunter"], 44: ["hunter", "brute", "rattler"],
+    45: ["boss", "hunter", "dynakid"], 46: ["hunter", "hunter", "outlaw"], 47: ["brute", "brute", "hunter"], 48: ["hunter", "brute", "rattler"],
+    49: ["brute", "dynakid", "dynakid"], 50: ["boss", "brute", "hunter"], 51: ["brute", "brute", "hunter"], 52: ["hunter", "brute", "rattler"],
+    53: ["brute", "dynakid", "dynakid"], 54: ["hunter", "hunter", "outlaw"], 55: ["boss", "hunter", "dynakid"], 56: ["hunter", "brute", "rattler"],
+    57: ["brute", "dynakid", "dynakid"], 58: ["hunter", "hunter", "outlaw"], 59: ["brute", "brute", "hunter"], 60: ["boss", "brute", "hunter"],
+    61: ["brute", "dynakid", "dynakid"], 62: ["hunter", "hunter", "outlaw"], 63: ["brute", "brute", "hunter"], 64: ["hunter", "brute", "rattler"],
+    65: ["boss", "hunter", "dynakid"], 66: ["hunter", "hunter", "outlaw"], 67: ["brute", "brute", "hunter"], 68: ["hunter", "brute", "rattler"],
+    69: ["brute", "dynakid", "dynakid"], 70: ["boss", "brute", "hunter"], 71: ["brute", "brute", "hunter"], 72: ["hunter", "brute", "rattler"],
+    73: ["brute", "dynakid", "dynakid"], 74: ["hunter", "hunter", "outlaw"], 75: ["boss", "hunter", "dynakid"], 76: ["hunter", "brute", "rattler"],
+    77: ["brute", "dynakid", "dynakid"], 78: ["hunter", "hunter", "outlaw"], 79: ["brute", "brute", "hunter"], 80: ["boss", "brute", "hunter"],
+    81: ["brute", "dynakid", "dynakid"], 82: ["hunter", "hunter", "outlaw"], 83: ["brute", "brute", "hunter"], 84: ["hunter", "brute", "rattler"],
+    85: ["boss", "hunter", "dynakid"], 86: ["hunter", "hunter", "outlaw"], 87: ["brute", "brute", "hunter"], 88: ["hunter", "brute", "rattler"],
+    89: ["brute", "dynakid", "dynakid"], 90: ["boss", "brute", "hunter"], 91: ["brute", "brute", "hunter"], 92: ["hunter", "brute", "rattler"],
+    93: ["brute", "dynakid", "dynakid"], 94: ["hunter", "hunter", "outlaw"], 95: ["boss", "hunter", "dynakid"], 96: ["hunter", "brute", "rattler"],
+    97: ["brute", "dynakid", "dynakid"], 98: ["hunter", "hunter", "outlaw"], 99: ["brute", "brute", "hunter"], 100: ["boss", "brute", "hunter"],
+}
+
+# Retired 8-anchor curve: (level, hp_mult, atk_mult), linearly interpolated.
+RETIRED_ANCHORS = [
+    (1, 0.75, 0.65),
+    (10, 0.85, 0.70),
+    (20, 0.95, 0.72),
+    (35, 1.18, 0.79),
+    (50, 1.48, 0.89),
+    (65, 2.10, 1.15),
+    (80, 3.00, 1.60),
+    (100, 4.00, 2.00),
+]
+
+
+def old_mult(level):
+    nxt = next((i for i, p in enumerate(RETIRED_ANCHORS) if p[0] >= level), -1)
+    if nxt <= 0:
+        return RETIRED_ANCHORS[0][1:] if nxt == 0 else RETIRED_ANCHORS[-1][1:]
+    a, b = RETIRED_ANCHORS[nxt - 1], RETIRED_ANCHORS[nxt]
+    t = (level - a[0]) / (b[0] - a[0])
+    return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
+
+
+def med(xs):
+    xs = sorted(xs)
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def mean(xs):
+    return sum(xs) / len(xs) if xs else 0
+
+
+def trace_sort_key(path):
+    stem = os.path.splitext(os.path.basename(path))[0]
+    return (0, int(stem), "") if stem.isdigit() else (1, 0, stem)
+
+
+def read_trace(path):
+    last_details = None
+    snaps = []
+    with open(path, encoding="utf-8") as fh:
+        for line_no, line in enumerate(fh, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{line_no}: invalid JSON line") from exc
+            if "details" in record:
+                last_details = record["details"]
+            elif "snapshot" in record:
+                snaps.append(record["snapshot"])
+    if not isinstance(last_details, dict) or "turnsPerLevel" not in last_details or "outcome" not in last_details:
+        raise ValueError(f"{path}: missing final details line carrying turnsPerLevel and outcome")
+    if not snaps:
+        raise ValueError(f"{path}: no snapshot lines found")
+    return snaps, last_details
+
+
+def measure_traces(trace_dir, expected_traces=40, max_level=100):
+    files = sorted(glob.glob(os.path.join(trace_dir, "*.jsonl")), key=trace_sort_key)
+    if len(files) != expected_traces:
+        raise ValueError(
+            f"Expected exactly {expected_traces} numbered .jsonl traces in {trace_dir}, found {len(files)}"
+        )
+
+    levels = defaultdict(list)
+    for path in files:
+        snaps, details = read_trace(path)
+        turns_by_level = details.get("turnsPerLevel") or {}
+        ehp = {}
+        prev_hero = None
+        acc = defaultdict(lambda: dict(dmg=0, eheal=0, eshield=0, incoming=0, hheal=0, hshield=0))
+        cur = None
+
+        def close_level(lv):
+            if lv is not None:
+                acc[lv]["turns"] = turns_by_level.get(str(lv), 0)
+
+        for s in snaps:
+            lv = s["level"]
+            if lv != cur:
+                close_level(cur)
+                cur = lv
+                ehp = {}
+                prev_hero = None
+            h = s["hero"]
+            hsh = h.get("shield", 0)
+            if prev_hero is not None:
+                d = (h["hp"] + hsh) - (prev_hero[0] + prev_hero[1])
+                if d < 0:
+                    acc[lv]["incoming"] += -d
+                dhp = h["hp"] - prev_hero[0]
+                dsh = hsh - prev_hero[1]
+                if dhp > 0:
+                    acc[lv]["hheal"] += dhp
+                if dsh > 0:
+                    acc[lv]["hshield"] += dsh
+            prev_hero = (h["hp"], hsh)
+
+            for e in s.get("enemies", []):
+                key = (e["index"], lv)
+                ee = e["hp"] + e.get("shield", 0)
+                p = ehp.get(key)
+                if p is not None:
+                    d = ee - p[0]
+                    if d < 0:
+                        acc[lv]["dmg"] += -d
+                    elif d > 0:
+                        dhp = e["hp"] - p[1]
+                        dsh = e.get("shield", 0) - p[2]
+                        if dhp > 0:
+                            acc[lv]["eheal"] += dhp
+                        if dsh > 0:
+                            acc[lv]["eshield"] += dsh
+                ehp[key] = (ee, e["hp"], e.get("shield", 0))
+
+        close_level(cur)
+
+        first_by_level = {}
+        for s in snaps:
+            first_by_level.setdefault(s["level"], s)
+        for lv, s in first_by_level.items():
+            if lv not in acc:
+                continue
+            a = acc[lv]
+            hero = s["hero"]
+            levels[lv].append({
+                "dmg": a["dmg"],
+                "incoming": a["incoming"],
+                "eheal": a["eheal"],
+                "eshield": a["eshield"],
+                "hheal": a["hheal"],
+                "hshield": a["hshield"],
+                "turns": a.get("turns", 0),
+                "hero_maxhp": hero["maxHp"],
+                "hero_atk": hero["atk"],
+                "hero_mult": hero["abilityMult"],
+                "bounty_pct": hero.get("bountyHealPct", 15),
+            })
+
+    missing = [lv for lv in range(1, max_level + 1) if lv not in levels or not levels[lv]]
+    if missing:
+        raise ValueError(f"Required levels missing from trace observations: {missing}")
+
+    out = []
+    for lv in range(1, max_level + 1):
+        obs = levels[lv]
+        n = len(obs)
+        turns = med([o["turns"] for o in obs])
+        pdmg = med([o["dmg"] / o["turns"] for o in obs if o["turns"]]) if turns else 0
+        inc = med([o["incoming"] / o["turns"] for o in obs if o["turns"]]) if turns else 0
+        sprites = WAVE_SPRITES[lv]
+        base_hp = sum(BASE_STATS[k][0] for k in sprites)
+        base_atk = sum(BASE_STATS[k][1] for k in sprites)
+        _ohp, oatk = old_mult(lv)
+        avg_atk_old = (base_atk / len(sprites)) * oatk
+        row = {
+            "level": lv,
+            "n": n,
+            "wave": ",".join(sprites),
+            "n_enemies": len(sprites),
+            "baseHp": base_hp,
+            "baseAtk": base_atk,
+            "turns_med": round(turns, 2),
+            "hero_atk_med": med([o["hero_atk"] for o in obs]),
+            "hero_maxhp_med": med([o["hero_maxhp"] for o in obs]),
+            "hero_mult_med": med([o["hero_mult"] for o in obs]),
+            "bounty_pct_med": med([o["bounty_pct"] for o in obs]),
+            "pdmg_per_turn_med": round(pdmg, 2),
+            "incoming_per_turn_med": round(inc, 2),
+            "enemy_heal_per_fight_med": med([o["eheal"] for o in obs]),
+            "enemy_shield_per_fight_med": med([o["eshield"] for o in obs]),
+            "hero_heal_per_fight_med": med([o["hheal"] for o in obs]),
+            "hero_shield_per_fight_med": med([o["hshield"] for o in obs]),
+            "enemy_heal_per_fight_mean": round(mean([o["eheal"] for o in obs]), 1),
+            "enemy_shield_per_fight_mean": round(mean([o["eshield"] for o in obs]), 1),
+            "hero_heal_per_fight_mean": round(mean([o["hheal"] for o in obs]), 1),
+            "hero_shield_per_fight_mean": round(mean([o["hshield"] for o in obs]), 1),
+            "avg_atk_old_curve": round(avg_atk_old, 2),
+        }
+        row["kappa"] = round(inc / avg_atk_old, 4) if avg_atk_old else None
+        row["maxSpriteBaseAtk"] = max(BASE_STATS[k][1] for k in sprites)
+        row["maxSpriteBaseHp"] = max(BASE_STATS[k][0] for k in sprites)
+        out.append(row)
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("trace_dir", nargs="?", help="Directory of numbered .jsonl traces")
+    parser.add_argument("output", nargs="?", help="Output JSON path")
+    parser.add_argument("--waves", action="store_true", help="Print embedded level -> sprite keys table as JSON and exit")
+    parser.add_argument("--expected-traces", type=int, default=40, help="Required trace count (default: 40)")
+    parser.add_argument("--max-level", type=int, default=100, help="Required highest level (default: 100)")
+    args = parser.parse_args()
+
+    if args.waves:
+        print(json.dumps({str(k): v for k, v in sorted(WAVE_SPRITES.items())}, indent=2))
+        return
+
+    if not args.trace_dir or not args.output:
+        parser.error("trace_dir and output are required unless --waves is used")
+    try:
+        rows = measure_traces(args.trace_dir, args.expected_traces, args.max_level)
+    except ValueError as exc:
+        parser.exit(1, f"error: {exc}\n")
+    out_path = os.path.abspath(args.output)
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(rows, indent=1))
+
+
+if __name__ == "__main__":
+    main()

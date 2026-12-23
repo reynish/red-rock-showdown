@@ -120,6 +120,15 @@ After changing parameters and updating `src/data/enemies.ts` tables, run `npm te
 
 Because chart 1 and chart 2/3 series read `getEncounterWave` and `makeEnemy` live, **the byte-compare test fails whenever measurements or engine tables change until you re-run `npx tsx playtest/balance-charts.ts` and commit the regenerated SVGs.** Do not loosen the assertion or delete SVGs to silence it; regenerate and commit them in the same change as the table or measurement update. Malformed inputs (wrong length, out-of-order `level`, non-finite or negative numeric fields, non-positive `hero_maxhp_med` or `n_enemies`) throw rather than emitting broken SVG.
 
+## Evidence manifest and staleness
+
+[`playtest/curve-manifest.json`](../../playtest/curve-manifest.json) records the provenance, calibration freeze, sample-size range, checksums and staleness state of the measurement snapshot behind these charts, and [`playtest/evidence-freshness.ts`](../../playtest/evidence-freshness.ts) verifies that manifest, measurements, live engine multiplier tables, committed SVGs and root README anchors all agree (including explicit `stale` labeling when engine tables change without new measurements). After any new trace ingest (`python3 scripts/measure-traces.py <trace-dir> playtest/curve-measurements.json`), regenerate the SVGs and update the manifest hashes/n-range with the two commands below, then run `npx tsx playtest/evidence-freshness.ts` and `npm test` to confirm freshness before committing.
+
+```sh
+npx tsx playtest/balance-charts.ts
+npx tsx playtest/evidence-freshness.ts --update
+```
+
 ## Accessibility
 
 Every SVG root uses `role="img"` with `xmlns="http://www.w3.org/2000/svg"` and ships `<title>` and `<desc>` children describing the chart and its formulas; text labels are ≥ 10px on a white background with high-contrast line colors plus distinct dash patterns (solid, dashed, dotted). The four README image embeds above carry descriptive `alt` text for screen readers and for any viewer that cannot render SVG.

@@ -1,0 +1,44 @@
+{
+  "calibration": {
+    "status": "frozen",
+    "curveCommit": "858ff4842697478cc9abf4bec88622d2e9c48ed0",
+    "baseSha": "61403982d615e77e278a16bc0c29a0e2bc29cde3",
+    "generator": "playtest/enemy-curve.ts",
+    "note": "Tuning inputs are frozen and distinct from measurements; refreshing measurements or charts never alters them."
+  },
+  "measurements": {
+    "file": "playtest/curve-measurements.json",
+    "sha256": "ae389a8b52c08019f2d09824631ae376df5b5da27831ff79f18e5888b012a89c",
+    "source": "/home/alex/playtest-6140398/free/*.jsonl",
+    "provider": "OpenRouter free tier",
+    "runDate": "2026-12-23",
+    "runDateNote": "date of base SHA 6140398 merge; original adapter wall-clock timestamps were not preserved in the transferred artifacts",
+    "baseSha": "61403982d615e77e278a16bc0c29a0e2bc29cde3",
+    "decisionModel": "perplexity/pplx-decider-flash-v1.3:free",
+    "seeds": "24230001–24230040",
+    "settings": "maxLevel 100, maxMoves 100, includeBoard true, seeded RNG",
+    "campaigns": 40,
+    "victories": 19,
+    "medianLevel": 97,
+    "sampleSizes": "n=39 at levels 1–2, n=40 from level 9, n=20 at levels 96–100; medians conditioned on reach (survivor bias)",
+    "failures": 0,
+    "truncations": 0,
+    "scope": "full-campaign",
+    "labels": [
+      "baseline"
+    ],
+    "stale": false,
+    "nMin": 20,
+    "nMax": 40
+  },
+  "engine": {
+    "file": "src/data/enemies.ts",
+    "tablesSha256": "750e12104b03b3ea23b358196980996113c9024f6afae010ff9ef8ed5f112a79"
+  },
+  "readmeAnchors": [
+    "6140398",
+    "median level 97",
+    "19 wins",
+    "docs/balance"
+  ]
+}

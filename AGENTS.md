@@ -8,6 +8,7 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 - `npm run build` — `tsc --noEmit && tsc --noEmit -p tsconfig.playtest.json && vite build` (outputs to `dist/`)
 - `npm run preview` — serve production `dist/`
 - `npm run playtest:check` — headless playtest typecheck (`tsconfig.playtest.json`); run model-driven Pi playtests via `.pi/extensions/playtest.ts` (see `playtest/README.md`)
+- `python3 scripts/measure-traces.py <trace-dir> <output.json>` — ingest numbered campaign traces into curve measurements JSON (stdlib Python 3; defaults: 40 traces, levels 1–100)
 
 ## Gameplay and balance playtests
 
@@ -16,6 +17,15 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 - Have the selected model choose every move, target, bounty, power and replacement or keep decision from the current observation. Use `deadeye_new_run` and `deadeye_act`. Never substitute heuristic or random batches, direct simulation, autoplay, scripted choices, unit tests or typechecks for a playtest.
 - Use `DEADEYE_SINGLE_CAMPAIGN=1` in each isolated Pi campaign. Honor the requested campaign count and level cap exactly. Set the cap explicitly. Count verification games toward the total. Respect budgets and review gates. Verify the actual endpoint, provider, model, cap and tool calls on the first game before expanding. Track usage and cost. If blocked, report the problem without silently switching models or methods.
 - Report each set separately with model, settings, attempts, completed games, deaths, cap clears, level 100 victories, truncations and errors. Distinguish reaching a level from clearing it. Include mean level reached, relevant distributions, comparisons and limitations. Never count failed requests or interrupted games as deaths.
+
+### Playtest evidence, charts and freshness
+
+- Every playtest set that feeds the balance charts must have a provenance record in `playtest/curve-manifest.json`: run date, tested SHA/version (`baseSha`), decision model (or heuristic policy + persona/weights), seed set, settings, per-level sample sizes, failures/truncations, scope and provenance (`source`, labels).
+- Calibration freeze: `playtest/enemy-curve.ts` parameters and the retired anchors are frozen tuning inputs (`calibration.status: "frozen"`), kept distinct from measurements; ingesting new runs refreshes data and charts only, never tuning inputs.
+- Scoping: partial, smoke, older-base or incompatible runs must carry explicit labels (e.g. `"partial"`, `"smoke"`, `"historical:<sha>"`, `"incompatible"`) and must never silently replace comparable evidence; a smaller or capped run set cannot overwrite a full-campaign baseline.
+- Staleness: gameplay or data changes that invalidate measurements (engine tables, abilities, board rules) require setting `measurements.stale` to `true` in the manifest (with `"stale"` or `"historical"` in `labels` when engine tables changed) and labeling dependent charts/README numbers stale or historical until a new comparable run set is ingested.
+- Commands (run and test in this order when refreshing evidence): ingest `python3 scripts/measure-traces.py <trace-dir> playtest/curve-measurements.json`; refresh charts `npx tsx playtest/balance-charts.ts`; update manifest hashes `npx tsx playtest/evidence-freshness.ts --update`; verify `npx tsx playtest/evidence-freshness.ts` and `npm test`; build `npm run build`. Commit measurements, regenerated charts, `playtest/curve-manifest.json` and README updates together with the provenance summary in the commit message.
+- Limits: freshness checks cover committed artifacts only; externally-run playtests that were never ingested are invisible to them. The current baseline's original adapter wall-clock timestamps were not preserved, so its `runDate` is the base-SHA merge date (see `runDateNote`).
 
 ## Structure (`src/`)
 
