@@ -1,6 +1,6 @@
 # Four ability colors, three slots and gold rerolls
 
-> **Historical proposal (pre-#28).** Implemented in #28 and subsequently simplified in #29 after playtest: first-cast boosts, directional colour support and Gold/Cactus blast-focus variants were removed, leaving 12 core cards (four colours × three tiers). See [ability-redesign-assumptions.md](ability-redesign-assumptions.md) for the current rules and matched before/after diagnostics.
+> **Historical proposal (pre-#28).** Implemented in #28 and subsequently simplified in #29 after playtest: first-cast boosts, directional colour support and Gold/Cactus blast-focus variants were removed, leaving 12 core cards (four colours × three tiers). See [Shared Powers](../README.md#shared-powers) for the current rules and the [historical assumptions](ability-redesign-assumptions.md) for matched before/after diagnostics.
 
 **Original proposal for discussion.** This proposal changes no gameplay. All worked numbers below illustrate the method. They are neither balance targets nor playtest results.
 

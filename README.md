@@ -416,6 +416,8 @@ Model-driven playtests default to the **$0** OpenRouter Decisions route with `pe
 
 Run each requested campaign in a fresh Decisions CLI process. For separately approved Pi campaigns, use an isolated Pi process with `DEADEYE_SINGLE_CAMPAIGN=1`. Set the campaign count and level cap explicitly. The selected model chooses each move, target, draft, slot replacement, Keep and gold reroll from the current observation through `deadeye_new_run` and `deadeye_act`. Verify the effective route and tool calls on the first campaign before expanding, and count that campaign toward the total. Report attempts, completed outcomes, errors, usage and spend. Distinguish reaching a level from clearing it. A lower-cap clear is a test outcome, and only a level 100 clear is victory.
 
+Check the Decisions usage summary for per-field coverage before reporting campaign totals. Unknown usage is recorded separately from verified zero.
+
 ## CI and Pages releases
 
 GitHub Actions runs `npm ci`, `npm test`, `npm run smoke` and `npm run build` on pull requests, main pushes and manual runs. The job summary shows separate 25- and 100-game heuristic batches with unrestricted tiers and a level 15 cap. Review completed denominators, variance and 120-player-swap truncations alongside clear rates and mean level. Stalls and the ten-minute smoke-step timeout fail CI. Random win rates have no pass threshold.

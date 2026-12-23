@@ -80,6 +80,15 @@ function tokenCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+export function parseDecisionsUsage(value: unknown) {
+  const { input_tokens, output_tokens, cost } = record(value);
+  return {
+    inputTokens: tokenCount(input_tokens) ? input_tokens : null,
+    outputTokens: tokenCount(output_tokens) ? output_tokens : null,
+    cost: typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : null,
+  };
+}
+
 class DecisionsStop extends Error {}
 
 export async function runDecisionsCampaign({
@@ -95,9 +104,8 @@ export async function runDecisionsCampaign({
 }): Promise<boolean> {
   let requests = 0;
   let meteredRequests = 0;
-  let promptTokens = 0;
-  let completionTokens = 0;
-  let meteredCost = 0;
+  const usageTotals = { inputTokens: 0, outputTokens: 0, cost: 0 };
+  const usageCoverage = { inputTokens: 0, outputTokens: 0, cost: 0 };
   let latest: Awaited<ReturnType<CampaignController['act']>>['details'] = null;
   function checkStop() {
     if (signal?.aborted) throw new DecisionsStop('operator_stop');
@@ -114,13 +122,16 @@ export async function runDecisionsCampaign({
         body: JSON.stringify(body),
       }),
     });
+    const payload = await response.json().then(record, () => null);
+    return { response, payload };
+  }
+  function checkResponse({ response, payload }: Awaited<ReturnType<typeof request>>, stage: 'pricing' | 'decision') {
     if (!response.ok) {
-      emit({ event: 'http_error', status: response.status, stage: body === undefined ? 'pricing' : 'decision' });
-      throw new DecisionsStop(body === undefined ? 'pricing_http_error' : 'decision_http_error');
+      emit({ event: 'http_error', status: response.status, stage });
+      throw new DecisionsStop(`${stage}_http_error`);
     }
-    const payload = record(await response.json());
-    if (payload.error != null) {
-      throw new DecisionsStop(body === undefined ? 'pricing_response_error' : 'decision_response_error');
+    if (!payload || payload.error != null) {
+      throw new DecisionsStop(`${stage}_response_error`);
     }
     return payload;
   }
@@ -132,7 +143,7 @@ export async function runDecisionsCampaign({
       url: DECISIONS_URL, pricingUrl: PRICING_URL, requestedCampaigns: 1, ceiling: 0,
       rulesHash: createHash('sha256').update(rules).digest('hex'),
     });
-    const catalog = record((await request(PRICING_URL)).data);
+    const catalog = record(checkResponse(await request(PRICING_URL), 'pricing').data);
     const endpoints = catalog.endpoints;
     const endpoint = record(Array.isArray(endpoints) ? endpoints[0] : null);
     const pricing = record(endpoint.pricing);
@@ -157,7 +168,7 @@ export async function runDecisionsCampaign({
 
       requests++;
       emit({ event: 'decision_request', request: requests });
-      const response = await request(DECISIONS_URL, {
+      const result = await request(DECISIONS_URL, {
         model: MODEL,
         provider: { only: [ROUTE], allow_fallbacks: false, max_price: { prompt: 0, completion: 0, request: 0 } },
         state: { rules, objective: `Clear level ${cap}.`, ...observation },
@@ -167,21 +178,19 @@ export async function runDecisionsCampaign({
           criteria,
         } },
       });
-      const usage = record(response.usage);
-      const matchesRoute = response.model === CANONICAL_MODEL && response.provider === PROVIDER;
-      if (tokenCount(usage.prompt_tokens) && tokenCount(usage.completion_tokens)
-        && typeof usage.cost === 'number' && Number.isFinite(usage.cost) && usage.cost >= 0) {
-        meteredRequests++;
-        promptTokens += usage.prompt_tokens;
-        completionTokens += usage.completion_tokens;
-        meteredCost += usage.cost;
-        emit({
-          event: 'usage', request: requests, matchesRoute, cost: usage.cost,
-          promptTokens: usage.prompt_tokens, completionTokens: usage.completion_tokens,
-        });
-      } else {
-        throw new DecisionsStop('unverified_usage');
+      const usage = parseDecisionsUsage(result.payload?.usage);
+      const matchesRoute = result.payload?.model === CANONICAL_MODEL && result.payload?.provider === PROVIDER;
+      for (const field of ['inputTokens', 'outputTokens', 'cost'] as const) {
+        const value = usage[field];
+        if (value === null) continue;
+        usageCoverage[field]++;
+        usageTotals[field] += value;
       }
+      const fullyMetered = usage.inputTokens !== null && usage.outputTokens !== null && usage.cost !== null;
+      if (fullyMetered) meteredRequests++;
+      emit({ event: 'usage', request: requests, matchesRoute, ...usage });
+      const response = checkResponse(result, 'decision');
+      if (!fullyMetered) throw new DecisionsStop('unverified_usage');
       if (!matchesRoute || usage.cost !== 0 || (response.truncated !== undefined && response.truncated !== false)) {
         throw new DecisionsStop('response_mismatch');
       }
@@ -191,10 +200,10 @@ export async function runDecisionsCampaign({
       if (answer.choice === STOP && choices.size === 1) throw new DecisionsStop('model_stop');
       const choice = choices.get(answer.choice);
       if (!choice) throw new DecisionsStop('invalid_choice');
-      const result = await controller.act(choice.action);
-      latest = result.details;
+      const actionResult = await controller.act(choice.action);
+      latest = actionResult.details;
       emit({ event: 'tool', tool: 'deadeye_act', args: choice.action, details: latest });
-      if (!latest || result.content.some(({ text }) => text.startsWith('Error:'))) {
+      if (!latest || actionResult.content.some(({ text }) => text.startsWith('Error:'))) {
         throw new DecisionsStop('action_rejected');
       }
     }
@@ -215,7 +224,12 @@ export async function runDecisionsCampaign({
     return false;
   } finally {
     controller.clearSession();
-    emit({ event: 'usage_total', requests, meteredRequests, promptTokens, completionTokens, meteredCost });
+    emit({
+      event: 'usage_total', requests, meteredRequests, usageCoverage,
+      inputTokens: usageCoverage.inputTokens ? usageTotals.inputTokens : null,
+      outputTokens: usageCoverage.outputTokens ? usageTotals.outputTokens : null,
+      meteredCost: usageCoverage.cost ? usageTotals.cost : null,
+    });
   }
 }
 

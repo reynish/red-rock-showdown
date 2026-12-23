@@ -11,15 +11,57 @@ const decisionsUrl = 'https://openrouter.ai/api/v1/decisions';
 const pricing = {
   data: {
     id: 'perplexity/pplx-decider-flash-v1.3:free',
-    endpoints: [{ tag: 'perplexity', pricing: { prompt: '0', completion: '0', request: '0' } }],
+    endpoints: [{ tag: 'perplexity', pricing: { prompt: '0', completion: '0', discount: 0 } }],
   },
 };
 const validAnswer = {
   model: 'perplexity/pplx-decider-flash-v1.3-20261112',
   provider: 'Perplexity',
-  truncated: false,
-  usage: { prompt_tokens: 30, completion_tokens: 2, cost: 0 },
+  usage: {
+    input_tokens: 3542,
+    output_tokens: 1,
+    cost: 0,
+    is_byok: false,
+    cost_details: { upstream_inference_cost: 0 },
+  },
 };
+
+const usageSentinel = 'private-provider-detail';
+const failureCases = [
+  {
+    name: 'quota', status: 429, reason: 'decision_http_error',
+    response: { error: { code: 429, message: usageSentinel }, usage: undefined },
+    known: { inputTokens: null, outputTokens: null, cost: null },
+  },
+  {
+    name: 'metered_http_failure', status: 502, reason: 'decision_http_error',
+    response: { error: { code: 502, message: usageSentinel }, usage: { ...validAnswer.usage, cost: 0.8 } },
+    known: { inputTokens: 3542, outputTokens: 1, cost: 0.8 },
+  },
+  {
+    name: 'metered_payload_failure', status: 200, reason: 'decision_response_error',
+    response: { error: { message: usageSentinel }, usage: { input_tokens: 0, output_tokens: '1', cost: 0.8 } },
+    known: { inputTokens: 0, outputTokens: null, cost: 0.8 },
+  },
+  {
+    name: 'partial_usage', status: 200, reason: 'unverified_usage',
+    response: { usage: { cost: 0.8, cost_details: { metadata: usageSentinel } } },
+    known: { inputTokens: null, outputTokens: null, cost: 0.8 },
+  },
+];
+
+function assertFailureUsage(events: Record<string, unknown>[], failure: typeof failureCases[number]) {
+  assert.doesNotMatch(JSON.stringify(events), new RegExp(usageSentinel));
+  const usageEvents = events.filter(({ event }) => event === 'usage');
+  assert.deepEqual(usageEvents, [{ event: 'usage', request: 1, matchesRoute: failure.status === 200, ...failure.known }]);
+  assert.equal(events.at(-2)?.reason, failure.reason);
+  const { inputTokens, outputTokens, cost } = failure.known;
+  const usageCoverage = { inputTokens: Number(inputTokens !== null), outputTokens: Number(outputTokens !== null), cost: Number(cost !== null) };
+  assert.deepEqual(events.at(-1), {
+    event: 'usage_total', requests: 1, meteredRequests: Number(Object.values(usageCoverage).every(Boolean)),
+    usageCoverage, inputTokens, outputTokens, meteredCost: cost,
+  });
+}
 
 async function fixture(
   options: {
@@ -82,8 +124,11 @@ async function fixture(
       assert.equal(body.state.snapshot.maxLevel, cap);
       assert.equal(body.state.snapshot.boardRows.length, ROWS);
       const choice = options.invalidChoice ? 'bad_choice' : Object.keys(body.questions.decision.criteria)[0];
-      const response = { ...validAnswer, answers: { decision: { type: 'choice', choice } }, ...options.response };
-      return Response.json(response, { status: options.status ?? 200 });
+      const status = options.status ?? 200;
+      const response = status >= 400
+        ? options.response
+        : { ...validAnswer, answers: { decision: { type: 'choice', choice } }, ...options.response };
+      return Response.json(response ?? {}, { status });
     },
   }).finally(restore);
   assert.ok(!JSON.stringify(events).includes('dummy-key'));
@@ -98,7 +143,9 @@ test('default route verifies pricing, infers one legal move and records a lower 
   assert.deepEqual(calls[1], { action: 'move', index: 0, targetIndex: 0 });
   assert.deepEqual(events.at(-2), { event: 'outcome', outcome: 'cap_clear', levelReached: 15 });
   assert.deepEqual(events.at(-1), {
-    event: 'usage_total', requests: 1, meteredRequests: 1, promptTokens: 30, completionTokens: 2, meteredCost: 0,
+    event: 'usage_total', requests: 1, meteredRequests: 1,
+    usageCoverage: { inputTokens: 1, outputTokens: 1, cost: 1 },
+    inputTokens: 3542, outputTokens: 1, meteredCost: 0,
   });
 });
 
@@ -141,7 +188,12 @@ test('quota failure, model mismatch, paid response, missing usage and invalid ch
     { response: { usage: { ...validAnswer.usage, cost: 1 } } },
     { response: { usage: undefined } },
     { response: { usage: { cost: 0 } } },
+    { response: { usage: { prompt_tokens: 3542, completion_tokens: 1, cost: 0 } } },
+    { response: { usage: { ...validAnswer.usage, input_tokens: -1 } } },
+    { response: { usage: { ...validAnswer.usage, output_tokens: 1.5 } } },
+    { response: { usage: { ...validAnswer.usage, cost: '0' } } },
     { response: { truncated: true } },
+    { response: { truncated: null } },
     { invalidChoice: true },
   ]) {
     const { success, urls, calls, events } = await fixture(options);
@@ -153,7 +205,17 @@ test('quota failure, model mismatch, paid response, missing usage and invalid ch
   }
 });
 
-test('npm Decisions CLI completes a campaign with offline provider-shaped responses and stops on quota failure', () => {
+test('failed Decisions responses account for each valid usage component exactly once before stopping', async () => {
+  for (const failure of failureCases) {
+    const { success, events, urls, calls } = await fixture(failure);
+    assert.equal(success, false);
+    assert.deepEqual(urls, [pricingUrl, decisionsUrl]);
+    assert.equal(calls.length, 1);
+    assertFailureUsage(events, failure);
+  }
+});
+
+test('npm Decisions CLI completes a campaign and stops without acting or retrying on failed responses', () => {
   // The preload replaces fetch entirely and makes board generation deterministic.
   // Only this transport fixture makes scripted choices, and its result is not balance evidence.
   const preload = `
@@ -180,20 +242,24 @@ test('npm Decisions CLI completes a campaign with offline provider-shaped respon
       assert.equal(body.state.snapshot.maxLevel, 1);
       assert.equal(body.state.snapshot.boardRows.length, 7);
       assert.match(body.state.rules, /Core Rules/);
-      if (process.env.DECISIONS_FIXTURE_QUOTA === '1') {
-        return Response.json({ error: { code: 429, message: 'Fixture quota reached' } }, { status: 429 });
-      }
       const choice = Object.keys(body.questions.decision.criteria)[0];
       assert.match(choice, /^move_\\d+_target_\\d+$/);
-      return Response.json({
+      const response = {
         id: 'decision-fixture-' + calls,
         ...${JSON.stringify(validAnswer)},
         answers: { decision: { type: 'choice', choice } },
-      });
+      };
+      const failure = ${JSON.stringify(failureCases)}.find(({ name }) => name === process.env.DECISIONS_FIXTURE_FAILURE);
+      if (failure) {
+        assert.equal(calls, 2);
+        const payload = failure.status >= 400 ? failure.response : { ...response, ...failure.response };
+        return Response.json(payload, { status: failure.status });
+      }
+      return Response.json(response);
     };
   `;
   const mock = 'data:text/javascript;base64,' + Buffer.from(preload).toString('base64');
-  for (const quota of [false, true]) {
+  for (const failure of [undefined, ...failureCases]) {
     const result = spawnSync('npm', ['run', 'playtest:decisions', '--', '1'], {
       cwd: new URL('../', import.meta.url),
       encoding: 'utf8',
@@ -202,22 +268,22 @@ test('npm Decisions CLI completes a campaign with offline provider-shaped respon
         PATH: process.env.PATH,
         NODE_OPTIONS: `--import=${mock}`,
         OPENROUTER_API_KEY: 'offline-fixture-key',
-        DECISIONS_FIXTURE_QUOTA: quota ? '1' : '0',
+        DECISIONS_FIXTURE_FAILURE: failure?.name,
       },
     });
     assert.ifError(result.error);
     assert.doesNotMatch(result.stdout + result.stderr, /offline-fixture-key/);
+    assert.doesNotMatch(result.stdout + result.stderr, new RegExp(usageSentinel));
     const events = result.stdout.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
-    assert.equal(result.status, quota ? 1 : 0, result.stdout + result.stderr);
+    assert.equal(result.status, failure ? 1 : 0, result.stdout + result.stderr);
     assert.equal(events.filter(({ tool }) => tool === 'deadeye_new_run').length, 1);
     const actions = events.filter(({ tool }) => tool === 'deadeye_act');
-    if (quota) {
+    if (failure) {
       assert.equal(actions.length, 0);
       assert.deepEqual(events.at(-2), {
-        event: 'stopped', reason: 'decision_http_error', levelReached: 1, outcome: 'error',
+        event: 'stopped', reason: failure.reason, levelReached: 1, outcome: 'error',
       });
-      assert.equal(events.at(-1).requests, 1);
-      assert.equal(events.at(-1).meteredRequests, 0);
+      assertFailureUsage(events, failure);
     } else {
       assert.ok(actions.length > 1);
       assert.deepEqual(events.at(-2), { event: 'outcome', outcome: 'cap_clear', levelReached: 1 });

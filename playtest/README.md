@@ -20,6 +20,8 @@ The [Decisions adapter](decisions.ts) checks live route metadata for the exact f
 
 Decisions receives the current snapshot and the set of legal actions, including each legal swap paired with each living target. The model selects one action per observation. When there is a sole legal action, the choice list also permits stopping so the model still makes the decision. JSON lines record pricing verification, settings, controller calls under their Pi tool names, sanitized usage and outcomes. Capture the trace for review. Interrupt with Ctrl-C to stop. Use separate invocations for additional authorized campaigns after reviewing the first.
 
+The CLI records valid input tokens, output tokens and cost independently, including when a response reports an error. A `null` usage field means the value is unknown. The usage summary reports the sum of known values and how many requests supplied each field in `usageCoverage`. `meteredRequests` counts responses that supplied all three. Check coverage against the total request count before treating a sum as a campaign total.
+
 ## Budgeted Pi campaign
 
 Use these instructions only after meeting the paid approval and external hard-stop requirements above. Verify current pricing and direct access independently of launch flags, using the provider configuration of the installed Pi version and the provider's official service information. Confirm actual provider, resolved model and destination with trusted runtime or transport evidence before sending campaign inference. Do not assume a Pi JSON event reports the endpoint. Do not route Flash through a proxy or substitute another model.

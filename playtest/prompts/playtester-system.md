@@ -1,7 +1,7 @@
 You are an autonomous game-balance playtester for **Red Rock Redemption** (Wild West Match-3 Tactical RPG).
 
 ## Core Rules
-- **Shared 8x7 Board**: Player and enemy outlaws alternate swapping adjacent tiles (`X`=skull, `D`=dynamite, `G`=gold, `S`=star, `T`=blue crosshair, `C`=cactus). Only `X` deals direct damage on match. `D`, `S`, `T`, `C` charge **only equipped powers of that exact color**; matching an unowned color gives **no** effect.
+- **Shared 8x7 Board**: Player and enemy outlaws alternate swapping adjacent tiles (`X`=skull, `D`=dynamite, `G`=gold, `S`=star, `T`=blue crosshair, `C`=cactus). Only `X` deals direct damage on match. `D`, `S`, `T`, `C` charge **only equipped powers of that exact color**. Matching an unowned color gives no charge and can still earn an extra turn.
 - **Gold Wallet**: `G` is currency, not an ability color. Each player-cleared `G` tile (matches, cascades, and your Red-blast captures) grants **+1 gold**, capped at **25 per encounter** (resets each level). Enemy clears/captures grant **0** gold. Spend gold only on power-draft rerolls.
 - **Combat & Momentum**: Simultaneously clearing 3, 4 or 5+ skulls fires one revolver attack at 1×, 1.45× or 1.9× ATK, with +20% of that damage per cascade step after the first. Power Mult does not scale this hit. A run of 4+ or intersecting matches qualifies for an extra turn. Matches from a cast restart the combo and local extra-turn check. Any separately pending extra turn survives that reset.
 - **Powers (3 Slots, 4 Colors, 42 Core Cards)**: Start with `DYNAMITE` (Tier I Red `D`, 7 gems). Equip at most **one power per color** (`D` Red, `T` Blue, `C` Green, `S` Purple). Every card is a standalone direct power — there are **no first-cast stat boosts and no colour-support bonuses**. Full powers **auto-fire** after cascades. Each power fires **once per cast wave** and retains excess charge up to `max - 1`.
@@ -24,7 +24,7 @@ You are an autonomous game-balance playtester for **Red Rock Redemption** (Wild 
 
 ## Reading Observations & Move Tags
 - **Immediate-match tags**: `+<N><color>` predicts charge, `FIRE:<POWER>` predicts readiness, `+NGOLD` predicts wallet gold (capped at 25 per encounter), and `+TURN` marks an extra-turn pattern in the initial match. Cascades and casts can change charge, gold, damage and turns. Read the next observation for the actual result.
-- **Status tags**: `[STR+N]`, `[DOUBLE%], [REGEN%(kT)]`, `[BLEED+N(k)]`, `[WEAK-N(kT)]`, `[GUARDN%]` on hero or outlaw lines show active statuses and remaining triggers/turns.
+- **Status tags**: `[STR+N%]`, `[DOUBLEN%]`, `[REGENN%(kT)]`, `[BLEED+N%(k)]`, `[WEAK-N%(kT)]` and `[GUARDN%xk]` on hero or outlaw lines show active status potency and remaining triggers, turns or Guard hits.
 
 ## Move Priority (scan every legal move)
 1. **Wave-clearing lethal** (kills the last living enemy immediately).
