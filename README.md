@@ -21,7 +21,7 @@ npm ci
 npm run dev
 ```
 
-[Four-build presets](#try-the-four-builds-locally) · [How to play](#playing-a-run) · [Power catalog](#shared-powers) · [Lifecycle](#lifecycle-run--stage--match--turn) · [Developer commands](#development--build) · [Pi playtesting](#headless-agent-playtesting)
+[Four-build presets](#try-the-four-builds-locally) · [How to play](#playing-a-run) · [Power catalog](#shared-powers) · [Lifecycle](#lifecycle-run--stage--match--turn) · [Developer commands](#development--build) · [Model-driven playtesting](#headless-agent-playtesting)
 
 ## Try the four builds locally
 
@@ -402,19 +402,19 @@ node --import tsx playtest/four-build-diagnostics.ts presets 30 # Seeded preset 
 npm run preview       # Preview production build locally
 ```
 
-The [historical #28/#29 diagnostic methods and results](docs/ability-redesign-assumptions.md#ability-diagnostics) separate isolated fights from campaigns that resume from the same level 10 draft. Append `solo`, `pack`, `progression` or `economy` to the diagnostics command to run one section. The economy section tracks clears at 15 and 25 in the same campaigns. Invalid and censored outcomes are excluded from paired clear estimates. The four-build CLI also accepts `campaign`, `solo` or `fixtures` in place of `presets`. Run a single suite with `node --import tsx --test playtest/analytics.test.ts`. These offline diagnostics are separate from presets played in the browser and model-driven Pi campaigns.
+The [historical #28/#29 diagnostic methods and results](docs/ability-redesign-assumptions.md#ability-diagnostics) separate isolated fights from campaigns that resume from the same level 10 draft. Append `solo`, `pack`, `progression` or `economy` to the diagnostics command to run one section. The economy section tracks clears at 15 and 25 in the same campaigns. Invalid and censored outcomes are excluded from paired clear estimates. The four-build CLI also accepts `campaign`, `solo` or `fixtures` in place of `presets`. Run a single suite with `node --import tsx --test playtest/analytics.test.ts`. These offline diagnostics are separate from presets played in the browser and model-driven campaigns.
 
 ### Orca worktrees
 
-The `orca.yaml` setup runs `npm ci` and waits for setup to finish before agent startup. Credentials are managed separately under the Pi protocol.
+The `orca.yaml` setup runs `npm ci` and waits for setup to finish before agent startup. Credentials are managed separately under the [playtest guide](playtest/README.md).
 
 Set **Settings → Repository → Command source & orca.yaml** to **orca.yaml only** or **Run both** so Orca uses this setup hook.
 
 ## Headless Agent Playtesting
 
-Model-driven playtests default to the **$0** OpenRouter Decisions route with `perplexity/pplx-decider-flash-v1.3:free` pinned to Perplexity. Follow the [Pi playtest guide](playtest/README.md) for route verification and the `npm run playtest:decisions` command. Stop if the credentials, quota, zero price or provider lock cannot be verified. The route permits neither chat nor paid fallback or model substitution. Paid alternatives, including direct DeepSeek Flash, require separate explicit approval of the model and route, campaign count, cap, total and per-campaign spend limits, and review gates. Approved paid runs require an external hard spending stop. The project extension makes no dollar guarantees.
+Model-driven playtests default to the **$0** OpenRouter Decisions route with `perplexity/pplx-decider-flash-v1.3:free` pinned to Perplexity. Follow the [model-driven playtest guide](playtest/README.md) for route verification and the `npm run playtest:decisions` command. Stop if the credentials, quota, zero price or provider lock cannot be verified. The route permits neither chat nor paid fallback or model substitution. Paid alternatives, including direct DeepSeek Flash, require separate explicit approval of the model and route, campaign count, cap, total and per-campaign spend limits, and review gates. Approved paid runs require an external hard spending stop. The project extension makes no dollar guarantees.
 
-Use a fresh isolated Pi process with `DEADEYE_SINGLE_CAMPAIGN=1` for each campaign. Set the campaign count and level cap explicitly. The selected model chooses each move, target, draft, slot replacement, Keep and gold reroll from the current observation through `deadeye_new_run` and `deadeye_act`. Verify the effective route and tool calls on the first campaign before expanding, and count that campaign toward the total. Report attempts, completed outcomes, errors, usage and spend. Distinguish reaching a level from clearing it. A lower-cap clear is a test outcome, and only a level 100 clear is victory.
+Run each requested campaign in a fresh Decisions CLI process. For separately approved Pi campaigns, use an isolated Pi process with `DEADEYE_SINGLE_CAMPAIGN=1`. Set the campaign count and level cap explicitly. The selected model chooses each move, target, draft, slot replacement, Keep and gold reroll from the current observation through `deadeye_new_run` and `deadeye_act`. Verify the effective route and tool calls on the first campaign before expanding, and count that campaign toward the total. Report attempts, completed outcomes, errors, usage and spend. Distinguish reaching a level from clearing it. A lower-cap clear is a test outcome, and only a level 100 clear is victory.
 
 ## CI and Pages releases
 

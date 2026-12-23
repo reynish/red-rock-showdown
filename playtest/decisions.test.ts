@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { installSeededRandom } from '../src/engine/random';
 import { ROWS } from '../src/types';
@@ -134,6 +135,7 @@ test('unverified pricing or endpoint blocks inference and campaign start', async
 test('quota failure, model mismatch, paid response, missing usage and invalid choices stop without retry or action', async () => {
   for (const options of [
     { status: 429 },
+    { response: { error: { message: 'synthetic provider error' } } },
     { response: { model: 'different' } },
     { response: { provider: 'different' } },
     { response: { usage: { ...validAnswer.usage, cost: 1 } } },
@@ -148,6 +150,81 @@ test('quota failure, model mismatch, paid response, missing usage and invalid ch
     assert.equal(calls.length, 1);
     assert.equal(events.at(-2)?.outcome, 'error');
     assert.notEqual(events.at(-2)?.reason, 'campaign_error');
+  }
+});
+
+test('npm Decisions CLI completes a campaign with offline provider-shaped responses and stops on quota failure', () => {
+  // The preload replaces fetch entirely and makes board generation deterministic.
+  // Only this transport fixture makes scripted choices, and its result is not balance evidence.
+  const preload = `
+    import assert from 'node:assert/strict';
+    let random = 100;
+    Math.random = () => ((random = (Math.imul(1664525, random) + 1013904223) >>> 0) / 2 ** 32);
+    let calls = 0;
+    globalThis.fetch = async (url, init) => {
+      assert.equal(init.redirect, 'error');
+      if (++calls === 1) {
+        assert.equal(url, ${JSON.stringify(pricingUrl)});
+        assert.equal(init.headers, undefined);
+        return Response.json(${JSON.stringify(pricing)});
+      }
+      assert.ok(calls < 100);
+      assert.equal(url, ${JSON.stringify(decisionsUrl)});
+      assert.equal(init.method, 'POST');
+      assert.equal(new Headers(init.headers).get('authorization'), 'Bearer offline-fixture-key');
+      const body = JSON.parse(init.body);
+      assert.equal(body.model, 'perplexity/pplx-decider-flash-v1.3:free');
+      assert.deepEqual(body.provider, {
+        only: ['perplexity'], allow_fallbacks: false, max_price: { prompt: 0, completion: 0, request: 0 },
+      });
+      assert.equal(body.state.snapshot.maxLevel, 1);
+      assert.equal(body.state.snapshot.boardRows.length, 7);
+      assert.match(body.state.rules, /Core Rules/);
+      if (process.env.DECISIONS_FIXTURE_QUOTA === '1') {
+        return Response.json({ error: { code: 429, message: 'Fixture quota reached' } }, { status: 429 });
+      }
+      const choice = Object.keys(body.questions.decision.criteria)[0];
+      assert.match(choice, /^move_\\d+_target_\\d+$/);
+      return Response.json({
+        id: 'decision-fixture-' + calls,
+        ...${JSON.stringify(validAnswer)},
+        answers: { decision: { type: 'choice', choice } },
+      });
+    };
+  `;
+  const mock = 'data:text/javascript;base64,' + Buffer.from(preload).toString('base64');
+  for (const quota of [false, true]) {
+    const result = spawnSync('npm', ['run', 'playtest:decisions', '--', '1'], {
+      cwd: new URL('../', import.meta.url),
+      encoding: 'utf8',
+      timeout: 15_000,
+      env: {
+        PATH: process.env.PATH,
+        NODE_OPTIONS: `--import=${mock}`,
+        OPENROUTER_API_KEY: 'offline-fixture-key',
+        DECISIONS_FIXTURE_QUOTA: quota ? '1' : '0',
+      },
+    });
+    assert.ifError(result.error);
+    assert.doesNotMatch(result.stdout + result.stderr, /offline-fixture-key/);
+    const events = result.stdout.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
+    assert.equal(result.status, quota ? 1 : 0, result.stdout + result.stderr);
+    assert.equal(events.filter(({ tool }) => tool === 'deadeye_new_run').length, 1);
+    const actions = events.filter(({ tool }) => tool === 'deadeye_act');
+    if (quota) {
+      assert.equal(actions.length, 0);
+      assert.deepEqual(events.at(-2), {
+        event: 'stopped', reason: 'decision_http_error', levelReached: 1, outcome: 'error',
+      });
+      assert.equal(events.at(-1).requests, 1);
+      assert.equal(events.at(-1).meteredRequests, 0);
+    } else {
+      assert.ok(actions.length > 1);
+      assert.deepEqual(events.at(-2), { event: 'outcome', outcome: 'cap_clear', levelReached: 1 });
+      assert.equal(events.at(-1).requests, actions.length);
+      assert.equal(events.at(-1).meteredRequests, actions.length);
+      assert.equal(events.at(-1).meteredCost, 0);
+    }
   }
 });
 

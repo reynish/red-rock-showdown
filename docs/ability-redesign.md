@@ -2,7 +2,7 @@
 
 > **Historical proposal (pre-#28).** Implemented in #28 and subsequently simplified in #29 after playtest: first-cast boosts, directional colour support and Gold/Cactus blast-focus variants were removed, leaving 12 core cards (four colours × three tiers). See [ability-redesign-assumptions.md](ability-redesign-assumptions.md) for the current rules and matched before/after diagnostics.
 
-**Draft for discussion.** This proposal changes no gameplay. All worked numbers below illustrate the method. They are neither balance targets nor playtest results.
+**Original proposal for discussion.** This proposal changes no gameplay. All worked numbers below illustrate the method. They are neither balance targets nor playtest results.
 
 ## Starting point and proposed change
 
@@ -48,4 +48,4 @@ Compare spending with saving from the same wallet over a common horizon. Suppose
 1. **Instrument first.** [Current telemetry](../playtest/types.ts) covers swaps, aggregate damage, shield use, picks and outcomes. [Batch counts](../playtest/headless.ts) credit a drafted card once per run regardless of exposure. Add offer history, wallet changes, charge losses, cast origins, trigger consumption, expiry and linked hit/refill events. Test both sides, order, overflow, persistence and duplicate input.
 2. **Pair diagnostics.** Verify identical builds agree first. Separate randomness for boards, refills, enemies, blasts, offers and policy. Compare four vs three slots on a common starter, then roles, interactions and reroll prices. Use independent lethal-first and survival-first policies plus save/spend variants on held-out seeds. Existing personas share a heuristic and random stream.
 3. **Check progression.** Keep the separate 25 and 100 smoke batches capped at 15. Extend diagnostics past the first Keep and through level 100. Report clears separately from reaching a level, deaths, errors and truncations.
-4. **Validate play separately.** Extend [Pi](../playtest/README.md) observations and actions for rerolls. With an approved budget, count and cap, verify the first direct DeepSeek Flash campaign and count it toward the total. The model chooses every action. Report usage, cost and outcomes separately from diagnostics.
+4. **Validate play separately.** Follow the [current model-driven playtest guide](../playtest/README.md) for requested campaigns. The default is `npm run playtest:decisions -- <cap>` with verified $0 OpenRouter Decisions pricing and the Perplexity provider lock. Verify the first campaign and count it toward the requested total. A paid route requires separate explicit approval. The model chooses every action. Report usage, cost and outcomes separately from diagnostics.

@@ -16,7 +16,7 @@ From the repository root, with Node 22 and dependencies installed, make `OPENROU
 npm run playtest:decisions -- 100
 ```
 
-The [Decisions adapter](decisions.ts) checks live route metadata for the exact free model and sole Perplexity endpoint with zero advertised pricing before starting. It sends requests only to `https://openrouter.ai/api/v1/decisions`, pins Perplexity, disables routing fallback and applies zero prompt, completion and request price ceilings. It checks each result for canonical model `perplexity/pplx-decider-flash-v1.3-20261112`, Perplexity provider, zero actual cost, token usage and a legal, untruncated answer before applying any action. Missing or changed evidence stops the campaign. This command uses the same [headless controller](pi-controller.ts) as the [Pi extension](../.pi/extensions/playtest.ts). It does not launch Pi or access a chat endpoint.
+The [Decisions adapter](decisions.ts) checks live route metadata for the exact free model and sole Perplexity endpoint with zero advertised pricing before starting. It sends inference requests only to `https://openrouter.ai/api/v1/decisions`, pins Perplexity, disables routing fallback and applies zero prompt, completion and request price ceilings. It checks each result for canonical model `perplexity/pplx-decider-flash-v1.3-20261112`, Perplexity provider, zero actual cost, token usage and a legal, untruncated answer before applying any action. Missing or changed evidence stops the campaign. This command uses the same [headless controller](pi-controller.ts) as the [Pi extension](../.pi/extensions/playtest.ts). It does not launch Pi or access a chat endpoint.
 
 Decisions receives the current snapshot and the set of legal actions, including each legal swap paired with each living target. The model selects one action per observation. When there is a sole legal action, the choice list also permits stopping so the model still makes the decision. JSON lines record pricing verification, settings, controller calls under their Pi tool names, sanitized usage and outcomes. Capture the trace for review. Interrupt with Ctrl-C to stop. Use separate invocations for additional authorized campaigns after reviewing the first.
 
@@ -41,7 +41,7 @@ After all checks, run from the repository root in a clean environment. Set the a
   [[ "$(realpath -e -- "$common_dir")" == "$source_root/.git" ]] || exit 1
   env_file="$source_root/playtest/.env"
   [[ "$(realpath -e -- "$env_file")" == "$env_file" && -f "$env_file" ]] || exit 1
-  git -C "$source_root" check-ignore -q -- playtest/.env
+  git -C "$source_root" check-ignore -q -- playtest/.env || exit 1
   DEADEYE_SINGLE_CAMPAIGN=1 DEADEYE_PRUNE_CONTEXT=1 \
     node --env-file="$env_file" "$PI_ENTRY" \
     --no-session --no-extensions --no-skills --no-context-files --no-mcp \

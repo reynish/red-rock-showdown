@@ -4,7 +4,7 @@ The catalogs, mechanics, v3 save format and results below describe the historica
 
 This document records the decisions and starting tuning hypotheses for the four-role, three-slot, gold-reroll redesign (#28) and the playtest follow-up simplification (#29). Economy and scoring rules come from #28 milestones 6 and 7; catalog and blast simplifications come from post-#28 playtest feedback in #29.
 
-All combat numbers and prices below are **configurable starting hypotheses**, not validated balance targets. Heuristic batch runs and paired diagnostics are CI/design diagnostics, not model-driven Pi playtests.
+All combat numbers and prices below are **configurable starting hypotheses**, not validated balance targets. Heuristic batch runs and paired diagnostics are CI/design diagnostics, not model-driven playtests.
 
 ## Scope
 

@@ -52,7 +52,7 @@ export function legalDecisions({ snapshot, legalMoves, draftOptions }: Observati
     }
     if (snapshot.hero.powers.length === MAX_HERO_POWERS) {
       choices.set('keep_powers', {
-        description: 'Keep all three equipped powers (+35% HP and +3 ATK)',
+        description: 'Keep all three equipped powers (heal 35% of max HP and gain +3 ATK)',
         action: { action: 'pick', index: -1 },
       });
     }
@@ -118,7 +118,11 @@ export async function runDecisionsCampaign({
       emit({ event: 'http_error', status: response.status, stage: body === undefined ? 'pricing' : 'decision' });
       throw new DecisionsStop(body === undefined ? 'pricing_http_error' : 'decision_http_error');
     }
-    return record(await response.json());
+    const payload = record(await response.json());
+    if (payload.error != null) {
+      throw new DecisionsStop(body === undefined ? 'pricing_response_error' : 'decision_response_error');
+    }
+    return payload;
   }
   try {
     if (!Number.isInteger(cap) || cap < 1 || cap > GAME_LEVEL_CAP) throw new DecisionsStop('invalid_cap');
@@ -194,7 +198,9 @@ export async function runDecisionsCampaign({
         throw new DecisionsStop('action_rejected');
       }
     }
-    if (!latest || latest.maxLevel !== cap || (latest.outcome === 'victory' && latest.levelReached !== cap)) {
+    if (!latest || latest.maxLevel !== cap || (latest.outcome !== 'defeat' && latest.outcome !== 'victory')
+      || latest.levelReached < 1 || latest.levelReached > cap
+      || (latest.outcome === 'victory' && latest.levelReached !== cap)) {
       throw new DecisionsStop('outcome_mismatch');
     }
     const outcome = latest.outcome === 'defeat' ? 'death' : cap === GAME_LEVEL_CAP ? 'victory' : 'cap_clear';

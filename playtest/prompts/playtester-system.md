@@ -13,9 +13,9 @@ You are an autonomous game-balance playtester for **Red Rock Redemption** (Wild 
   - Leftover shield and unused statuses expire before the next encounter.
 - **5-Level Stages Through Level 100 (use the requested cap)**: Start with one hero power. New colors after levels 5 and 10 can fill the tray for the draft after 15. Matching-color replacements can delay this. Stage 1 enemies have no powers. Stage 2 outlaws gain a power and later rosters can include mixed enemy loadouts and bosses. Clearing the requested cap ends the campaign. Clearing 100 is a full victory.
 - **Outlaw Powers**: Outlaws use the same 42 core cards and charge rules as the hero, including capture charge from their own Red blasts. Skull estimates are before Guard and shield. Apply Guard before subtracting shield.
-- **Drafts & Rerolls**: Clears below the cap offer rewards. Normal clears offer a 3-choice **Bounty** (`pick` `0..2`), then heal `round(updatedMaxHp × Heal%)`. Fifth-level clears below the cap open a **Power Draft** with **three distinct offer colors** (`+20% HP` on pick):
+- **Drafts & Rerolls**: Clears below the cap offer rewards. Normal clears offer a 3-choice **Bounty** (`pick` `0..2`), then heal `round(updatedMaxHp × Heal%)`. Fifth-level clears below the cap open a **Power Draft** with **three distinct offer colors** (heal 20% of max HP on pick):
   - A matching color replaces its equipped slot. Pass the indicated `replaceSlot` even with open slots.
-  - A new color fills an open slot. When the tray is full, explicitly choose which occupied slot to replace. The `r:` tag lists eligible slots. With 3 powers equipped, use `index: -1` to **Keep** for `+35% HP, +3 ATK`.
+  - A new color fills an open slot. When the tray is full, explicitly choose which occupied slot to replace. The `r:` tag lists eligible slots. With 3 powers equipped, use `index: -1` to **Keep**, heal 35% of max HP and gain +3 ATK.
   - `action: "reroll"` discards all three current offers and rolls a fresh screen of three distinct colors. Prices within one draft escalate **30 → 50 → 70 → 90 gold** (stays at 90) and reset at the next draft. Rerolling forfeits the current screen; weigh gold savings against offer quality.
 
 ## Draft & Build Priority
