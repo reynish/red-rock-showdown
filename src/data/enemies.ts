@@ -96,43 +96,46 @@ export function getEncounterWave(level: number): EnemySpriteType[] {
   return [...ELITE_SQUADS[(lv - 16) % ELITE_SQUADS.length]];
 }
 
-// Derived from the 40-campaign Pi baseline at 6140398 (seeds 24230001–24230040,
-// median level 97, 19 wins). Fixed per-level tables, independent of run state:
-// target group HP = measured median player damage/turn x target encounter length
-// (8 + 0.045*level turns, capped at 15, x1.18 at boss finales); target group ATK =
-// measured median realized hero damage/turn / smoothed ATK conversion ratio.
-// Forward/backward step limiters (HP x[0.88,1.20], ATK x[0.90,1.12] per level)
-// bound jumps. Multipliers are intentionally non-monotone: each level's value
-// cancels encounter-composition base-stat steps so group stats grow smoothly.
+// Derived from the 40-campaign measured baseline at 6140398 (seeds 24230001–24230040,
+// decision model perplexity/pplx-decider-flash-v1.3:free, median level 97, 19 wins)
+// via playtest/enemy-curve.ts from playtest/curve-measurements.json. Fixed per-level
+// tables, independent of run state. HP target: measured player damage/turn x target
+// encounter length (8 + 0.045*level turns, x1.18 at boss finales); non-boss levels
+// are step-limited (x[0.88,1.20]), while boss cadence is exempt from the step limiter
+// with a 0.9x-old group HP floor. ATK target: threat budget min-of(threat/burst/
+// attrition) via measured kappa (burst capped at 25% of median hero pool, attrition
+// capped at 1.35x bounty heal), ramped in from level 21 over 25 levels above the
+// retired curve and step-limited (x[0.90,1.12]). Multipliers cancel encounter-
+// composition base-stat steps on HP, so they are intentionally non-monotone.
 
 export const ENEMY_HP_MULTIPLIERS = [
-  1.053, 0.883, 0.538, 0.567, 0.500, 0.665, 0.676, 0.688, 0.742, 0.680,
-  0.794, 0.693, 0.628, 0.590, 0.544, 0.664, 0.722, 0.816, 0.733, 0.664,
-  0.924, 1.112, 0.899, 1.074, 0.923, 1.232, 0.966, 1.101, 1.156, 0.881,
-  1.028, 1.328, 1.443, 1.528, 1.194, 1.451, 1.526, 1.616, 1.341, 1.199,
-  1.653, 1.728, 1.569, 1.787, 1.534, 2.049, 1.696, 1.932, 2.022, 1.530,
-  1.785, 1.966, 2.058, 2.326, 1.816, 2.207, 2.267, 2.400, 2.027, 1.812,
-  2.559, 2.713, 2.231, 2.758, 2.367, 3.161, 2.562, 3.090, 3.234, 2.446,
-  2.853, 3.267, 3.420, 3.620, 2.826, 3.434, 3.474, 3.703, 3.194, 2.854,
-  4.090, 4.329, 3.590, 4.085, 3.505, 4.680, 3.755, 4.273, 4.471, 3.380,
-  3.994, 4.545, 4.756, 5.033, 3.928, 4.772, 4.826, 5.107, 4.113, 3.675,
+  0.862, 0.858, 0.530, 0.491, 0.455, 0.681, 0.706, 0.734, 0.723, 0.689,
+  0.840, 0.718, 0.641, 0.599, 0.810, 0.939, 0.861, 0.923, 0.768, 0.855,
+  1.179, 1.199, 0.967, 1.095, 0.946, 1.264, 1.028, 1.168, 1.227, 1.125,
+  1.313, 1.446, 1.516, 1.605, 1.334, 1.621, 1.643, 1.740, 1.403, 1.481,
+  2.041, 2.092, 1.704, 1.940, 1.666, 2.224, 1.735, 1.975, 2.068, 1.790,
+  2.088, 2.298, 2.407, 2.549, 2.084, 2.533, 2.564, 2.715, 2.307, 2.258,
+  3.113, 3.187, 2.568, 2.922, 2.605, 3.479, 2.727, 3.100, 3.250, 2.709,
+  3.437, 3.910, 4.095, 4.335, 3.384, 4.112, 4.160, 4.404, 4.069, 3.636,
+  5.013, 5.129, 4.132, 4.695, 4.034, 5.387, 4.215, 4.796, 5.018, 4.268,
+  4.979, 5.451, 5.730, 6.064, 4.732, 5.750, 5.815, 6.153, 4.956, 4.428,
 ];
 
 export const ENEMY_ATK_MULTIPLIERS = [
-  0.650, 0.656, 0.404, 0.431, 0.422, 0.516, 0.553, 0.569, 0.664, 0.695,
-  0.673, 0.726, 0.593, 0.600, 0.656, 0.732, 0.714, 0.716, 0.682, 0.650,
-  0.750, 0.716, 0.734, 0.777, 0.703, 0.795, 0.757, 0.782, 0.801, 0.643,
-  0.777, 0.764, 0.781, 0.757, 0.673, 0.831, 0.898, 0.830, 0.790, 0.674,
-  0.830, 0.792, 0.845, 0.946, 0.781, 0.878, 0.855, 0.884, 0.888, 0.768,
-  0.942, 0.994, 0.999, 0.969, 0.861, 1.006, 1.011, 1.029, 1.025, 0.922,
-  1.171, 1.076, 1.115, 1.176, 0.995, 1.209, 1.185, 1.303, 1.392, 1.104,
-  1.324, 1.364, 1.397, 1.443, 1.255, 1.516, 1.540, 1.587, 1.562, 1.424,
-  1.674, 1.648, 1.605, 1.728, 1.489, 1.720, 1.740, 1.836, 1.790, 1.548,
-  1.728, 1.892, 2.067, 1.860, 1.773, 2.115, 1.976, 2.062, 1.882, 1.704,
+  0.650, 0.656, 0.661, 0.667, 0.672, 0.678, 0.683, 0.689, 0.694, 0.700,
+  0.702, 0.704, 0.706, 0.708, 0.710, 0.712, 0.714, 0.716, 0.718, 0.720,
+  0.759, 0.800, 0.839, 0.878, 0.885, 0.955, 0.991, 1.031, 1.065, 1.037,
+  1.105, 1.225, 1.281, 1.309, 1.245, 1.397, 1.490, 1.532, 1.574, 1.470,
+  1.656, 1.696, 1.827, 1.870, 1.722, 1.896, 1.872, 2.014, 1.993, 1.794,
+  1.803, 1.799, 1.782, 1.743, 1.569, 1.757, 1.869, 1.929, 1.900, 1.710,
+  1.915, 1.919, 1.874, 1.947, 1.752, 1.896, 1.798, 1.816, 1.788, 1.609,
+  1.798, 1.849, 1.813, 1.946, 1.751, 1.962, 1.946, 1.979, 1.955, 1.760,
+  1.971, 2.207, 2.333, 2.422, 2.180, 2.352, 2.270, 2.385, 2.270, 2.043,
+  2.131, 2.251, 2.175, 2.150, 1.935, 2.167, 2.192, 2.176, 2.074, 2.000,
 ];
 
 export function enemyDifficulty(level: number) {
-  const lv = Math.min(GAME_LEVEL_CAP, Math.max(1, Math.floor(level)));
+  const lv = Number.isFinite(level) ? Math.min(GAME_LEVEL_CAP, Math.max(1, Math.floor(level))) : GAME_LEVEL_CAP;
   return { hp: ENEMY_HP_MULTIPLIERS[lv - 1], atk: ENEMY_ATK_MULTIPLIERS[lv - 1] };
 }
 

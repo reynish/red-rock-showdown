@@ -1,22 +1,44 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getAllAbilities } from '../src/data/abilities';
-import { getEncounterWave, makeEnemy } from '../src/data/enemies';
+import { enemyDifficulty, getEncounterWave, makeEnemy } from '../src/data/enemies';
 import { GAME_LEVEL_CAP } from '../src/types';
+
+const RETIRED_ATK_ANCHORS: [number, number][] = [
+  [1, 0.65],
+  [10, 0.7],
+  [20, 0.72],
+  [35, 0.79],
+  [50, 0.89],
+  [65, 1.15],
+  [80, 1.6],
+  [100, 2.0],
+];
+
+function retiredAtk(level: number): number {
+  for (let i = 1; i < RETIRED_ATK_ANCHORS.length; i++) {
+    const [x1, y1] = RETIRED_ATK_ANCHORS[i];
+    if (level <= x1) {
+      const [x0, y0] = RETIRED_ATK_ANCHORS[i - 1];
+      return y0 + ((y1 - y0) * (level - x0)) / (x1 - x0);
+    }
+  }
+  return RETIRED_ATK_ANCHORS[RETIRED_ATK_ANCHORS.length - 1][1];
+}
 
 test('introductory enemies use reduced stats and standard power costs', () => {
   const brawler = makeEnemy('brawler', 5);
-  assert.deepEqual([brawler.hp, brawler.atk], [56, 5]);
+  assert.deepEqual([brawler.hp, brawler.atk], [51, 9]);
   const brute = makeEnemy('brute', 10);
-  assert.deepEqual([brute.maxHp, brute.atk, brute.abilities[0].max], [94, 10, 7]);
+  assert.deepEqual([brute.maxHp, brute.atk, brute.abilities[0].max], [95, 10, 7]);
 });
 
 test('boss stats come from the measured per-level multiplier tables', () => {
   for (const [level, hp, atk] of [
-    [20, 176, 12],
-    [50, 405, 14],
-    [60, 480, 17],
-    [100, 974, 31],
+    [20, 227, 13],
+    [50, 474, 32],
+    [60, 598, 31],
+    [100, 1173, 36],
   ]) {
     const boss = makeEnemy('boss', level);
     assert.deepEqual([boss.hp, boss.atk], [hp, atk]);
@@ -27,13 +49,40 @@ test('group HP and ATK stay step-limited across consecutive encounter compositio
   let prevHp = getEncounterWave(1).reduce((sum, key) => sum + makeEnemy(key, 1).hp, 0);
   let prevAtk = getEncounterWave(1).reduce((sum, key) => sum + makeEnemy(key, 1).atk, 0);
   for (let level = 2; level <= GAME_LEVEL_CAP; level++) {
+    const boss = level >= 15 && level % 5 === 0;
     const wave = getEncounterWave(level).map(key => makeEnemy(key, level));
     const hp = wave.reduce((sum, enemy) => sum + enemy.hp, 0);
     const atk = wave.reduce((sum, enemy) => sum + enemy.atk, 0);
-    assert.ok(hp / prevHp >= 0.87 && hp / prevHp <= 1.21, `Level ${level} HP ratio ${hp / prevHp}`);
-    assert.ok(atk / prevAtk >= 0.84 && atk / prevAtk <= 1.19, `Level ${level} ATK ratio ${atk / prevAtk}`);
+    if (boss) {
+      assert.ok(hp > prevHp, `Boss level ${level} HP ${hp} exceeds prior level ${prevHp}`);
+    } else {
+      assert.ok(hp / prevHp >= 0.87 && hp / prevHp <= 1.21, `Level ${level} HP ratio ${hp / prevHp}`);
+    }
+    if (level >= 21) {
+      assert.ok(atk / prevAtk >= 0.84 && atk / prevAtk <= 1.19, `Level ${level} ATK ratio ${atk / prevAtk}`);
+    } else {
+      assert.equal(enemyDifficulty(level).atk, Number(retiredAtk(level).toFixed(3)), `Level ${level} retired ATK`);
+    }
     prevHp = hp;
     prevAtk = atk;
+  }
+});
+
+test('pinned group stats match the measured curve at checkpoint levels', () => {
+  for (const [level, hp, atk] of [
+    [28, 401, 39],
+    [30, 581, 49],
+    [33, 501, 52],
+    [35, 634, 55],
+    [60, 1167, 79],
+    [100, 2289, 92],
+  ] as const) {
+    const wave = getEncounterWave(level).map(key => makeEnemy(key, level));
+    assert.deepEqual(
+      [wave.reduce((sum, enemy) => sum + enemy.hp, 0), wave.reduce((sum, enemy) => sum + enemy.atk, 0)],
+      [hp, atk],
+      `Group stats at level ${level}`,
+    );
   }
 });
 
@@ -57,6 +106,11 @@ test('enemyDifficulty clamps and floors level lookups at the table bounds', () =
   assert.equal(aboveCap.atk, makeEnemy('drifter', GAME_LEVEL_CAP).atk);
   assert.equal(aboveCap.hp, aboveCap.maxHp);
   assert.equal(aboveCap.shield, 0);
+  assert.deepEqual(enemyDifficulty(Number.NaN), enemyDifficulty(GAME_LEVEL_CAP));
+  const nanEnemy = makeEnemy('drifter', Number.NaN);
+  assert.equal(nanEnemy.hp, makeEnemy('drifter', GAME_LEVEL_CAP).hp);
+  assert.equal(nanEnemy.atk, makeEnemy('drifter', GAME_LEVEL_CAP).atk);
+  assert.deepEqual(enemyDifficulty(Number.POSITIVE_INFINITY), enemyDifficulty(GAME_LEVEL_CAP));
   for (let level = 1; level <= 5; level++) {
     for (const key of getEncounterWave(level)) {
       assert.equal(makeEnemy(key, level).abilities.length, 0);
@@ -72,6 +126,18 @@ test('Canyon Brute keeps its Tier II defensive powers from levels 21 through 60'
     [61, ['dynamite_t3', 'shield_t3']],
   ] as const) {
     assert.deepEqual(makeEnemy('brute', level).abilities.map(card => card.id), expected);
+  }
+});
+
+test('outlaw, dynamite kid and rattler loadouts upgrade at their exact gate levels', () => {
+  for (const [key, rows] of [
+    ['dynakid', [[25, ['dynamite_t1']], [26, ['dynamite_t2']]]],
+    ['outlaw', [[30, ['shield_t1']], [31, ['shield_t2']]]],
+    ['rattler', [[35, ['heal_t1']], [36, ['heal_t2']]]],
+  ] as const) {
+    for (const [level, expected] of rows) {
+      assert.deepEqual(makeEnemy(key, level).abilities.map(card => card.id), [...expected]);
+    }
   }
 });
 
