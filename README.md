@@ -307,18 +307,7 @@ Only the hero receives bounties and gold. Enemies use a 1× power multiplier. Ea
 
 [Enemy waves and scaling](src/data/enemies.ts) use fixed lineups through level 15. From level 16, four three-enemy squads rotate by level. Every fifth level substitutes El Diablo with two allies, alternating Brute/Hunter and Hunter/Dynamite Kid starting at level 20.
 
-| Level | HP multiplier | ATK multiplier |
-|---:|---:|---:|
-| 1 | 0.75× | 0.65× |
-| 10 | 0.85× | 0.70× |
-| 20 | 0.95× | 0.72× |
-| 35 | 1.18× | 0.79× |
-| 50 | 1.48× | 0.89× |
-| 65 | 2.10× | 1.15× |
-| 80 | 3.00× | 1.60× |
-| 100 | 4.00× | 2.00× |
-
-Interpolate each multiplier linearly between rows. Multiply base HP and ATK before rounding. Gem costs change only when the equipped card changes.
+Each level 1–100 has explicit HP and ATK multipliers in the per-level tables in [`src/data/enemies.ts`](src/data/enemies.ts) (`ENEMY_HP_MULTIPLIERS` and `ENEMY_ATK_MULTIPLIERS`, looked up with level floored and clamped to 1–100). They are derived from a 40-campaign measured baseline (median level 97, 19 wins at commit `6140398`): group HP targets measured player damage per turn times a target encounter length of 8 rising toward ~15 turns (with ×1.18 at boss-sprite stage finales), group ATK targets measured realized hero damage per turn converted through realized damage per ATK, and both series are step-limited to roughly ±20% per level. Each level's multiplier also cancels encounter-composition base-stat steps, so multipliers themselves are not monotone even though group stats grow smoothly. Multiply base HP and ATK by the level's entry before rounding. Gem costs change only when the equipped card changes.
 
 See [combat resolution](src/engine/combat.ts) for turn and reward timing and [actions](src/engine/actions.ts) for damage, shield and blast handling.
 
