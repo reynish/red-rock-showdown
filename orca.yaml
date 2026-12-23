@@ -5,15 +5,4 @@
 scripts:
   setup: |
     npm ci
-    (
-      cd "$ORCA_ROOT_PATH"
-      find . \
-        -type d \( -name .git -o -name node_modules \) -prune \
-        -o -type f \( -name .env -o -name '.env.*' \) -print0 |
-        while IFS= read -r -d '' env_file; do
-          destination="$ORCA_WORKTREE_PATH/${env_file#./}"
-          mkdir -p "$(dirname "$destination")"
-          cp -n "$env_file" "$destination"
-        done
-    )
 setupAgentStartupPolicy: wait-for-setup
