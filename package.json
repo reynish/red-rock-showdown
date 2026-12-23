@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.playtest.json && vite build",
     "preview": "vite preview",
     "playtest:check": "tsc --noEmit -p tsconfig.playtest.json",
+    "playtest:decisions": "node --import tsx playtest/decisions.ts",
     "test": "node --import tsx --test playtest/*.test.ts",
     "smoke": "node --import tsx playtest/smoke.ts"
   },

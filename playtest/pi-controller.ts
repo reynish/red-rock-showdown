@@ -46,6 +46,11 @@ export interface PlaytestToolControllerOptions {
 }
 
 export interface PlaytestToolController {
+  observe: () => {
+    snapshot: ReturnType<HeadlessPlaytestSession['getSnapshot']>;
+    legalMoves: ReturnType<HeadlessPlaytestSession['getLegalMoves']>;
+    draftOptions: ReturnType<HeadlessPlaytestSession['getDraftOptions']>;
+  } | null;
   newRun: (params: NewRunParams) => Promise<ToolTextResult<RunTelemetry>>;
   act: (params: ActParams) => Promise<ToolTextResult<RunTelemetry | null>>;
   batchSim: (params: BatchSimParams) => Promise<ToolTextResult<BatchSimReport>>;
@@ -91,6 +96,15 @@ export function createPlaytestToolController(
   }
 
   return {
+    observe() {
+      if (!session) return null;
+      return {
+        snapshot: session.getSnapshot(),
+        legalMoves: session.getLegalMoves(),
+        draftOptions: session.getDraftOptions(),
+      };
+    },
+
     async newRun(params: NewRunParams): Promise<ToolTextResult<RunTelemetry>> {
       const maxLevel = resolveMaxLevel(params.maxLevel);
       const sessionOpts = {

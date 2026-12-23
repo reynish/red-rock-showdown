@@ -1,14 +1,14 @@
 ---
 name: playtest
-description: Play Red Rock Redemption move by move through the project Pi extension using DeepSeek Flash by default. Use for gameplay, balance and explicitly requested model comparisons.
+description: Play Red Rock Redemption one model-selected action at a time. Default to free Perplexity Decisions for explicitly requested campaigns. Use paid Pi only with separate budget approval.
 ---
 
 # Red Rock Redemption playtests
 
-Follow [the Pi guide](../../../playtest/README.md) and [project instructions](../../../AGENTS.md). Every playtest uses Pi with `.pi/extensions/playtest.ts`. Select DeepSeek Flash (`deepseek/deepseek-flash`) unless the user explicitly selects a different model. Verify the official `https://api.deepseek.com` endpoint and load the key from the ignored source checkout’s `playtest/.env` without exposing it. Never use a proxy or alternate provider as a fallback. Keep comparison results separate.
+Follow the [canonical playtest guide](../../../playtest/README.md) and [project instructions](../../../AGENTS.md). Spend $0 by default. For an explicitly requested campaign, use `npm run playtest:decisions -- <cap>` with the approved cap from 1 through 100. The command verifies zero prices and pins OpenRouter's dedicated Decisions endpoint to Perplexity and `perplexity/pplx-decider-flash-v1.3:free`. Stop if the free route cannot be verified or used. Never fall back to chat, a different model, paid inference, or a bot.
 
-- Respect the requested count, cap, approval gates and budget. Count the first verification game toward the total. Check Pi's actual model, provider, usage, cost and tool trace before continuing.
-- Start each campaign once with `deadeye_new_run` and explicit `maxLevel`. Use 100 for the full campaign. Continue a resumed game from its current observation.
-- Have the model choose every move and target using `deadeye_act` with `action: "move"`, `index` and `targetIndex`. The model picks every bounty and power with `action: "pick"` and `index`. Pass `replaceSlot` 0–2 for matching-color slots or replacements on a full tray, or keep a full tray with index −1.
-- Allow one decision per observation. Never use scripted or heuristic choices, autoplay or simulation batches as playtests. Report missing credentials, model mismatches, tool failures and budget limits without silent fallback.
-- Record anonymized results, including actual model, cap, counts, level reached, deaths, early clears, victories, truncations, usage and errors. Only clearing 100 is a game victory.
+Paid Pi requires separate approval for model and route, count, cap, both dollar ceilings and review gates, plus an external hard stop covering in-flight costs. The default budgeted Pi route is direct DeepSeek Flash at `https://api.deepseek.com`. Use the credential and isolated launch procedure in the guide. Verify actual routing and effective tools.
+
+- Start exactly once per campaign using explicit `maxLevel`, `includeBoard: true` and `maxMoves: 100`. Use one model-selected action per observation for moves, targets, bounties, powers, replacements, Keep and gold rerolls.
+- Count verification toward the requested total. Review the first campaign's verified settings, trace, usage and costs before expanding. Record every request and any missing usage. Stop at the first failure, mismatch or review gate. Get fresh approval for changes.
+- Use the report template in the guide. Count completed deaths, lower cap clears and level 100 victories separately. Record interruptions and errors separately, and distinguish levels reached from clears.
