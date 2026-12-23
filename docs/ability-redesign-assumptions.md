@@ -1,4 +1,6 @@
-# Ability redesign implementation assumptions
+# Historical ability redesign assumptions for #28 and #29
+
+The catalogs, mechanics, v3 save format and results below describe the historical #28 and #29 revisions. The [main README](../README.md#shared-powers) documents the 42-card catalog and [v4 checkpoints](../README.md#resuming-a-run).
 
 This document records the decisions and starting tuning hypotheses for the four-role, three-slot, gold-reroll redesign (#28) and the playtest follow-up simplification (#29). Economy and scoring rules come from #28 milestones 6 and 7; catalog and blast simplifications come from post-#28 playtest feedback in #29.
 
@@ -50,11 +52,11 @@ Each power screen offers **three unowned cards of three distinct colors**, rolli
 - After the tier draw, unavailable tiers fall back to the remaining tiers in ascending order. Ownership and the previous screen determine the effective odds. If Firecracker is equipped, a Red offer is 90% Tier II and 10% Tier III on the first screen. If that screen offered Dynamite Toss, a rerolled Red is guaranteed Fan Hammer, conditional on Red appearing (three of four colours are drawn).
 - Rerolls exclude only the immediately preceding offer IDs. At most one ID per colour is equipped and one is excluded by that screen, so at least one legal card remains. The defensive fallback that relaxes prior exclusions has no effect on valid screens. A further reroll can discard a Tier III offer. The selective policy buys one reroll when it can afford the price and no Tier III card is visible.
 
-## Release compatibility
+## Historical release compatibility (v3)
 
 Checkpoints use **schema v3** plus the current `gameVersion`. Schema v2 checkpoints (which stored boosts and colour support), older schemas, unversioned saves and different releases start fresh at level 1. BEST and completed scores survive release changes, with unknown provenance for unversioned records.
 
-## Catalog structure (12 shared cards)
+## Historical #29 catalog (12 shared cards)
 
 Each of the four colors has exactly three cards (Tier I, Tier II, Tier III). There are no support, boost, hybrid or focus variants.
 
@@ -99,7 +101,7 @@ Direct amounts scale through `powerAmount(base, caster.abilityMult)` and round o
 
 ## Ability diagnostics
 
-Run `node --import tsx playtest/redesign-diagnostics.ts` with Node 22. An optional final argument selects `solo`, `pack`, `progression` or `economy`. The CLI prints the direct-card table followed by JSON records. These are heuristic experiments. No Pi campaigns contributed to these results. The separate `npm run smoke` command runs unseeded 25- and 100-campaign CI checks at cap 15.
+To reproduce the historical results, run `node --import tsx playtest/redesign-diagnostics.ts` on the corresponding tested revision with Node 22. The command on the current tree uses the current catalog and rules. An optional final argument selects `solo`, `pack`, `progression` or `economy`. The CLI prints the direct-card table followed by JSON records. These are heuristic experiments. No Pi campaigns contributed to these results. The separate `npm run smoke` command runs unseeded 25- and 100-campaign CI checks at cap 15.
 
 ### What counts as useful HP
 

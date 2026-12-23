@@ -1,6 +1,6 @@
-# Four-build experiment
+# Four-build presets and historical #30 diagnostics
 
-Follow the [local launch instructions](../../README.md#try-the-four-builds-locally). Screenshots below show the same Tier II Demolitionist pack, seed 30030, in Chromium.
+Follow the [local launch and preset instructions](../../README.md#try-the-four-builds-locally). Screenshots below show the same Tier II Demolitionist pack, seed 30030, in Chromium.
 
 | Viewport | Selector | Encounter |
 |---|---|---|
@@ -8,9 +8,9 @@ Follow the [local launch instructions](../../README.md#try-the-four-builds-local
 | 390 × 844 | [Mobile](mobile-choose.png) | [Mobile](mobile-play.png) |
 | 320 × 568 | [Compact](small-choose.png) | [Compact](small-play.png) |
 
-## Recheck after independent review
+## #30 evidence from 2026-12-21
 
-The gameplay and balance reviewers checked commit 0fed87c. They reproduced the save cutoff and identified premature damage rounding, Weak duration and prevention mismatches, lifecycle diagram issues and measurement gaps. These tables supersede the previous results. All four branch suites were rerun with the corrected mechanics and telemetry. The unchanged merged #29 control data was retained after independent reproduction. The new head still needs independent recheck.
+The gameplay and balance reviewers checked commit `0fed87c` on 2026-12-21. They reproduced the save cutoff and identified premature damage rounding, Weak duration and prevention mismatches, lifecycle diagram issues and measurement gaps. The corrected #30 evidence was recorded in `6fa0e15` that day. All four branch suites were rerun with the corrected mechanics and telemetry. The unchanged merged #29 control data was retained after independent reproduction. These records describe the tested revisions.
 
 | Branch suite | Attempts | Clears | Deaths | Limits / errors |
 |---|---:|---:|---:|---:|
@@ -23,7 +23,7 @@ Campaigns reached a mean level of 24.39. Of 107 that reached 25, 104 cleared it.
 
 ## What the offline diagnostics suggest
 
-The experimental catalog cleared 25 in **104 of 120** campaigns. The remaining 16 ended in defeat, including five at level 20 and three at level 25. All 120 cleared level 15. On merged #29, 36 cleared 25, 38 died and **46 were incomplete** at the per-encounter limit. No runs targeted level 100. These are deterministic engine diagnostics. There were no paid campaigns, player interviews or production analytics.
+The experimental catalog cleared 25 in **104 of 120** campaigns. The remaining 16 ended in defeat, including five at level 20 and three at level 25. All 120 cleared level 15. On merged #29, 36 cleared 25, 38 died and **46 were incomplete** at the per-encounter limit. No runs targeted level 100. The recorded evidence here comes from deterministic engine diagnostics.
 
 - **Stalls deserve a separate measure.** All 46 incomplete runs used survival-first play, 44 on level 23 and two on level 21. Baseline S+ index 16 went 434 consecutive player swaps without HP loss. The new maximum was 10. Fights still lasted up to 98 swaps on S+ and 92 on S. Combined shield peaked at 202 on the branch versus 4,241 on baseline. Lower grants look promising, but role, AI and damage changes prevent attributing this difference to shield alone. Exposure differs across arms, and cap 25 misses later shield upgrades.
 - **Each build can win.** In the Tier II boss wave Gunslinger cleared 25/30 L and 27/30 S without Green. Tactician cleared 19 and 17 respectively and took longest under S, averaging 56.9 swaps. Survivor cleared 28 and 30. Demolitionist cleared 25 and 24. Ask testers whether the longer control fights feel worthwhile before tuning.
@@ -31,9 +31,9 @@ The experimental catalog cleared 25 in **104 of 120** campaigns. The remaining 1
 - **Red versus Blue.** Chain III scores 196 versus Snap Shot III at 120. In solo boss trials it shortened L fights from 28.4 to 23.6 swaps, with only one additional clear. S cleared 28 with either. On a shielded boss wave Deadeye III and Snap Shot III also had similar clear counts, but only 16/138 L and 6/161 S Deadeye executions encountered shield, in 13 and four trials respectively. The fixture cannot establish equivalence. The L policy seeks Red, so the speed comparison is policy-sensitive. At 60 ATK on a level 60 wave all three Red choices cleared every trial. Skull Explosion had more combined waste than Chain. Its guaranteed base addresses low-skull boards, but the capped score of 120 across tiers does not establish an upgrade preference.
 - **Separate cost sensitivity.** The ordinary game keeps Chain at 6/8/11. Only the slow diagnostic arm changes it to 11/15/18, scoring 98/108/120. In Gunslinger III under S it fired 40 times versus 68 and the first cast moved from 15.1 to 23 swaps among users. Clear counts stayed at 27. Under L clears fell from 26 to 20. All six paired intervals include zero. Retain the proposal pending human feedback and larger comparisons.
 
-## Reproduce
+## Reproduce the offline diagnostics
 
-From this checkout after npm ci under Node 22, run the following in Bash. Each output line is one trial with per-level lengths, offers, picks, cast counts and accounting. The baseline export uses the identical decision policy and driver with its own unmodified engine, drafts, AI and tracker.
+From the recorded #30 revision after `npm ci` under Node 22, run the following in Bash. Each output line is one trial with per-level lengths, offers, picks, cast counts and accounting. The baseline export uses the identical decision policy and driver with its own unmodified engine, drafts, AI and tracker.
 
 ```bash
 for mode in campaign presets solo fixtures; do
@@ -264,7 +264,7 @@ Each cell below counts offers / picks / offers passed over, including discarded 
 | shielded deadeye_t3 | S | 29 (83–99%) | deadeye_t3 | 30 | 161 | 161 | 10.5 | 65.5 | 9.1 | 28.4 | 0 | 50.9 | 66 | 7 |
 | shielded high_noon_t3 | S | 29 (83–99%) | high_noon_t3 | 30 | 123 | 123 | 13.1 | 67.3 | 10.8 | 33.1 | 0 | 51.1 | 66 | 7 |
 
-## Verification
+## Verification recorded for #30
 
 Node 22.24.0 with npm ci, 186 passing tests, both TypeScript projects and the Vite production build. The final local unseeded smoke batches used a 15-level cap, unrestricted tiers, no rerolls and 120 swaps per encounter. The 25-run batch reached 15 in 22 runs, cleared it in 22 and lost three, mean level 14.44. The 100-run batch reached 15 in 98 runs, cleared it in 97 and lost three, mean 14.92. Neither had a timeout or error. These are separate from the seeded data above.
 

@@ -1,12 +1,39 @@
 # Red Rock Showdown
 
-**TL;DR** A Wild West match-3 roguelike with 100 levels, three hero slots, gold-powered draft rerolls and 42 cards shared by heroes and outlaws across four ability colors.
+A Wild West match-3 roguelike with 100 levels, three hero power slots, gold rerolls and 42 cards shared by heroes and outlaws. **Red Rock Showdown** is the repository and install manifest name. **Red Rock Redemption** is the HTML title and the name used by the Pi harness. The harness uses the `deadeye_*` tool identifiers.
+
+## Install and play offline
+
+Open [Red Rock Showdown](https://reynish.github.io/red-rock-showdown/) online and leave it open for the first download. Use **Install app** in a supported browser or **Share → Add to Home Screen** in Safari on iPhone. Open the installed app online once too, as it may have separate storage.
+
+New installs request fullscreen on Android Chrome. On iPhone and iPad, the Home Screen app opens in standalone mode and the system status bar may remain visible. Existing Android installs can keep the previous display mode until Chrome updates the installed app. Browser tabs are unchanged.
+
+After setup, reopen the same address or app offline to resume your last saved turn or reset from Settings. Try an offline reload before travelling. Fonts may look different offline. Clearing site data removes saves and the offline copy. On an online reload or return to the tab, the browser checks for updates. Once the worker has cached and verified the entire build, it reopens controlled game tabs on that build. An incomplete download leaves the previous build playable.
+
+The production build generates `sw.js` from the finished files, including art for later levels. `npm test` checks the manifest and install requests against a temporary Vite build. The development server does not register the worker.
+
+## Local quick start
+
+Use Node 22 and run these commands from the checkout. Open the local URL Vite prints.
+
+```bash
+npm ci
+npm run dev
+```
+
+[Four-build presets](#try-the-four-builds-locally) · [How to play](#playing-a-run) · [Power catalog](#shared-powers) · [Lifecycle](#lifecycle-run--stage--match--turn) · [Developer commands](#development--build) · [Pi playtesting](#headless-agent-playtesting)
 
 ## Try the four builds locally
 
-Use Node 22 on this draft branch. Run **npm ci**, then **npm run dev** and open the local address Vite prints. Use a fresh browser profile or port to keep experimental v4 checkpoints separate from older local builds. The published game does not include this experiment.
+During an idle player turn, open **Settings → Playtest builds**. Choose a trio, tier and encounter, then press **Start**. Every preset starts at level 15 with 18 ATK, 180 HP and 1× power. The opponents below appear in wave order.
 
-On your turn, open **Settings → Playtest builds**. Choose a trio, tier and encounter, then press **Start**. All presets have 18 ATK, 180 HP, 1× power and level 15 opponents. Short has one Dust Outlaw, Pack has three outlaws, and Boss has El Diablo with two allies. Seed 30030 is the default. **New seed** increments it. For an equal comparison leave the seed, tier and encounter unchanged when switching builds. Different actions and random hits can diverge after the opening board.
+| Preset | Opponents |
+|---|---|
+| Short | Dust Outlaw |
+| Pack | Bounty Hunter, Rattler Bandit, Dust Outlaw |
+| Boss | El Diablo, Dynamite Kid, Rattler Bandit |
+
+Seed 30030 is the default. **New seed** increments it. To compare builds, hold seed, tier and encounter fixed. Different actions and random hits can diverge after the opening board.
 
 | Build | Starting trio | Gives up |
 |---|---|---|
@@ -15,21 +42,11 @@ On your turn, open **Settings → Playtest builds**. Choose a trio, tier and enc
 | Tactician | Deadeye, Guard, Weak | Area damage |
 | Demolitionist | Dynamite, Shield, Strength | Dedicated single-target shots |
 
-Replay from the result screen or switch via Settings. **Exit playtest** resumes the suspended campaign. Refresh returns to the ordinary checkpoint. The preset does not write a save, BEST, scores or analytics. To compare normal progression, stay in the campaign and draft after every fifth clear. Rotate starting builds between testers. Before showing scores, ask what they gave up, which trio they would pick again, which card they would swap and why. See [offline comparisons and screenshots](docs/four-build/README.md).
-
-## Install and play offline
-
-New installs request fullscreen on Android Chrome. On iPhone and iPad, the Home Screen app opens in standalone mode and the system status bar may remain visible. Existing Android installs can keep the previous display mode until Chrome updates the installed app. Browser tabs are unchanged.
-
-Open [Red Rock Showdown](https://reynish.github.io/red-rock-showdown/) online and leave it open for the first download. Use **Install app** in a supported browser or **Share → Add to Home Screen** in Safari on iPhone. Open the installed app online once too, as it may have separate storage.
-
-After setup, reopen the same address or app offline to resume your last saved turn or reset from Settings. Try an offline reload before travelling. Fonts may look different offline. Clearing site data removes saves and the offline copy. On an online reload or return to the tab, the browser checks for updates. Once the worker has cached and verified the entire build, it reopens controlled game tabs on that build. An incomplete download leaves the previous build playable.
-
-The production build generates `sw.js` from the finished files, including art for later levels. `npm test` checks the manifest and install requests against a temporary Vite build. The development server does not register the worker.
+The result screen offers **Rerun · same seed**, **Rerun · new seed**, **Change build** and **Exit playtest**. During a preset, use Settings to switch builds on an idle turn or exit. Exit restores the suspended campaign. Refreshing loads the campaign from its compatible checkpoint if it was successfully saved. Presets write no campaign checkpoint, BEST, finished score or analytics. Same-origin development builds can share the same release key. Use a separate browser profile or port to isolate saves when comparing builds. See the [#30 offline diagnostics and screenshots](docs/four-build/README.md).
 
 ## Bounty upgrades
 
-After every level except multiples of five, pick **one of three** distinct [upgrades](src/data/bounties.ts). Each pick changes one stat for the run. Repeated picks stack. The game then heals you using your updated maximum HP and bounty healing rate. Healing rounds to whole points and stops at full health.
+After clearing a level below the effective cap that is not a multiple of five, pick **one of three** distinct [upgrades](src/data/bounties.ts). Each pick changes one stat for the run. Repeated picks stack. The game then heals you using your updated maximum HP and bounty healing rate. Healing rounds to whole points and stops at full health.
 
 | Upgrade | Stat | Start | Per pick | Limit |
 |---|---|---:|---:|---|
@@ -44,13 +61,15 @@ Saloon Tonic leaves the pool at 100%. Hollow Points scales direct power damage, 
 
 Gold is a run wallet, not an ability color. Every `gold` tile cleared by the player — in matches, cascades and Red-blast captures — grants **1 gold**, capped at **25 gold per encounter**. Enemy clears and enemy Red-blast captures grant 0 gold. The per-encounter counter resets on level entry; the wallet persists for the run.
 
-At a power draft, **Reroll all three offers** discards the current screen and rolls three fresh distinct-color offers. Within one draft the price escalates **30 → 50 → 70 → 90 gold**, then stays at **90**. The price resets to 30 at the next power draft. Rerolling forfeits the previous screen without healing. The reroll button stays in view after a purchase. Holding Enter makes one purchase, and rapid taps in the same spot cannot select a new offer. When the next roll costs more than your balance, focus moves to the price explanation. The debit, reroll counter and exact replacement offers are validated and saved together in one synchronous step, so reloading or double input cannot duplicate a roll or charge for an unchanged or invalid screen.
+At a power draft, **Reroll all three offers** discards the current screen and rolls three fresh distinct-color offers. Within one draft the price escalates **30 → 50 → 70 → 90 gold**, then stays at **90**. The price resets to 30 at the next power draft. Rerolling forfeits the previous screen without healing. The reroll button stays in view after a purchase. Holding Enter makes one purchase, and rapid taps in the same spot cannot select a new offer. When the next roll costs more than your balance, focus moves to the price explanation. The debit, reroll counter and exact replacement offers are applied together in one synchronous step and saved when browser storage is writable. An unchanged or invalid screen leaves the wallet and offers intact.
 
 ## Power drafts
 
-Equip up to **three powers, one per color**, across four colors: Red (`dynamite`), Blue (`tonic`), Green (`cactus`) and Purple (`star`). You start with Red Tier I **Dynamite** (2×2 blast). Every fifth level from **5 through 95**, three cards of **three distinct colors** are offered. A matching color replaces its current power, even when you have empty slots, and asks for confirmation. Cancel to return to the same offers.
+Equip up to **three powers, one per color**, across four colors: Red (`dynamite`), Blue (`tonic`), Green (`cactus`) and Purple (`star`). You start with Red Tier I **Dynamite** (2×2 blast). After clearing a multiple of five below the effective cap (levels **5 through 95** in the full campaign), you get three offers of **three distinct colors**. A matching color replaces its current power, even when you have empty slots, and asks for confirmation. Cancel to return to the same offers.
 
-A new color fills the next open slot. With three powers equipped, the draft shows the offers, a paid reroll button and the option to **Keep** your loadout up front. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing** instead. With one starter and unchanged draft rewards, Keep first becomes available after **level 15** (previously level 20).
+A new color fills the next open slot. With a full tray, taking a fourth color opens a choice of which slot to replace. Selecting the slot confirms the swap. Cancel returns to the same screen. If a caller omits the slot, the engine picks the first eligible slot of the lowest equipped tier when several are legal. The Pi model chooses its replacement explicitly.
+
+A full tray also gives the **Keep** option alongside the offers and gold reroll. Taking a card heals **20%** of maximum HP. Keeping gives **+3 ATK and 35% healing**. Taking new colors at levels 5 and 10 fills the tray before the level 15 draft, where Keep can first appear. Matching replacements can delay it.
 
 Each offer independently rolls a tier first, then picks uniformly from eligible cards in that tier for its offered color. Already-equipped IDs and duplicate IDs or colors on the same screen are excluded. On reroll, discarded-screen IDs are excluded when possible, falling back to other unowned tiers and then relaxing prior-screen exclusions rather than charging for an invalid screen. Every color always has at least two unowned cards, so reduced pools still produce three distinct-color offers. These [odds](src/data/abilities.ts) stay fixed throughout the run.
 
@@ -64,36 +83,36 @@ The shared catalog has **42 cards** (14 abilities × three tiers), with no first
 
 ## Playing a Run
 
-Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. Match four or more tiles or intersect lines for another turn. Clear level 100 to win.
+Pick a target and swap adjacent tiles to match three. Skulls attack and colors charge powers automatically. A line of four or more or intersecting match lines can earn another turn for the acting side. Ordinary cascades can earn it too. When a cast creates new matches, `NEW_MATCHES` restarts the combo count and local extra-turn eligibility while preserving an already-pending extra turn. Clear level 100 to win.
 
-The hero combat HUD shows current and maximum HP over a proportional health bar, alongside active shield and statuses (Strength, Double Attack, Bleed, Weak, Regeneration and Guard). Weak appears immediately on the affected hero or selected enemy. The badge counts down after each affected turn, including extra turns, and clears on expiry. The accessible Stats label mirrors the hero’s badge. The stage banner updates your **gold wallet** immediately as you earn gold or buy a reroll. The wallet tooltip shows how much of the 25-gold allowance you’ve earned in the current encounter. During your turn, tap **Stats** or focus the vitals and press Enter or Space to see effective stats, statuses and gold. Press Escape or Close to return.
+The hero combat HUD shows current and maximum HP over a proportional health bar, alongside active shield and statuses (Strength, Double Attack, Bleed, Weak, Regeneration and Guard). Weak appears immediately on the affected hero or selected enemy. The badge counts down after each affected turn, including extra turns, and clears on expiry. The accessible Stats label mirrors the hero’s badge. The stage banner updates your **gold wallet** immediately as you earn gold or buy a reroll. The wallet tooltip shows how much of the 25-gold allowance you’ve earned in the current encounter. On an idle player turn, tap **Stats** or focus the vitals and press Enter or Space to see HP, ATK, power multiplier, shield, statuses, gold and bounty heal rate. Press Escape or Close to return.
 
-The three-slot tray shows each equipped power’s matching gem and charge count. A power fires automatically at full charge, once per cast wave, and keeps excess charge up to one below full. Matching unowned colors or Gold never charges your powers. Select an equipped power to see its calculated impact and the factors behind it. Dynamite captures charge equipped colors and pay player gold once without a bonus skull attack or extra turns. Refill cascades resolve normally. Blue focuses damage, Green heals or protects and Purple modifies hits. Skull hits show size and combo multipliers beside the hit when they apply. Enemy skulls use the living outlaws’ average ATK.
+The three-slot tray shows each equipped power’s matching gem and charge count. A power fires automatically at full charge, once per cast wave, and keeps excess charge up to one below full. Matching unowned colors or Gold never charges your powers. Select an equipped power to see its calculated impact and the factors behind it. Dynamite captures charge equipped colors and pay player gold once without a bonus skull attack or extra turns. Refill cascades resolve normally. Blue focuses damage, Green heals or protects and Purple modifies hits. Each simultaneous clear pools its matched skulls into one hit. Totals of 3, 4 and 5+ use 1×, 1.45× and 1.9× ATK, with a separate combo multiplier that adds 20 percentage points per cascade step after the first. The HUD shows applicable size and combo multipliers. Enemy volleys use the living outlaws’ average ATK and the first living outlaw’s caster statuses.
 
 ### Settings and high scores
 
-Open **Settings** with the gear at the top right to mute sound, toggle 2× speed or read the Field Guide. **Reset game** asks for confirmation before replacing your current run. Resetting keeps your high scores and best level. Mute and speed preferences are stored separately from the campaign.
+During combat, open **Settings** with the gear at the top right to mute sound, toggle 2× speed or read the Field Guide. **Reset game** asks for confirmation before replacing your current run. Resetting keeps your high scores and best level. Mute and speed preferences are stored separately from the campaign.
 
-The trophy at the top left opens **High scores**. This browser stores your ten highest levels reached on runs that ended in defeat or victory, with each end date and game version. Earlier records without a version show “unknown”. Ties show the newest first. The current run and abandoned runs stay off the list. The separate best-level record includes progress during a run. Older versions saved only that number, so dated scores begin with runs finished after this update.
+During combat, the trophy at the top left opens **High scores**. Writable browser storage keeps the ten highest levels reached in finished campaigns, including defeats, with the end date and game version. Ties sort newest first. Unversioned records show “unknown”. Current, abandoned and preset runs are excluded. The separate **BEST** record updates only on reaching a strictly higher level, keeps the release that earned it, and includes progress in unfinished runs. The stage banner tooltip shows the current level and BEST, and the defeat dialog shows both.
 
 ### Resuming a run
 
-The game saves version 4 checkpoints in this browser’s local storage at the start of each player turn, including extra turns. If you refresh or leave during a swap, cascade or enemy move, reopening the game returns you to the last playable turn. Pending bounty and power drafts save the exact offers, gold wallet, encounter gold counter and draft reroll counter, along with active duel statuses. Earlier saves start a fresh run.
+With writable local storage, the game saves version 4 checkpoints at the start of each player turn, including extra turns. If you refresh or leave during a swap, cascade or enemy move, reopening the game returns you to the last saved playable turn. Pending bounty and power drafts save the exact offers, wallet, encounter gold counter and draft reroll counter. Active duel effects persist in combat saves. Encounter settlement clears them before refreshing the HUD or showing rewards, so draft saves contain no active duel effects.
 
 Every checkpoint includes a schema number (`version`) and a separate release string (`gameVersion`). Both must match to resume. Each release uses its own local storage key so older tabs cannot replace or delete a newer run. Where Web Locks are available, tabs boot one at a time during an update. Boot imports a compatible save from the former shared key when the release key is absent. An update to a different release, a missing version or an invalid checkpoint starts a new level 1 run. BEST and completed scores survive updates. A higher BEST records the release that earned it. Ties and lower levels preserve its origin.
 
-A “Previous game restored” notice shows the level when you return. Confirming a reset replaces the save. Victory and defeat clear it. Your best level and high scores stay separate and are preserved across releases. Saves stay on this device and browser profile. Clearing site data removes them, and blocking site storage prevents autosaving.
+A “Previous game restored” notice shows the level when you return. Confirming a reset replaces the save. Victory and defeat clear it. Your best level and high scores stay separate and are preserved across releases. Saves stay on this device and browser profile. Clearing site data removes them. Reload recovery requires writable browser storage when the checkpoint is made and readable storage when it is restored.
 
 ## Lifecycle: run > stage > match > turn
 
 Gameplay is nested in four levels, from the whole campaign down to a single swap. The `GameState` singleton in [state.ts](src/engine/state.ts) is the only durable model. Each level has a pure transition module that reads current facts and returns ordered state writes and effects; [combat.ts](src/engine/combat.ts) applies those operations and awaits animations, audio, storage and timers for both browser and headless play.
 
-- **Run** ([run.ts](src/engine/run.ts)) — `active` (combat or draft) or ended (`victory` / `defeat`). `bootGame()` always dispatches `BOOT`: a validated checkpoint for this schema and release resumes at player-ready combat or the pending draft. A missing or invalid save (`BOOT(null)`) starts a fresh run at level 1. Reset requires idle combat plus confirmation (`CONFIRM_RESET`), and Play Again requires an ended run; both abandon or replace the run without scoring, as does `NEW_RUN`. Only uncapped defeats and uncapped level 100 clears record a high score and one analytics event. Lower caps end in an immediate cap clear without a draft or score.
-- **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Winning levels 1–4 of a stage opens a bounty draft; winning level 5 expires shields and unused statuses before HUD refresh and opens a power draft with three distinct unowned offers and a reset reroll counter. Bounty picks apply first, then heal from updated max HP and rate; power picks validate matching-color replacement, open-slot append, or lowest-tier default, keep requires three cards (+35% HP, +3 ATK), and cancelling replacement keeps the same offers (`CANCEL_REPLACEMENT`). `REROLL_POWER` requires `power_draft`, sufficient gold and a changed valid offer screen, then atomically debits gold, increments the draft reroll counter, replaces the offers and saves.
+- **Run** ([run.ts](src/engine/run.ts)) — `active` (combat or draft) or ended (`victory` / `defeat`). `bootGame()` always dispatches `BOOT`: a validated checkpoint for this schema and release resumes at player-ready combat or the pending draft. A missing or invalid save (`BOOT(null)`) starts a fresh run at level 1. Reset requires idle combat plus confirmation (`CONFIRM_RESET`), and Play Again requires an ended run; both abandon or replace the run without scoring, as does `NEW_RUN`. Uncapped defeats and uncapped level 100 clears record a high score when storage is writable and queue an analytics event on eligible web clients. Lower caps end in an immediate cap clear without a draft or score.
+- **Stage** ([stage.ts](src/engine/stage.ts)) — five consecutive levels (`ceil(encounter / 5)`, stages 1–20). Below the effective cap, winning steps 1–4 opens a bounty draft and winning step 5 opens a power draft with three distinct unowned offers and a reset reroll counter. At every encounter entry and on either outcome, shields and unused statuses expire before the next HUD refresh or reward. At the cap, a clear ends the run without offers. Bounty picks apply first, then heal from updated max HP and rate; power picks validate matching-color replacement, open-slot append, or lowest-tier default, keep requires three cards (+35% HP, +3 ATK), and cancelling replacement keeps the same offers (`CANCEL_REPLACEMENT`). `REROLL_POWER` requires `power_draft`, sufficient gold and a changed valid offer screen, then atomically debits gold, increments the draft reroll counter, replaces the offers and saves.
 - **Match** ([match.ts](src/engine/match.ts)) — one encounter (`fighting` while `phase === 'combat'`). Stage entry clears shields and unused statuses (`CLEAR_DUEL_EFFECTS`) and match entry resets hero shield and charge, the per-encounter gold counter, offers, selection, extra-turn flag, side and AP while carrying hero HP, level, wallet and loadout. Each check returns `continue`, `won` (all enemies dead), or `lost` (hero HP ≤ 0, which wins priority on simultaneous KO); noncombat phases stop resolution without re-emitting outcomes. Both browser HUD clicks and headless calls use `TARGET`, which requires combat and a living enemy, works while busy, preserves focus and select sound, and never saves.
 - **Turn** ([turn.ts](src/engine/turn.ts)) — one side's swap and resolution: `player_ready` → `swap_animating` → `clearing` → `casting` → `handoff` → `enemy_thinking` (with `stopped` on match end). `combat.ts` holds the live `TurnState` and a runtime resolution epoch. Only an idle player in combat can swap, and `SWAP`/`MOVE` require integer in-bounds orthogonally adjacent cells; invalid swaps reverse and unlock without spending a turn, running AI or saving. Each clear updates combo and 4+/intersection extra-turn eligibility, applies skulls, awards player gold (capped at 25/encounter), charges equipped cards of the active side, refills and checks the match. Casting fires ready waves (each card at most once per pass, with blast-captured tiles charging the active side before the next pass), emits realized-effect events (`effects.ts`), and re-enters `clearing` with fresh local combo and extra-turn eligibility if a power or blast refill creates new matches (retaining `pendingExtraTurn`). Settling ticks Weak once on the acting side. It consumes either extra source to keep the side and raise AP up to 4 (a capped streak indicator, still written at saturation), or switches sides and sets AP to 1. Regeneration then ticks on the side about to move. Dead boards reshuffle without changing sides; enemy turns stay locked and awaited until control returns to `player_ready`, which unlocks and checkpoints. Boot, encounter entry, preset start or exit, reset and replay reset turn authority to `player_ready` and invalidate the epoch so any suspended async chain stops after its current wait without mutating the new run.
 
-Campaign checkpoints (version 4 on disk) validate armed effects against the source card and the caster’s attainable multiplier. A saved Weak above 100% from an earlier same-release build restores at 100% if its original product was valid. Checkpoints are written on match entry, settled player control (including extras), pending drafts and confirmed rerolls. Reloading mid-resolution resumes the last settled checkpoint.
+Campaign checkpoints (version 4 on disk) validate armed effects against the source card and the caster’s attainable multiplier. A saved Weak above 100% from an earlier same-release build restores at 100% if its original product was valid. Checkpoints are written on match entry, settled player control (including extras), pending drafts and confirmed rerolls. With a valid stored checkpoint, reloading mid-resolution resumes the last settled checkpoint.
 
 ### Run state diagram
 
@@ -235,13 +254,21 @@ stateDiagram-v2
 
 At wave start each ready card spends charge. Cards execute in tray order, at most once per pass. A lethal early hit cancels later executions in the wave. Captures can ready another card for the next pass. A card keeps overflow up to cost minus one when spent. Leftover shields, unspent buffs and debuffs expire at encounter end.
 
-Hollow Points scales direct damage, healing, shields and Purple potency. Guard stays fixed. Keep each Red or Blue hit fractional through modifiers, including summed blast damage per foe. Round max-HP effects once per activation. Strength and Bleed multiply the hit, followed by Weak, Guard, rounding and shield. Deadeye skips shield only. Recasting refreshes a status. Strength affects all primary hits of a chain or blast. A repeat can spend another Bleed or Guard charge but cannot repeat captures or trigger itself. On an area attack it targets the first survivor in wave order. For a chain it attempts only the first hit, so a lethal opening hit spends the repeat. Enemy skull damage uses the living team's average ATK with the first living outlaw as caster.
+Hollow Points scales direct power damage, healing, shields and Purple potency. Guard, base skull damage, reward heals and gem costs stay fixed. Strength, Bleed and Weak can still modify skull hits. Keep each Red or Blue hit fractional through modifiers, including summed blast damage per foe. Round max-HP effects once per activation. Strength and Bleed multiply the hit, followed by Weak, Guard, rounding and shield. A positive raw hit rounds to at least 1 before shield. Full Weak reduces the hit to zero and still spends applicable Guard and Bleed charges. Deadeye skips shield only. Recasting Guard keeps the larger reduction and the larger remaining hit count. Other armed statuses overwrite their previous values, and shield pools stack. Strength affects all primary hits of a chain or blast. A repeat can spend another Bleed or Guard charge but cannot repeat captures or trigger itself. On an area attack it targets the first survivor in wave order. For a chain it attempts only the first hit, so a lethal opening hit spends the repeat. Enemy skull damage uses the living team's average ATK with the first living outlaw as caster.
 
 Dynamite breaks skull ties in reading order. Skull Explosion consumes skulls in reading order. Chain Reaction draws uniformly before every hit. Regeneration ticks at the start of each own turn including extras. It scales the healing fraction by power at cast time, then multiplies by maximum HP and rounds each tick to the nearest whole HP (minimum 1). Weak reduces only the marked actor’s damage, up to 100% (zero damage). It expires after two affected-side turns, including extra turns. A pack skull volley uses the first living outlaw’s statuses even when another outlaw is focused. Marking a later outlaw affects its own powers and only affects volleys once it leads the pack.
 
 ### Direct effects, costs and theoretical scores
 
-[Scoring](playtest/ability-score.ts) uses 50 × useful HP divided by cost at 18 ATK and 180 HP. The last column shows Short, Pack, Boss and the rounded mean of unrounded scores. These are estimates from [issue 30](https://github.com/reynish/red-rock-showdown/issues/30), separate from observed encounters.
+[Scoring](playtest/ability-score.ts) uses 50 × useful HP divided by cost at 18 ATK and 180 HP. The last column shows Short, Pack, Boss and the rounded mean of unrounded scores. These are theoretical estimates from [issue 30](https://github.com/reynish/red-rock-showdown/issues/30) at 1× power. The Boss model has one opponent; the Boss preset has three.
+
+| Scenario | Opponents | Turns left | Outgoing hit | Incoming hit | Missing HP |
+|---|---:|---:|---:|---:|---:|
+| Short | 1 | 1 | 16 | 14 | 18 |
+| Pack | 3 | 2 | 18 | 16 | 45 |
+| Boss | 1 | 3 | 26 | 24 | 63 |
+
+The model assumes one-third of each Dynamite window is skulls, enough skulls to reach Skull Explosion’s cap, and 40% of High Noon shots hitting below half HP. It counts expected extra damage, prevented HP loss and healing, bounded by the modeled turns or missing HP where applicable. It leaves out capture tempo, charge availability and interactions between cards. Scores are diagnostic only.
 
 | Card and tier | Gems | Base effect | Scores |
 |---|---:|---|---|
@@ -292,9 +319,9 @@ Dynamite breaks skull ties in reading order. Skull Explosion consumes skulls in 
 
 Levels 1–5 feature Dust Drifter (68 HP / 10 ATK), Cattle Rustler (82 / 11) and Saloon Brawler (112 / 13). These base stats scale from level one. All three rely on skulls alone. A Drifter also joins the level 6 wave.
 
-Both sides equip cards from the same 42-card catalog. Each card uses the same cost, overflow and direct effect on either side. Every living outlaw charges every matching card from each enemy clear or enemy Red-blast capture, even when two outlaws have the same card. The enemy AI scores the charge and ready effects for each of them, avoiding full-HP heals.
+Both sides equip cards from the same 42-card catalog. Each card uses the same cost, overflow and direct effect on either side. Every living outlaw charges every matching card from each enemy clear or enemy Red-blast capture, even when two outlaws have the same card. The enemy AI scores charge and ready effects for each living outlaw and downweights ready heals at 70% HP or higher.
 
-Only the hero receives bounties and gold. Enemies use a 1× power multiplier. Each loadout below upgrades to the next tier at the indicated level.
+Only the hero receives bounties and gold. Enemies use a 1× power multiplier. Single- and multi-color loadouts coexist in a wave. Canyon Brute adds Shield at Tier II. Each row upgrades at the indicated level.
 
 | First level | Enemy | Base HP / ATK | Powers | Tier II | Tier III |
 |---:|---|---:|---|---:|---:|
@@ -305,7 +332,7 @@ Only the hero receives bounties and gold. Enemies use a 1× power multiplier. Ea
 | 11 | Bounty Hunter | 114 / 14 | Strength and Shield | 21 | 61 |
 | 15 | El Diablo | 265 / 18 | Dynamite and Strength | 20 | 60 |
 
-[Enemy waves and scaling](src/data/enemies.ts) use fixed lineups through level 15. From level 16, four three-enemy squads rotate by level. Every fifth level substitutes El Diablo with two allies, alternating Brute/Hunter and Hunter/Dynamite Kid starting at level 20.
+[Enemy waves and scaling](src/data/enemies.ts) use fixed lineups through level 15, ending with El Diablo, Dynamite Kid and Rattler Bandit. From level 16, four three-enemy squads rotate by level. Every fifth level substitutes El Diablo with two allies, alternating Brute/Hunter and Hunter/Dynamite Kid starting at level 20.
 
 | Level | HP multiplier | ATK multiplier |
 |---:|---:|---:|
@@ -322,10 +349,6 @@ Interpolate each multiplier linearly between rows. Multiply base HP and ATK befo
 
 See [combat resolution](src/engine/combat.ts) for turn and reward timing and [actions](src/engine/actions.ts) for damage, shield and blast handling.
 
-## Difficulty goals
-
-An average level of 25 was the historical target for the endless game. Track the current campaign by milestones instead. Players add powers after levels 5 and 10, fill their third slot and unlock Keep after level 15, replace or keep from level 20 onward, and face increasingly strong waves through level 100. Report reaching a milestone separately from clearing it. Only a level 100 clear is victory.
-
 ## Web score distribution
 
 The production [GitHub Pages game](https://reynish.github.io/red-rock-showdown/) uses the existing Google Tag Manager container `GTM-TRRKX62P`. The [web integration](src/ui/analytics.ts) queues one [GA4 `post_score` event](https://developers.google.com/analytics/devguides/collection/ga4/reference/events#post_score) through the existing Google tag in `window.dataLayer` on defeat or victory. A `game_open` event also records each page startup. Both events include the running version and, when available, the highest completed score stored on this browser.
@@ -338,7 +361,7 @@ The production [GitHub Pages game](https://reynish.github.io/red-rock-showdown/)
 | `score` | Number | Final level reached in this run, 1–100, independent of the BEST record |
 | `run_outcome` | String | `defeat` or `victory`. Both can have score 100 |
 
-Restarting before the end, closing the page and intermediate rewards do not post scores. Local development, other hosts, automated browsers, native wrappers and headless Pi runs are excluded. If the Pages URL changes, update the origin and path check. Tag Manager controls consent and delivery. The game does not override consent or retry blocked events.
+The game records the finished score locally before queuing the event when storage is writable. Restarting before the end, closing the page and intermediate rewards do not post scores. Local development, other hosts, automated browsers, native wrappers and headless Pi runs are excluded. If the Pages URL changes, update the origin and path check. Tag Manager controls consent and delivery. The game does not override consent or retry blocked events.
 
 The game targets the existing GA4 destination `G-80ZRS73GD6` via `gtag` and `send_to`. Do not add a second GA4 event tag or another loader for this event.
 
@@ -354,8 +377,8 @@ src/
 ├── audio/sound-fx.ts        # Synthesized Web Audio SFX engine (headless-safe)
 ├── data/                    # 42 Tier I-III four-role abilities, 100 levels of enemy waves, bounty rewards
 ├── engine/                  # GameState, release-scoped v4 checkpoints, lifecycle machines, effects bus, combat, board, AI
-├── graphics/                # SVG canyon backdrop, hero sprite, 9 outlaw palettes, tile art
-├── styles/main.css          # Tailwind CSS v4 + western weathered-wood & comic styling
+├── graphics/                # Filtered WebP sprites, power icons and inline SVG tile art
+├── styles/main.css          # Tailwind CSS v4, WebP canyon backdrop and western styling
 ├── ui/                      # DOM-guarded 5-pip HUD + gold wallet, board input, FX animations, draft/reroll modals
 ├── types.ts                 # Shared TypeScript interfaces, statuses & campaign progression constants
 └── main.ts                  # Browser bootstrap
@@ -371,33 +394,34 @@ playtest/
 npm ci
 npm run dev           # Start local Vite dev server
 npm run build         # Type-check game and playtests, then bundle to dist/
-npm run playtest:check # Type-check the headless playtest harness
-npm test  # Check 42-card parity, capture-charge blasts, gold rerolls, v4 checkpoints, progression and scores
+npm run playtest:check # Type-check src and playtest (the .pi extension is outside this project)
+npm test              # Run the automated regression suites
 npm run smoke         # CI heuristic batches (25 and 100 runs capped at level 15)
 node --import tsx playtest/redesign-diagnostics.ts # Seeded scoring, boss fights, progression and reroll comparisons
+node --import tsx playtest/four-build-diagnostics.ts presets 30 # Seeded preset diagnostics
 npm run preview       # Preview production build locally
 ```
 
-The [diagnostic methods and results](docs/ability-redesign-assumptions.md#ability-diagnostics) separate isolated fights from campaigns that resume from the same level 10 draft. Append `solo`, `pack`, `progression` or `economy` to the diagnostics command to run one section. The economy section tracks clears at 15 and 25 in the same campaigns. Invalid and censored outcomes are excluded from paired clear estimates.
+The [historical #28/#29 diagnostic methods and results](docs/ability-redesign-assumptions.md#ability-diagnostics) separate isolated fights from campaigns that resume from the same level 10 draft. Append `solo`, `pack`, `progression` or `economy` to the diagnostics command to run one section. The economy section tracks clears at 15 and 25 in the same campaigns. Invalid and censored outcomes are excluded from paired clear estimates. The four-build CLI also accepts `campaign`, `solo` or `fixtures` in place of `presets`. Run a single suite with `node --import tsx --test playtest/analytics.test.ts`. These offline diagnostics are separate from presets played in the browser and model-driven Pi campaigns.
 
 ### Orca worktrees
 
-The `orca.yaml` setup installs dependencies with `npm ci`, then copies `.env` and `.env.*` files from the primary checkout into matching relative paths in each new worktree. It skips `.git` and `node_modules`, preserves files already present in the worktree, and finishes before agent startup.
+The `orca.yaml` setup runs `npm ci` and waits for setup to finish before agent startup. Credentials are managed separately under the Pi protocol.
 
 Set **Settings → Repository → Command source & orca.yaml** to **orca.yaml only** or **Run both** so Orca uses this setup hook.
 
 ## Headless Agent Playtesting
 
-Use the [Pi playtest guide](playtest/README.md) for every playtest. DeepSeek Flash (`deepseek/deepseek-flash`) is the default. An explicitly requested comparison can select another model. The selected model makes every decision through the project extension, including targets and drafts. Automated simulations and unit tests do not count as playtests.
+Model-driven playtests default to the **$0** OpenRouter Decisions route with `perplexity/pplx-decider-flash-v1.3:free` pinned to Perplexity. Follow the [Pi playtest guide](playtest/README.md) for route verification and the `npm run playtest:decisions` command. Stop if the credentials, quota, zero price or provider lock cannot be verified. The route permits neither chat nor paid fallback or model substitution. Paid alternatives, including direct DeepSeek Flash, require separate explicit approval of the model and route, campaign count, cap, total and per-campaign spend limits, and review gates. Approved paid runs require an external hard spending stop. The project extension makes no dollar guarantees.
 
-Use a fresh Pi process with `DEADEYE_SINGLE_CAMPAIGN=1` per campaign to prevent accidental resets. Set the requested run count and level cap explicitly. Verify the actual provider, model and tool calls before expanding a run. Report errors, usage and costs alongside completed outcomes. Clearing a lower test cap is an early cap clear. Only clearing level 100 wins the campaign.
+Use a fresh isolated Pi process with `DEADEYE_SINGLE_CAMPAIGN=1` for each campaign. Set the campaign count and level cap explicitly. The selected model chooses each move, target, draft, slot replacement, Keep and gold reroll from the current observation through `deadeye_new_run` and `deadeye_act`. Verify the effective route and tool calls on the first campaign before expanding, and count that campaign toward the total. Report attempts, completed outcomes, errors, usage and spend. Distinguish reaching a level from clearing it. A lower-cap clear is a test outcome, and only a level 100 clear is victory.
 
 ## CI and Pages releases
 
-GitHub Actions runs `npm ci`, `npm test`, `npm run smoke` and `npm run build` on pull requests, main pushes and manual runs. The job summary shows separate 25- and 100-game heuristic batches with unrestricted tiers and a level 15 cap. Review cap clear rates and average levels for balance changes. Errors and timeouts fail CI. Random win rates have no pass threshold.
+GitHub Actions runs `npm ci`, `npm test`, `npm run smoke` and `npm run build` on pull requests, main pushes and manual runs. The job summary shows separate 25- and 100-game heuristic batches with unrestricted tiers and a level 15 cap. Review completed denominators, variance and 120-player-swap truncations alongside clear rates and mean level. Stalls and the ten-minute smoke-step timeout fail CI. Random win rates have no pass threshold.
 
 Only a successful main build can upload the Pages artifact. Deployments run one at a time and skip outdated commits. To retry, rerun the workflow on the current main commit.
 
-Vite supplies the same build version to `meta[name="game-version"]`, the Field Guide, checkpoints, score records and analytics. Local and PR builds append `-dev` to the package version. To verify a release locally, run `RELEASE_BUILD=true npm run build` in a full checkout and inspect the meta tag in `dist/index.html`.
+Vite supplies the same build version to `meta[name="game-version"]`, the Field Guide, checkpoints, score records and analytics. Local and PR builds append `-dev` to the package version. To verify a release locally, run `RELEASE_BUILD=true npm run build` twice in a full-history checkout. Compare the meta tag in `dist/index.html` and the Field Guide with package major.minor and `git rev-list --count HEAD` each time.
 
 Releases use package.json major and minor plus the number of commits reachable from HEAD as the patch. The same commit always produces the same version. Merges can skip numbers. Keep main history intact and only advance major/minor. No version commits or tags are needed.
