@@ -32,15 +32,16 @@
     "labels": [
       "baseline",
       "historical:6140398",
-      "calibration-input"
+      "calibration-input",
+      "stale"
     ],
-    "stale": false,
+    "stale": true,
     "nMin": 20,
     "nMax": 40
   },
   "engine": {
     "file": "src/data/enemies.ts",
-    "tablesSha256": "750e12104b03b3ea23b358196980996113c9024f6afae010ff9ef8ed5f112a79"
+    "tablesSha256": "31826c3bba26b2faa2aa431971aa455ef347741a4153052123221908374404d9"
   },
   "readmeAnchors": [
     "6140398",

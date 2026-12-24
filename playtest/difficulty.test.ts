@@ -36,8 +36,8 @@ test('introductory enemies use reduced stats and standard power costs', () => {
 test('boss stats come from the measured per-level multiplier tables', () => {
   for (const [level, hp, atk] of [
     [20, 227, 13],
-    [50, 474, 32],
-    [60, 598, 31],
+    [50, 474, 30],
+    [60, 598, 30],
     [100, 1173, 36],
   ]) {
     const boss = makeEnemy('boss', level);
@@ -74,7 +74,9 @@ test('pinned group stats match the measured curve at checkpoint levels', () => {
     [30, 581, 49],
     [33, 501, 52],
     [35, 634, 55],
-    [60, 1167, 79],
+    [40, 765, 63],
+    [50, 925, 76],
+    [60, 1167, 78],
     [100, 2289, 92],
   ] as const) {
     const wave = getEncounterWave(level).map(key => makeEnemy(key, level));
@@ -83,6 +85,16 @@ test('pinned group stats match the measured curve at checkpoint levels', () => {
       [hp, atk],
       `Group stats at level ${level}`,
     );
+  }
+});
+
+test('consecutive-level group ATK ratios stay within [0.84, 1.19] across the midgame softening band', () => {
+  let prevAtk = getEncounterWave(20).reduce((sum, key) => sum + makeEnemy(key, 20).atk, 0);
+  for (let level = 21; level <= GAME_LEVEL_CAP; level++) {
+    const atk = getEncounterWave(level).reduce((sum, key) => sum + makeEnemy(key, level).atk, 0);
+    const ratio = atk / prevAtk;
+    assert.ok(ratio >= 0.84 && ratio <= 1.19, `Level ${level} group ATK ratio ${ratio} within [0.84, 1.19]`);
+    prevAtk = atk;
   }
 });
 

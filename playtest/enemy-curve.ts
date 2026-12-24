@@ -41,6 +41,23 @@ const RETIRED_ANCHORS: [level: number, hp: number, atk: number][] = [
   [100, 4.0, 2.0],
 ];
 
+export const MIDGAME = {
+  startLevel: 35,
+  fullLevel: 41,
+  holdUntilLevel: 55,
+  endLevel: 61,
+  maxReduction: 0.08,
+} as const;
+
+export function midgameAtkReduction(level: number): number {
+  if (level <= MIDGAME.startLevel || level >= MIDGAME.endLevel) return 0;
+  if (level < MIDGAME.fullLevel) {
+    return (MIDGAME.maxReduction * (level - MIDGAME.startLevel)) / (MIDGAME.fullLevel - MIDGAME.startLevel);
+  }
+  if (level <= MIDGAME.holdUntilLevel) return MIDGAME.maxReduction;
+  return (MIDGAME.maxReduction * (MIDGAME.endLevel - level)) / (MIDGAME.endLevel - MIDGAME.holdUntilLevel);
+}
+
 const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
 const round3 = (value: number) => (Math.sign(value) * Math.round(Math.abs(value) * 1000 + 1e-9)) / 1000;
 
@@ -120,11 +137,15 @@ export function generateEnemyCurve(measurements: CurveMeasurement[]): { hp: numb
   }
 
   const limitedRatio = stepLimit(targetRatio, 0.9, 1.12, 6);
+  // Midgame softening after the full pipeline: the 858ff48 free replay went 0/40 with
+  // deaths concentrated at L41-50 (15/27 entrants, ~17 HP/fight bounty shortfall).
+  // Evidence: /home/alex/playtest-858ff48/offline/REPORT.md
   const atk = limitedRatio.map((ratio, i) => {
     const l = i + 1;
     const u = l <= 20 ? 0 : Math.min(1, (l - 20) / 25);
     const oldAtk = retiredMult(l, 2);
-    return round3(oldAtk + u * (ratio - oldAtk));
+    const baseAtkMult = round3(oldAtk + u * (ratio - oldAtk));
+    return round3(baseAtkMult * (1 - midgameAtkReduction(l)));
   });
 
   return { hp, atk };

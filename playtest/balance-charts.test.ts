@@ -41,7 +41,7 @@ test('balance charts carry provenance footers from manifest labels and tested bu
   const expectedFooter = chartProvenanceFooter(provenance);
   assert.equal(
     expectedFooter,
-    'Observed overlays: baseline | tested 61403982d615e77e278a16bc0c29a0e2bc29cde3 | run 2026-12-22 | historical',
+    'Observed overlays: baseline | tested 61403982d615e77e278a16bc0c29a0e2bc29cde3 | run 2026-12-22 | stale',
   );
   const charts = renderBalanceCharts(measurements, provenance);
   for (const name of EXPECTED_FILES) {
