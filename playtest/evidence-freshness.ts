@@ -51,6 +51,56 @@ function provenanceFromManifest(m: Record<string, unknown> | null): ChartProvena
   };
 }
 
+function validateRecordShape(rec: Record<string, unknown>, label: string, problems: string[]): void {
+  for (const key of [
+    'file', 'sha256', 'source', 'runDateNote',
+    'decisionModel', 'seeds', 'settings', 'sampleSizes', 'scope',
+  ] as const) {
+    if (!isNonEmptyString(rec[key])) problems.push(`${label}.${key} must be a non-empty string`);
+  }
+  if (!isStrictCalendarDate(rec.runDate)) {
+    problems.push(`${label}.runDate must be a valid YYYY-MM-DD date string (e.g. 2026-12-22, not "?")`);
+  }
+  if (!isNonEmptyString(rec.baseSha) || !/^[0-9a-f]{40}$/i.test(rec.baseSha)) {
+    problems.push(`${label}.baseSha must be a 40-hex string`);
+  }
+  if (!isNonEmptyString(rec.testedSha) || !/^[0-9a-f]{40}$/i.test(rec.testedSha)) {
+    problems.push(`${label}.testedSha must be a 40-hex string`);
+  }
+  for (const key of ['campaigns', 'victories', 'medianLevel'] as const) {
+    if (!isPositiveInteger(rec[key])) {
+      problems.push(`${label}.${key} must be a positive integer`);
+    }
+  }
+  if (isPositiveInteger(rec.campaigns) && isPositiveInteger(rec.victories) && rec.victories > rec.campaigns) {
+    problems.push(`${label}.victories (${rec.victories}) must be <= campaigns (${rec.campaigns})`);
+  }
+  if (isPositiveInteger(rec.medianLevel) && rec.medianLevel > 100) {
+    problems.push(`${label}.medianLevel (${rec.medianLevel}) must be <= 100`);
+  }
+  for (const key of ['failures', 'truncations'] as const) {
+    if (!isFiniteNumber(rec[key]) || (rec[key] as number) < 0) {
+      problems.push(`${label}.${key} must be a non-negative finite number`);
+    }
+  }
+  if (!Array.isArray(rec.labels) || !rec.labels.every(l => typeof l === 'string') || rec.labels.length === 0) {
+    problems.push(`${label}.labels must be a non-empty array of strings`);
+  }
+  if (typeof rec.stale !== 'boolean') problems.push(`${label}.stale must be a boolean`);
+  if (!Number.isInteger(rec.nMin) || (rec.nMin as number) < 1) {
+    problems.push(`${label}.nMin must be an integer >= 1`);
+  }
+  if (!Number.isInteger(rec.nMax) || (rec.nMax as number) < 1) {
+    problems.push(`${label}.nMax must be an integer >= 1`);
+  }
+  if (isPositiveInteger(rec.campaigns) && typeof rec.nMax === 'number' && rec.nMax > rec.campaigns) {
+    problems.push(`${label}.nMax (${rec.nMax}) must be <= campaigns (${rec.campaigns})`);
+  }
+  if (rec.encounters !== undefined && (!Number.isInteger(rec.encounters) || (rec.encounters as number) < 0)) {
+    problems.push(`${label}.encounters must be a non-negative integer when present`);
+  }
+}
+
 export function verifyEvidence(input: EvidenceInput): string[] {
   const problems: string[] = [];
   const root = isRecord(input.manifest) ? input.manifest : null;
@@ -84,50 +134,19 @@ export function verifyEvidence(input: EvidenceInput): string[] {
     anchors.push(...root.readmeAnchors);
   }
 
-  if (m) {
-    for (const key of [
-      'file', 'sha256', 'source', 'runDateNote',
-      'decisionModel', 'seeds', 'settings', 'sampleSizes', 'scope',
-    ] as const) {
-      if (!isNonEmptyString(m[key])) problems.push(`manifest.measurements.${key} must be a non-empty string`);
-    }
-    if (!isStrictCalendarDate(m.runDate)) {
-      problems.push('manifest.measurements.runDate must be a valid YYYY-MM-DD date string (e.g. 2026-12-22, not "?")');
-    }
-    if (!isNonEmptyString(m.baseSha) || !/^[0-9a-f]{40}$/i.test(m.baseSha)) {
-      problems.push('manifest.measurements.baseSha must be a 40-hex string');
-    }
-    if (!isNonEmptyString(m.testedSha) || !/^[0-9a-f]{40}$/i.test(m.testedSha)) {
-      problems.push('manifest.measurements.testedSha must be a 40-hex string');
-    }
-    for (const key of ['campaigns', 'victories', 'medianLevel'] as const) {
-      if (!isPositiveInteger(m[key])) {
-        problems.push(`manifest.measurements.${key} must be a positive integer`);
-      }
-    }
-    if (isPositiveInteger(m.campaigns) && isPositiveInteger(m.victories) && m.victories > m.campaigns) {
-      problems.push(`manifest.measurements.victories (${m.victories}) must be <= campaigns (${m.campaigns})`);
-    }
-    if (isPositiveInteger(m.medianLevel) && m.medianLevel > 100) {
-      problems.push(`manifest.measurements.medianLevel (${m.medianLevel}) must be <= 100`);
-    }
-    for (const key of ['failures', 'truncations'] as const) {
-      if (!isFiniteNumber(m[key]) || (m[key] as number) < 0) {
-        problems.push(`manifest.measurements.${key} must be a non-negative finite number`);
-      }
-    }
-    if (!Array.isArray(m.labels) || !m.labels.every(l => typeof l === 'string') || m.labels.length === 0) {
-      problems.push('manifest.measurements.labels must be a non-empty array of strings');
-    }
-    if (typeof m.stale !== 'boolean') problems.push('manifest.measurements.stale must be a boolean');
-    if (!Number.isInteger(m.nMin) || (m.nMin as number) < 1) {
-      problems.push('manifest.measurements.nMin must be an integer >= 1');
-    }
-    if (!Number.isInteger(m.nMax) || (m.nMax as number) < 1) {
-      problems.push('manifest.measurements.nMax must be an integer >= 1');
-    }
-    if (isPositiveInteger(m.campaigns) && typeof m.nMax === 'number' && m.nMax > m.campaigns) {
-      problems.push(`manifest.measurements.nMax (${m.nMax}) must be <= campaigns (${m.campaigns})`);
+  if (m) validateRecordShape(m, 'manifest.measurements', problems);
+
+  if (root && root.predecessors !== undefined) {
+    if (!Array.isArray(root.predecessors)) {
+      problems.push('manifest.predecessors must be an array when present');
+    } else {
+      root.predecessors.forEach((entry, i) => {
+        if (!isRecord(entry)) {
+          problems.push(`manifest.predecessors[${i}] must be an object`);
+        } else {
+          validateRecordShape(entry, `manifest.predecessors[${i}]`, problems);
+        }
+      });
     }
   }
 
@@ -195,6 +214,11 @@ export function verifyEvidence(input: EvidenceInput): string[] {
           );
         }
       }
+      if (m.encounters !== undefined && run.encounters !== undefined && m.encounters !== run.encounters) {
+        problems.push(
+          `manifest.measurements.encounters (${String(m.encounters)}) does not match measurements.run.encounters (${String(run.encounters)})`,
+        );
+      }
       if (isRecord(run.perLevelReach)) {
         const gaps = isRecord(parsed) && Array.isArray(parsed.coverageGaps) ? parsed.coverageGaps : [];
         for (const row of rows) {
@@ -228,9 +252,13 @@ export function verifyEvidence(input: EvidenceInput): string[] {
 
   if (rows) {
     const provenance = provenanceFromManifest(m);
+    const reach =
+      isRecord(parsed) && isRecord(parsed.run) && isRecord(parsed.run.perLevelReach)
+        ? parsed.run.perLevelReach
+        : undefined;
     let expectedCharts: Record<string, string> | null = null;
     try {
-      expectedCharts = renderBalanceCharts(rows, provenance);
+      expectedCharts = renderBalanceCharts(rows, provenance, reach);
     } catch (err) {
       problems.push(`measurements could not render balance charts: ${(err as Error).message}`);
     }

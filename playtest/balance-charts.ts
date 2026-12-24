@@ -264,9 +264,27 @@ function validateMeasurements(input: unknown[]): ChartMeasurement[] {
   });
 }
 
+function normalizeReach(input: unknown): number[] | null {
+  if (Array.isArray(input) && input.length === 100 && input.every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)) {
+    return input;
+  }
+  if (typeof input === 'object' && input !== null) {
+    const rec = input as Record<string, unknown>;
+    const out: number[] = [];
+    for (let lv = 1; lv <= 100; lv++) {
+      const v = rec[String(lv)];
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return null;
+      out.push(v);
+    }
+    return out;
+  }
+  return null;
+}
+
 export function renderBalanceCharts(
   measurements: unknown,
   provenance?: ChartProvenance,
+  perLevelReach?: unknown,
 ): { [fileName: string]: string } {
   const rows = validateMeasurements(extractCurveRows(measurements));
   const footer = chartProvenanceFooter(provenance);
@@ -418,10 +436,13 @@ export function renderBalanceCharts(
     footer,
   );
 
-  // 4. Snapshot coverage (n) and hero max HP
+  // 4. Snapshot coverage (n), terminal reach and hero max HP
   const minN = Math.min(...rows.map(m => m.n));
   const maxN = Math.max(...rows.map(m => m.n));
-  const leftMax4 = Math.max(40, Math.ceil(maxN / 10) * 10);
+  const reachValues = normalizeReach(perLevelReach);
+  const minReach = reachValues ? Math.min(...reachValues) : minN;
+  const maxReach = reachValues ? Math.max(...reachValues) : maxN;
+  const leftMax4 = Math.max(40, Math.ceil(Math.max(maxN, maxReach) / 10) * 10);
   const yLeft4 = (v: number) => BOTTOM - (v / leftMax4) * (BOTTOM - TOP);
   const maxHeroMaxHp = Math.max(...rows.map(m => m.hero_maxhp_med));
   const rightMax4 = Math.ceil(maxHeroMaxHp / 100) * 100;
@@ -429,14 +450,22 @@ export function renderBalanceCharts(
   const rightTicks4 = Array.from({ length: 6 }, (_, i) => (rightMax4 / 5) * i);
   const pitch = (DUAL_RIGHT - LEFT) / 100;
   const barW = pitch * 0.74;
-  const legend4 = renderLegend(43, 80, [
-    { swatch: barSwatch, label: 'Snapshot sample count n (left axis)', advance: 272 },
-    { swatch: lineSwatch('#111111', 2), label: 'Median hero max HP (right axis)', advance: 260 },
-  ]);
+  const legend4 = reachValues
+    ? renderLegend(43, 50, [
+        { swatch: barSwatch, label: 'Snapshot sample count n (left)', advance: 220 },
+        { swatch: lineSwatch('#1d4ed8', 2, '4 3'), label: 'Terminal reach run.perLevelReach (left)', advance: 290 },
+        { swatch: lineSwatch('#111111', 2), label: 'Median hero max HP (right)', advance: 230 },
+      ])
+    : renderLegend(43, 80, [
+        { swatch: barSwatch, label: 'Snapshot sample count n (left axis)', advance: 272 },
+        { swatch: lineSwatch('#111111', 2), label: 'Median hero max HP (right axis)', advance: 260 },
+      ]);
   const extraHeader4 = textEl(
     WIDTH / 2,
     63,
-    `Snapshot coverage n spans ${minN}–${maxN} (snapshot n, not terminal reach): medians are conditioned on ingested snapshots.`,
+    reachValues
+      ? `Snapshot coverage n spans ${minN}–${maxN} vs terminal reach ${minReach}–${maxReach}; ${minN === 1 ? 'n=1 levels are single-campaign (survivor bias); ' : ''}medians use snapshot n, not reach.`
+      : `Snapshot coverage n spans ${minN}–${maxN} (snapshot n, not terminal reach): medians are conditioned on ingested snapshots.`,
     11,
     'middle',
     '#334155',
@@ -464,13 +493,16 @@ export function renderBalanceCharts(
     }) +
     markerGuides(DUAL_RIGHT) +
     bars4 +
+    (reachValues
+      ? polyline(reachValues.map((r, i) => [sx(i + 1, DUAL_RIGHT), yLeft4(r)] as [number, number]), '#1d4ed8', 2, '4 3')
+      : '') +
     polyline(rows.map(m => [sx(m.level, DUAL_RIGHT), yRight4(m.hero_maxhp_med)]), '#ffffff', 4.5) +
     polyline(rows.map(m => [sx(m.level, DUAL_RIGHT), yRight4(m.hero_maxhp_med)]), '#111111', 2) +
     pointMarker(sx(28, DUAL_RIGHT), yRight4(rows[27].hero_maxhp_med), 'L28', '#111111') +
     pointMarker(sx(33, DUAL_RIGHT), yRight4(rows[32].hero_maxhp_med), 'L33', '#111111');
   const svg4 = svgDocument(
-    'Snapshot Sample Coverage (n) and Median Hero Max HP',
-    'Bars show n, the per-level snapshot sample count (snapshot coverage, not terminal reach and never a death-rate denominator); left y axis is snapshot sample count. The black line shows median hero max HP (hero_maxhp_med) on the right y axis. Medians are conditioned on having an ingested snapshot at the level, so survivor bias grows as n falls and high-level medians over-represent stronger builds. L28 and L33 mark reference levels.',
+    'Snapshot Sample Coverage (n), Terminal Reach and Median Hero Max HP',
+    'Bars show n, the per-level snapshot sample count (snapshot coverage, not terminal reach and never a death-rate denominator); left y axis is campaign count. The blue dashed line shows terminal reach from run.perLevelReach (campaigns whose terminal levelReached >= level). The black line shows median hero max HP (hero_maxhp_med) on the right y axis. Medians are conditioned on having an ingested snapshot at the level (snapshot n), so survivor bias grows as n falls — levels with n=1 describe one campaign only. L28 and L33 mark reference levels.',
     body4,
     footer,
   );
@@ -494,10 +526,11 @@ if (isMain) {
     runDate: m.runDate ?? 'unrecorded',
     labels: Array.isArray(m.labels) ? m.labels : [],
   };
-  const measurements = extractCurveRows(
-    JSON.parse(readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8')),
-  );
-  const charts = renderBalanceCharts(measurements, provenance);
+  const parsedMeasurements = JSON.parse(
+    readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8'),
+  ) as { run?: { perLevelReach?: unknown } };
+  const measurements = extractCurveRows(parsedMeasurements);
+  const charts = renderBalanceCharts(measurements, provenance, parsedMeasurements.run?.perLevelReach);
   const outDir = fileURLToPath(new URL('../docs/balance/', import.meta.url));
   mkdirSync(outDir, { recursive: true });
   for (const [fileName, svg] of Object.entries(charts)) {

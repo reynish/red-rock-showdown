@@ -28,9 +28,11 @@ Output JSON is an object:
   COVERAGE: the number of campaigns with at least one ingested snapshot at that level.
   `n` is kept under its historical name for compatibility and is NOT terminal reach and
   must NOT be used as a death-rate denominator.
-- `run`: { campaigns, victories, medianLevel, perLevelReach } where `perLevelReach`
-  maps level string -> count of campaigns whose terminal `details.levelReached`
-  reaches that level (terminal telemetry reach, independent of missing snapshots).
+- `run`: { campaigns, victories, medianLevel, encounters, perLevelReach } where
+  `encounters` is the sum of `len(details.turnsPerLevel)` across traces (encounters
+  recorded in terminal telemetry) and `perLevelReach` maps level string -> count of
+  campaigns whose terminal `details.levelReached` reaches that level (terminal
+  telemetry reach, independent of missing snapshots).
 - `coverageGaps`: list of { level, snapshotN, reachN, missingTraces } for levels where
   snapshot `n` < reach, naming the trace numbers lacking snapshots at that level.
 
@@ -169,6 +171,7 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
 
     levels = defaultdict(list)
     outcomes = []
+    encounters = 0
     level_reached_by_trace = {}
     snap_ids_by_level = defaultdict(set)
     for path in files:
@@ -177,6 +180,7 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
         outcomes.append(details["outcome"])
         level_reached_by_trace[trace_num] = details["levelReached"]
         turns_by_level = details.get("turnsPerLevel") or {}
+        encounters += len(turns_by_level)
         ehp = {}
         prev_hero = None
         acc = defaultdict(lambda: dict(dmg=0, eheal=0, eshield=0, incoming=0, hheal=0, hshield=0))
@@ -312,6 +316,7 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
         "campaigns": len(files),
         "victories": sum(1 for o in outcomes if o == "victory"),
         "medianLevel": int(median_level) if float(median_level).is_integer() else median_level,
+        "encounters": encounters,
         "perLevelReach": per_level_reach,
     }
     return {"levels": out, "run": run, "coverageGaps": coverage_gaps}

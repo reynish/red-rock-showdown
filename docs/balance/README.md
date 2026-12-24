@@ -12,7 +12,21 @@ The generator is pure and deterministic: `renderBalanceCharts` formats every coo
 - **Frozen tuning input:** [`playtest/curve-calibration.json`](../../playtest/curve-calibration.json) is read by the `playtest/enemy-curve.ts` CLI and by `playtest/enemy-curve.test.ts` (which pins `generateEnemyCurve(calibration)` to the shipped multiplier tables). Tuning parameters in `playtest/enemy-curve.ts` and the retired anchors are likewise frozen calibration constants.
 - **Mutable latest evidence:** `playtest/curve-measurements.json` is read by `playtest/balance-charts.ts` and its test (`balance-charts.test.ts`).
 - Refreshing evidence (`measure-traces.py` → charts → manifest `--update`) **never edits `curve-calibration.json`**, so regenerating charts and refreshing the manifest cannot silently retune the shipped tables. Retuning the curve edits `curve-calibration.json` (and/or generator parameters) **deliberately, in a reviewed change**, regenerates `src/data/enemies.ts` and updates `src/data/enemies.ts` provenance comments.
-- `playtest/evidence-freshness.test.ts` enforces this end to end on changed input: it verifies both files are currently byte-identical, then confirms a modified copy of measurements changes chart output while `generateEnemyCurve(calibration)` stays unchanged.
+- `playtest/evidence-freshness.test.ts` enforces this end to end: it pins `curve-calibration.json` by SHA-256 (`68e860df6136adbfbe9eae29daff65b1a1e001195aa1c89d2b69544278bb7497`), confirms the refreshed `curve-measurements.json` differs from the calibration file, and confirms a modified copy of measurements changes chart output while `generateEnemyCurve(calibration)` still matches the shipped tables. `playtest/enemy-curve.test.ts` independently pins `generateEnemyCurve(calibration)` to `ENEMY_HP_MULTIPLIERS` / `ENEMY_ATK_MULTIPLIERS`.
+
+## Current observed evidence (refreshed 2026-12-24)
+
+The current observed evidence in `playtest/curve-measurements.json` is the **dbb4022 free Decisions replay** (`testedSha` `dbb402214a6b9510671faa2928d72e497ab176a5`, `runDate` `2026-12-24` from trace UTC timestamps, source directory `/home/alex/playtest-dbb4022/free`, decision model `perplexity/pplx-decider-flash-v1.3:free` on OpenRouter Decisions with Perplexity-only routing at $0 spend, seeds `24230001–24230040`): **40 campaigns, 1 win (95% Wilson 0.4–12.9%), median level 45, 1,988 encounters** (`run.encounters`, reconciled with zero failures or truncations). Settings: `maxLevel 100, maxMoves 100, includeBoard true, seeded RNG, normal free drafts, 858ff48 rules` (rules prefix `cb8f0758…`, unchanged from `858ff48`). Full level coverage 1–100 with **n=1 at levels 86–100**: only seed `24230026` reached 86–100 and supplies every observation there. Provenance labels are `["free-decisions", "full-campaign"]`, `stale: false`, and the prior `6140398` baseline record is preserved in `manifest.predecessors` with its data living on in `curve-calibration.json`.
+
+| Build | Wins / campaigns | Median level reached | Win rate (95% Wilson where reported) | Notes |
+|---|---:|---:|---:|---|
+| `6140398` | 19/40 | 97 | 47.5% (32.9%–62.5%) | Frozen calibration baseline |
+| `858ff48` | 0/40 | 44.5 | 0.0% (0.0%–8.8%) | Pre-softening curve |
+| `dbb4022` | 1/40 | 45 | 2.5% (0.4%–12.9%) | Current curve (8% midgame ATK softening active) |
+
+**Comparison caveat:** shared seeds, diverging decisions — these comparisons are descriptive, not causal. Wilson intervals describe sampling uncertainty under independent comparable campaigns; survivor mix and conditioning on fight clears also shift across ranges and builds.
+
+Between `858ff48` and `dbb4022`, stage 6–7 deaths were 7/40 versus 6/39 (0/37 on `6140398`). At L41–50 the conditional death rate fell from 55.6% to 46.2% and mean bounty shortfall narrowed from 17.0 to 12.4 HP. **Open uncertainty for the next tuning review:** at L56–61 mean bounty shortfall rose from 2.1 to 29.3 HP on only 10 entrants (versus 8 previously; 2/10 deaths in both samples). Small samples do not establish that deaths shifted later; this is flagged for the next tuning review. Full conditional-death and recovery detail lives in the replay report `/home/alex/playtest-dbb4022/REPORT.md` (outside the repo).
 
 ## Measurement JSON schema and trace format
 
@@ -26,13 +40,13 @@ The generator is pure and deterministic: `renderBalanceCharts` formats every coo
                 hero_shield_per_fight_med, enemy_heal_per_fight_mean, enemy_shield_per_fight_mean,
                 hero_heal_per_fight_mean, hero_shield_per_fight_mean, avg_atk_old_curve,
                 maxSpriteBaseAtk, maxSpriteBaseHp }, ... 100 rows ... ],
-  "run": { campaigns, victories, medianLevel, perLevelReach: { "1": n, ..., "100": n } },
+  "run": { campaigns, victories, medianLevel, encounters, perLevelReach: { "1": n, ..., "100": n } },
   "coverageGaps": [ { level, snapshotN, reachN, missingTraces: [traceNumber, ...] } ]
 }
 ```
 
 - Per-level **`n` is snapshot coverage**: the number of campaigns with at least one ingested snapshot at that level. The field name `n` is kept for compatibility (no `snapshot_n` duplicate field); it is **not** terminal reach and **never** a death-rate denominator.
-- `run` aggregates **terminal telemetry** from each trace's final `details` line: `campaigns` (trace count), `victories` (`outcome == "victory"` count), `medianLevel` (median of `levelReached`) and `perLevelReach[level]` (count of campaigns whose terminal `levelReached >= level`).
+- `run` aggregates **terminal telemetry** from each trace's final `details` line: `campaigns` (trace count), `victories` (`outcome == "victory"` count), `medianLevel` (median of `levelReached`), `encounters` (sum of `Object.keys(details.turnsPerLevel).length` across traces — 1,988 on the dbb4022 replay) and `perLevelReach[level]` (count of campaigns whose terminal `levelReached >= level`).
 - `coverageGaps` lists every level where snapshot `n` < terminal reach, with the exact `missingTraces` numbers.
 
 **Normalized trace format and adapter:** numbered integer files `<n>.jsonl` (positive integer stems, no duplicates). Each non-empty JSONL line is either `{ "snapshot": ... }` (`level`, `hero { hp, maxHp, shield, atk, abilityMult, bountyHealPct }`, `enemies [{ index, hp, shield }]`) or `{ "details": ... }`, matching `HeadlessPlaytestSession.getSnapshot()` and `getTelemetry()` in [`playtest/pi-controller.ts`](../../playtest/pi-controller.ts) / [`playtest/decisions.ts`](../../playtest/decisions.ts) (the adapter writes per-action `details` records and `snapshot` records; the final `details` line must be terminal). The last `details` line must carry `outcome` equal to `"victory"` or `"defeat"` (anything else — `"in_progress"`, `"error"`, etc. — is rejected), integer `levelReached >= 1`, and `turnsPerLevel`. Ingest also fails if the `.jsonl` count differs from `--expected-traces` (default 40) or any required level `1..--max-level` has no observations. Failed ingests exit non-zero **before** touching the output path (writes go to `<output>.tmp` and `os.replace` atomically).
@@ -72,6 +86,8 @@ npm run build
 # 6. Commit curve-measurements.json, curve-manifest.json, the four regenerated SVGs and README updates together
 ```
 
+**Walkthrough exercised:** this recipe was exercised end-to-end on **2026-12-24** against `/home/alex/playtest-dbb4022` (numbered traces in `/home/alex/playtest-dbb4022/free`) for tested SHA `dbb402214a6b9510671faa2928d72e497ab176a5`, run date `2026-12-24` — producing the committed dbb4022 measurements (`run.encounters` 1,988), four SVGs with `| current` footers, and manifest with `predecessors` holding the prior `6140398` record. No calibration or gameplay files were touched.
+
 Rules enforced by `evidence-freshness.ts`:
 
 - **Manifest record validation:** `campaigns`/`victories`/`medianLevel` positive integers with `victories <= campaigns` and `medianLevel <= 100`; strict `YYYY-MM-DD` calendar `runDate` (rejects `"?"`); 40-hex `baseSha` and `testedSha`; non-empty `seeds` and `scope`; non-empty string `labels` array; integer `nMin >= 1` and `nMax <= campaigns`.
@@ -79,7 +95,8 @@ Rules enforced by `evidence-freshness.ts`:
 - **Engine drift and `--update`:** when live `engine.tablesSha256` differs from the recorded one, `--update` **refuses** unless `--acknowledge-gameplay-change` is passed. The flag sets `stale = true` and appends `"stale"` to `labels` (which changes the SVG footer status to `stale`, so regenerate charts with that label state before `--update` validation passes). Even with `stale=true` and a `historical`/`stale` label, `verifyEvidence` reports a staleness problem whenever live tables differ from `manifest.engine.tablesSha256`, so drifted tables never yield a clean "Evidence fresh" result.
 - **Charts and footers:** all four committed SVGs must byte-match `renderBalanceCharts(measurements, manifestProvenance)` **and** carry the `Observed overlays: ... | tested <sha> | run <date> | <current|historical|stale>` footer.
 - **Coverage vs reach:** if `measurements.run.perLevelReach` exceeds snapshot `n` at any level and the gap is neither listed in `measurements.coverageGaps` nor covered by a `"partial"` label in `manifest.measurements.labels`, verification reports a problem naming the level and counts.
-- **README anchors:** full-phrase anchors in `manifest.readmeAnchors` (`"6140398"`, `"median level 97, 19 wins"`, `"docs/balance"`) are checked verbatim in root `README.md` (so `"median level 970"` cannot satisfy `"median level 97, 19 wins"`).
+- **Predecessors and encounters (optional fields):** `manifest.predecessors` (when present) holds prior provenance records with the same required fields, validated loosely for record shape only (never checksum- or `measurements.run`-cross-checked against the current measurement file). Optional `encounters` on a record must be a non-negative integer and, when both manifest and `measurements.run.encounters` are present, must match.
+- **README anchors:** full-phrase anchors in `manifest.readmeAnchors` (currently `"dbb4022"`, `"current observed evidence: the dbb4022 free replay"`, `"median level 45, 1,988 encounters"`, `"docs/balance"`) are checked verbatim in root `README.md`.
 
 ## Reading the charts
 
@@ -153,12 +170,13 @@ Worked examples:
 
 ## Sample sizes, coverage vs reach, and bias
 
-![Bars of snapshot sample coverage n from 39 to 20 overlaid with median hero max HP rising across levels](reach-sample-bias.svg)
+![Grey bars of snapshot sample coverage n from 40 declining to 1 with a blue dashed terminal reach line from run.perLevelReach overlaid with median hero max HP rising across levels](reach-sample-bias.svg)
 
-- **Snapshot coverage `n` vs terminal reach:** in this 40-campaign baseline (`6140398`, seeds `24230001–24230040`, model `perplexity/pplx-decider-flash-v1.3:free`; median level 97, 19 wins), terminal `levelReached` telemetry shows all **40** campaigns reached levels 1–12, **39** reached level 13, declining to **20** reaching level 96–100. Ingested snapshot `n` is **39 at levels 1–8**, **40 at levels 9–12**, **39 at level 13**, declining to **20 by level 96**.
-- **Why L1–8 snapshot `n` is 39 while reach is 40:** campaign 1's `1.jsonl` starts at level 9 because it resumed a pilot run. Its levels 1–8 snapshots live in pilot artifacts `free/1.checkpoint` and `free/1.pre` (and `1.init` has one L1 snapshot), which ingest deliberately excludes to avoid double-counting the resumed pilot. Terminal `details.levelReached` in `1.jsonl` is 100, so `run.perLevelReach` correctly records 40 at L1–8 while snapshot `n` is 39. `coverageGaps` records all eight of those gaps with `missingTraces: [1]`, and `manifest.coverageNote` documents them; calibration measurements stay frozen.
-- **Never use `n` as a death-rate denominator:** `n` counts campaigns with an ingested snapshot at a level (and misses campaign 1 at L1–8). For reach-conditioned death rates, divide level-`L` deaths from terminal outcomes by `run.perLevelReach[L]` (campaigns that reached level `L` per terminal telemetry), keeping failed/interrupted requests out of death counts and reporting reaching vs clearing a level separately.
-- **Survivor bias:** every median (`hero_atk_med`, `hero_maxhp_med`, `pdmg_per_turn_med`, `incoming_per_turn_med`, etc.) is conditioned on campaigns with an ingested snapshot at that level. As coverage falls from ~40 to 20, high-level medians over-represent stronger surviving builds — not typical new-run outcomes.
+- **Snapshot coverage `n` vs terminal reach (`run.perLevelReach`):** in the current observed evidence (`dbb4022` free replay, 40 campaigns, median level 45, 1 win), ingested snapshot `n` is **40 through level 28** (hence also n=40 through level 24), then declines to **39 at L29, 28 at L40, 26 at L41, 15 at L50, 10 at L56, 5 at L73, 2 at L83–85 and n=1 at levels 86–100**. Here `run.perLevelReach` (terminal `levelReached >= level` count) **equals** snapshot `n` at every level from 1 to 100 and `coverageGaps` is empty, because every reached level recorded a snapshot. On chart 4 (`reach-sample-bias.svg`), grey bars show snapshot `n` and the blue dashed line shows `run.perLevelReach` on the same left count axis so reach and snapshot observations are visually distinct series even when equal; medians use snapshot `n`, never reach.
+- **n=1 note:** levels 86–100 have **n=1** — a single campaign, seed `24230026` (the sole level-100 victory in this batch). Every median at levels 86–100 describes that one run's build and luck; snapshot `n` equals reach there, but reach of 1 is itself tiny. Earlier coverage declines have their own survivor mix (e.g. 2 campaigns reached level 83, 10 entered L56).
+- **Historical L1–8 pilot gap (`6140398` predecessor/calibration only):** the frozen `curve-calibration.json` baseline (`6140398`) had snapshot `n` 39 at L1–8 versus terminal reach 40 because campaign 1 resumed a pilot (`1.checkpoint`/`1.pre` excluded from ingest); its eight `coverageGaps` entries live in `curve-calibration.json` and its provenance record is retained under `manifest.predecessors`. That pilot gap does **not** apply to the current dbb4022 measurements.
+- **Never use `n` as a death-rate denominator:** `n` counts campaigns with an ingested snapshot at a level. For reach-conditioned death rates, divide level-`L` deaths from terminal outcomes by `run.perLevelReach[L]` (campaigns that reached level `L` per terminal telemetry), keeping failed/interrupted requests out of death counts and reporting reaching vs clearing a level separately.
+- **Survivor bias:** every median (`hero_atk_med`, `hero_maxhp_med`, `pdmg_per_turn_med`, `incoming_per_turn_med`, etc.) is conditioned on campaigns with an ingested snapshot at that level (snapshot `n`). As coverage falls from 40 to 1, high-level medians over-represent stronger surviving builds — at n=1 they are a single run, not a typical new-run outcome.
 
 ## Spotting cliffs
 

@@ -4,9 +4,11 @@ import test from 'node:test';
 import { chartProvenanceFooter, renderBalanceCharts, type ChartProvenance } from './balance-charts';
 import { extractCurveRows } from './enemy-curve';
 
-const measurements = extractCurveRows(
-  JSON.parse(readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8')),
-);
+const parsedMeasurements = JSON.parse(
+  readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8'),
+) as { run?: { perLevelReach?: Record<string, number> } };
+const measurements = extractCurveRows(parsedMeasurements);
+const perLevelReach = parsedMeasurements.run?.perLevelReach;
 const manifest = JSON.parse(
   readFileSync(new URL('./curve-manifest.json', import.meta.url), 'utf8'),
 ) as { measurements: { testedSha: string; runDate: string; labels: string[] } };
@@ -27,8 +29,8 @@ const committedSvg = (name: string): string =>
   readFileSync(new URL(`../docs/balance/${name}`, import.meta.url), 'utf8');
 
 test('balance charts are byte-identical across runs and match committed SVGs', () => {
-  const first = renderBalanceCharts(measurements, provenance);
-  const second = renderBalanceCharts(measurements, provenance);
+  const first = renderBalanceCharts(measurements, provenance, perLevelReach);
+  const second = renderBalanceCharts(measurements, provenance, perLevelReach);
   assert.deepEqual(Object.keys(first), EXPECTED_FILES);
   for (const name of EXPECTED_FILES) {
     assert.equal(typeof first[name], 'string');
@@ -41,7 +43,7 @@ test('balance charts carry provenance footers from manifest labels and tested bu
   const expectedFooter = chartProvenanceFooter(provenance);
   assert.equal(
     expectedFooter,
-    'Observed overlays: baseline | tested 61403982d615e77e278a16bc0c29a0e2bc29cde3 | run 2026-12-22 | stale',
+    'Observed overlays: free-decisions | tested dbb402214a6b9510671faa2928d72e497ab176a5 | run 2026-12-24 | current',
   );
   const charts = renderBalanceCharts(measurements, provenance);
   for (const name of EXPECTED_FILES) {
@@ -78,6 +80,11 @@ test('balance charts carry required structure, labels and no NaN or undefined', 
   assert.ok(logChart.includes('60 × 2.25 = 135'));
   assert.ok(charts['pressure-turns-risk.svg'].includes('extrapolates baseline kappa to the current curve'));
   assert.ok(charts['reach-sample-bias.svg'].includes('snapshot coverage'));
+  const withReach = renderBalanceCharts(measurements, provenance, perLevelReach);
+  const reachSvg = withReach['reach-sample-bias.svg'];
+  assert.ok(reachSvg.includes('Terminal reach run.perLevelReach (left)'));
+  assert.ok(reachSvg.includes('n=1 levels are single-campaign'));
+  assert.notEqual(reachSvg, charts['reach-sample-bias.svg'], 'reach series changes coverage chart rendering');
 });
 
 test('renderBalanceCharts throws on malformed measurement input', () => {
