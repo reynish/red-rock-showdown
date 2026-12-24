@@ -2,24 +2,37 @@
 """Ingest numbered campaign .jsonl traces into per-level curve measurements.
 
 Method (effective HP / EHP):
-- Per-actor effective HP is hp + shield. Between consecutive snapshots of the same
-  level, negative EHP deltas count as damage dealt (enemy EHP drop) or incoming
+- Per-actor effective HP is hp + shield. Between consecutive in-combat snapshots of the
+  same level, negative EHP deltas count as damage dealt (enemy EHP drop) or incoming
   damage (hero EHP drop), so shield absorption counts as damage and heals never
   inflate damage. Positive enemy HP deltas are tracked separately as enemy heals
   (positive enemy shield deltas as enemy shield granted); positive hero HP and
-  shield deltas are tracked as hero heals and hero shield granted.
+  shield deltas on same-level intervals are tracked as hero heals and hero shield
+  granted.
+- Shield expiry at duel boundaries is NOT incoming damage: on a hero interval whose
+  END snapshot is in a non-combat phase (e.g. bounty_draft / power_draft) or in the
+  next level, the pure-shield drop (`max(0, -delta_shield)`) is subtracted from the
+  EHP drop with the incoming result floored at zero (so a shield-only drop at unchanged
+  HP contributes 0 incoming). Expired shield is recorded separately as per-level
+  `shield_expiry_per_fight_med` and `shield_expiry_per_fight_mean`. This is still a net
+  proxy: last-action changes after a campaign's final combat-decision snapshot can be
+  lost (all final encounters end observations at a combat decision).
 - Enemy keys reset on level changes and track snapshot enemy index within the wave.
-- Per-level turns come from the final details line's turnsPerLevel map. Each level
-  contributes one observation per campaign that has a snapshot at that level, with
-  hero stats read from that campaign's first snapshot at the level.
+- Per-level turns come from the final details line's turnsPerLevel map and must be
+  positive numbers for every level with observations (missing, zero or non-numeric
+  turns for an observed level fail ingest). Each level contributes one observation
+  per campaign that has a snapshot at that level, with hero stats read from that
+  campaign's first snapshot at the level.
 - Outputs per-level medians, sustain means, and kappa against the retired 8-anchor
   curve, using static base stats and wave compositions (never current multipliers).
+  The row `kappa` field uses that retired ATK denominator and is not used by the
+  balance-chart projection (which uses frozen calibration kappa).
 
 Trace format (normalized adapter output): numbered integer `<n>.jsonl` files. Each line
 is a JSON object with either a `snapshot` field (level, hero {hp, maxHp, shield, atk,
 abilityMult, bountyHealPct}, enemies [{index, hp, shield}]) or a `details` field. The
 last `details` record is terminal telemetry and must carry `outcome` ("victory" or
-"defeat"), integer `levelReached`, and `turnsPerLevel`. Non-numbered filenames,
+"defeat"), integer `levelReached`, and a `turnsPerLevel` object. Non-numbered filenames,
 duplicate trace numbers, non-terminal outcomes (e.g. "in_progress", "error") and trace
 counts differing from --expected-traces are rejected before writing output.
 
@@ -36,8 +49,13 @@ Output JSON is an object:
 - `coverageGaps`: list of { level, snapshotN, reachN, missingTraces } for levels where
   snapshot `n` < reach, naming the trace numbers lacking snapshots at that level.
 
-Default validation requires exactly 40 traces and observations for levels 1-100.
-For small synthetic fixtures, pass --expected-traces and --max-level explicitly.
+Default validation requires exactly 40 traces and snapshot observations at every
+reached level (every level <= max levelReached has reach > 0 and must have > 0
+snapshots; an interior reached level with zero snapshots fails). Levels above
+maxReached / with zero terminal reach may have n=0 and emit zero-valued rows so all
+1..max_level rows are present (zero-late-reach runs such as all defeats peaking at
+level 85 are accepted). For small synthetic fixtures, pass --expected-traces and
+--max-level explicitly.
 """
 import argparse
 from collections import defaultdict
@@ -140,8 +158,12 @@ def read_trace(path):
                 last_details = record["details"]
             elif "snapshot" in record:
                 snaps.append(record["snapshot"])
-    if not isinstance(last_details, dict) or "turnsPerLevel" not in last_details or "outcome" not in last_details:
-        raise ValueError(f"{path}: missing final details line carrying turnsPerLevel and outcome")
+    if (
+        not isinstance(last_details, dict)
+        or not isinstance(last_details.get("turnsPerLevel"), dict)
+        or "outcome" not in last_details
+    ):
+        raise ValueError(f"{path}: missing final details line carrying turnsPerLevel object and outcome")
     if last_details["outcome"] not in ("victory", "defeat"):
         raise ValueError(
             f"{path}: final details outcome must be victory or defeat, got {last_details['outcome']!r}"
@@ -182,13 +204,19 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
         turns_by_level = details.get("turnsPerLevel") or {}
         encounters += len(turns_by_level)
         ehp = {}
-        prev_hero = None
-        acc = defaultdict(lambda: dict(dmg=0, eheal=0, eshield=0, incoming=0, hheal=0, hshield=0))
+        prev_s = None
+        acc = defaultdict(lambda: dict(dmg=0, eheal=0, eshield=0, incoming=0, hheal=0, hshield=0, expiry=0))
         cur = None
 
         def close_level(lv):
             if lv is not None:
-                acc[lv]["turns"] = turns_by_level.get(str(lv), 0)
+                t = turns_by_level.get(str(lv))
+                if isinstance(t, bool) or not isinstance(t, (int, float)) or t <= 0:
+                    raise ValueError(
+                        f"{path}: level {lv} has observations but missing or non-positive "
+                        f"terminal turnsPerLevel entry ({t!r})"
+                    )
+                acc[lv]["turns"] = t
 
         for s in snaps:
             lv = s["level"]
@@ -196,20 +224,28 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
                 close_level(cur)
                 cur = lv
                 ehp = {}
-                prev_hero = None
             h = s["hero"]
             hsh = h.get("shield", 0)
-            if prev_hero is not None:
-                d = (h["hp"] + hsh) - (prev_hero[0] + prev_hero[1])
-                if d < 0:
-                    acc[lv]["incoming"] += -d
-                dhp = h["hp"] - prev_hero[0]
-                dsh = hsh - prev_hero[1]
-                if dhp > 0:
-                    acc[lv]["hheal"] += dhp
-                if dsh > 0:
-                    acc[lv]["hshield"] += dsh
-            prev_hero = (h["hp"], hsh)
+            if prev_s is not None:
+                php, psh = prev_s["hero"]["hp"], prev_s["hero"].get("shield", 0)
+                dhp = h["hp"] - php
+                dsh = hsh - psh
+                boundary = s.get("phase") != "combat" or lv != prev_s["level"]
+                if boundary:
+                    b_lv = prev_s["level"] if lv != prev_s["level"] else lv
+                    drop = max(0, -(dhp + dsh))
+                    shdrop = max(0, -dsh)
+                    acc[b_lv]["incoming"] += max(0, drop - shdrop)
+                    acc[b_lv]["expiry"] += shdrop
+                elif lv == prev_s["level"]:
+                    if dhp + dsh < 0:
+                        acc[lv]["incoming"] += -(dhp + dsh)
+                if lv == prev_s["level"]:
+                    if dhp > 0:
+                        acc[lv]["hheal"] += dhp
+                    if dsh > 0:
+                        acc[lv]["hshield"] += dsh
+            prev_s = s
 
             for e in s.get("enemies", []):
                 key = (e["index"], lv)
@@ -242,6 +278,7 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
             levels[lv].append({
                 "dmg": a["dmg"],
                 "incoming": a["incoming"],
+                "expiry": a["expiry"],
                 "eheal": a["eheal"],
                 "eshield": a["eshield"],
                 "hheal": a["hheal"],
@@ -253,17 +290,33 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
                 "bounty_pct": hero.get("bountyHealPct", 15),
             })
 
-    missing = [lv for lv in range(1, max_level + 1) if lv not in levels or not levels[lv]]
-    if missing:
-        raise ValueError(f"Required levels missing from trace observations: {missing}")
+    per_level_reach = {}
+    coverage_gaps = []
+    for lv in range(1, max_level + 1):
+        reach_ids = {tn for tn, reached in level_reached_by_trace.items() if reached >= lv}
+        per_level_reach[str(lv)] = len(reach_ids)
+        snapshot_n = len(snap_ids_by_level[lv])
+        if reach_ids and snapshot_n == 0:
+            raise ValueError(
+                f"Level {lv} has terminal reach {len(reach_ids)} (> 0) but zero snapshot "
+                "observations (reached/interior level without snapshots)"
+            )
+        if snapshot_n < len(reach_ids):
+            coverage_gaps.append({
+                "level": lv,
+                "snapshotN": snapshot_n,
+                "reachN": len(reach_ids),
+                "missingTraces": sorted(reach_ids - snap_ids_by_level[lv]),
+            })
 
     out = []
     for lv in range(1, max_level + 1):
         obs = levels[lv]
         n = len(obs)
-        turns = med([o["turns"] for o in obs])
-        pdmg = med([o["dmg"] / o["turns"] for o in obs if o["turns"]]) if turns else 0
-        inc = med([o["incoming"] / o["turns"] for o in obs if o["turns"]]) if turns else 0
+        m_or_0 = lambda key: med([o[key] for o in obs]) if obs else 0
+        turns = m_or_0("turns")
+        pdmg = med([o["dmg"] / o["turns"] for o in obs]) if obs else 0
+        inc = med([o["incoming"] / o["turns"] for o in obs]) if obs else 0
         sprites = WAVE_SPRITES[lv]
         base_hp = sum(BASE_STATS[k][0] for k in sprites)
         base_atk = sum(BASE_STATS[k][1] for k in sprites)
@@ -277,41 +330,30 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
             "baseHp": base_hp,
             "baseAtk": base_atk,
             "turns_med": round(turns, 2),
-            "hero_atk_med": med([o["hero_atk"] for o in obs]),
-            "hero_maxhp_med": med([o["hero_maxhp"] for o in obs]),
-            "hero_mult_med": med([o["hero_mult"] for o in obs]),
-            "bounty_pct_med": med([o["bounty_pct"] for o in obs]),
+            "hero_atk_med": m_or_0("hero_atk"),
+            "hero_maxhp_med": m_or_0("hero_maxhp"),
+            "hero_mult_med": m_or_0("hero_mult"),
+            "bounty_pct_med": m_or_0("bounty_pct"),
             "pdmg_per_turn_med": round(pdmg, 2),
             "incoming_per_turn_med": round(inc, 2),
-            "enemy_heal_per_fight_med": med([o["eheal"] for o in obs]),
-            "enemy_shield_per_fight_med": med([o["eshield"] for o in obs]),
-            "hero_heal_per_fight_med": med([o["hheal"] for o in obs]),
-            "hero_shield_per_fight_med": med([o["hshield"] for o in obs]),
+            "enemy_heal_per_fight_med": m_or_0("eheal"),
+            "enemy_shield_per_fight_med": m_or_0("eshield"),
+            "hero_heal_per_fight_med": m_or_0("hheal"),
+            "hero_shield_per_fight_med": m_or_0("hshield"),
+            "shield_expiry_per_fight_med": m_or_0("expiry"),
             "enemy_heal_per_fight_mean": round(mean([o["eheal"] for o in obs]), 1),
             "enemy_shield_per_fight_mean": round(mean([o["eshield"] for o in obs]), 1),
             "hero_heal_per_fight_mean": round(mean([o["hheal"] for o in obs]), 1),
             "hero_shield_per_fight_mean": round(mean([o["hshield"] for o in obs]), 1),
+            "shield_expiry_per_fight_mean": round(mean([o["expiry"] for o in obs]), 1),
             "avg_atk_old_curve": round(avg_atk_old, 2),
         }
-        row["kappa"] = round(inc / avg_atk_old, 4) if avg_atk_old else None
+        row["kappa"] = round(inc / avg_atk_old, 4) if avg_atk_old else 0
         row["maxSpriteBaseAtk"] = max(BASE_STATS[k][1] for k in sprites)
         row["maxSpriteBaseHp"] = max(BASE_STATS[k][0] for k in sprites)
         out.append(row)
 
     median_level = med(list(level_reached_by_trace.values()))
-    per_level_reach = {}
-    coverage_gaps = []
-    for lv in range(1, max_level + 1):
-        reach_ids = {tn for tn, reached in level_reached_by_trace.items() if reached >= lv}
-        per_level_reach[str(lv)] = len(reach_ids)
-        snapshot_n = len(snap_ids_by_level[lv])
-        if snapshot_n < len(reach_ids):
-            coverage_gaps.append({
-                "level": lv,
-                "snapshotN": snapshot_n,
-                "reachN": len(reach_ids),
-                "missingTraces": sorted(reach_ids - snap_ids_by_level[lv]),
-            })
     run = {
         "campaigns": len(files),
         "victories": sum(1 for o in outcomes if o == "victory"),

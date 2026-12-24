@@ -8,7 +8,13 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { ENEMY_ATK_MULTIPLIERS, ENEMY_HP_MULTIPLIERS, getEncounterWave } from '../src/data/enemies';
 import { renderBalanceCharts } from './balance-charts';
-import { verifyEvidence, type EvidenceInput } from './evidence-freshness';
+import {
+  currentEngineTables,
+  engineTablesSha256,
+  verifyEvidence,
+  type EngineTables,
+  type EvidenceInput,
+} from './evidence-freshness';
 import { generateEnemyCurve, type CurveMeasurement } from './enemy-curve';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -31,9 +37,20 @@ const median = (values: number[]): number => {
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
 const FULL_SHA = '61403982d615e77e278a16bc0c29a0e2bc29cde3';
+const calibrationRows = JSON.parse(readRepo('playtest/curve-calibration.json')) as { levels: { kappa: number }[] };
+const frozenKappa = calibrationRows.levels.map(r => r.kappa);
+const dbbRunFixture = JSON.parse(readRepo('playtest/fixtures/evidence-dbb4022-run.json')) as {
+  provenance: { testedSha: string; runDate: string; labels: string[]; stale: boolean };
+  run: { campaigns: number; victories: number; medianLevel: number; encounters: number };
+};
 
 function provenanceOf(m: Record<string, unknown>) {
-  return { testedSha: m.testedSha as string, runDate: m.runDate as string, labels: [...(m.labels as string[])] };
+  return {
+    testedSha: m.testedSha as string,
+    runDate: m.runDate as string,
+    labels: [...(m.labels as string[])],
+    stale: m.stale === true,
+  };
 }
 
 function writeSyntheticMeasurements(
@@ -45,53 +62,82 @@ function writeSyntheticMeasurements(
   input.measurementsText = JSON.stringify(doc);
   const m = measurementBlock(input);
   m.sha256 = sha256(input.measurementsText);
-  input.charts = renderBalanceCharts(doc.levels, provenanceOf(m), doc.run.perLevelReach);
+  input.charts = renderBalanceCharts(doc.levels, provenanceOf(m), doc.run.perLevelReach, frozenKappa);
 }
 
-function syntheticFixture(): EvidenceInput {
-  const rows = Array.from({ length: 100 }, (_, i) => ({
-    level: i + 1,
-    n: 2,
-    n_enemies: 1,
-    hero_atk_med: 20 + i,
-    hero_mult_med: 1,
-    hero_maxhp_med: 180,
-    pdmg_per_turn_med: 10,
-    incoming_per_turn_med: 5,
-    kappa: 0.25,
-  }));
+function buildFixtureInput(opts?: {
+  campaigns?: number;
+  victories?: number;
+  medianLevel?: number;
+  encounters?: number;
+  nByLevel?: number[];
+  reachByLevel?: number[];
+  labels?: string[];
+  stale?: boolean;
+  testedSha?: string;
+  tables?: EngineTables;
+}): EvidenceInput {
+  const campaigns = opts?.campaigns ?? 2;
+  const victories = opts?.victories ?? 1;
+  const medianLevel = opts?.medianLevel ?? 50;
+  const labels = opts?.labels ? [...opts.labels] : ['baseline'];
+  const stale = opts?.stale ?? false;
+  const testedSha = opts?.testedSha ?? FULL_SHA;
+  const nByLevel = opts?.nByLevel ?? Array.from({ length: 100 }, () => 2);
+  const reachByLevel = opts?.reachByLevel ?? nByLevel;
+  const rows = Array.from({ length: 100 }, (_, i) => {
+    const n = nByLevel[i];
+    return {
+      level: i + 1,
+      n,
+      n_enemies: 1,
+      hero_atk_med: n > 0 ? 20 + i : 0,
+      hero_mult_med: n > 0 ? 1 : 0,
+      hero_maxhp_med: n > 0 ? 180 : 0,
+      pdmg_per_turn_med: n > 0 ? 10 : 0,
+      incoming_per_turn_med: n > 0 ? 5 : 0,
+      kappa: n > 0 ? 0.25 : 0,
+    };
+  });
   const perLevelReach: Record<string, number> = {};
-  for (let lv = 1; lv <= 100; lv++) perLevelReach[String(lv)] = 2;
-  const payload = {
-    levels: rows,
-    run: { campaigns: 2, victories: 1, medianLevel: 50, perLevelReach },
-    coverageGaps: [],
-  };
+  for (let lv = 1; lv <= 100; lv++) perLevelReach[String(lv)] = reachByLevel[lv - 1];
+  const run: Record<string, unknown> = { campaigns, victories, medianLevel, perLevelReach };
+  if (opts?.encounters !== undefined) run.encounters = opts.encounters;
+  const payload = { levels: rows, run, coverageGaps: [] };
   const measurementsText = JSON.stringify(payload);
-  const tables = { hp: [0.5, 1, 2], atk: [0.65, 1, 2] };
-  const m = {
+  const tables: EngineTables = opts?.tables ?? {
+    hp: [0.5, 1, 2],
+    atk: [0.65, 1, 2],
+    base: { drifter: { hp: 68, atk: 10 } },
+  };
+  const nMin = Math.min(...nByLevel);
+  const nMax = Math.max(...nByLevel);
+  const prefix = testedSha.slice(0, 7);
+  const evidencePhrase = `current observed evidence: synthetic replay tested ${prefix}`;
+  const m: Record<string, unknown> = {
     file: 'playtest/curve-measurements.json',
     sha256: sha256(measurementsText),
     source: 'inline-synthetic',
     runDate: '2026-12-22',
     runDateNote: 'synthetic fixture date note',
     baseSha: FULL_SHA,
-    testedSha: FULL_SHA,
+    testedSha,
     decisionModel: 'synthetic/model',
     seeds: '1–2',
     settings: 'maxLevel 100, seeded RNG',
-    campaigns: 2,
-    victories: 1,
-    medianLevel: 50,
-    sampleSizes: 'n=2 at all levels',
+    campaigns,
+    victories,
+    medianLevel,
+    sampleSizes: 'synthetic fixture sample sizes',
     failures: 0,
     truncations: 0,
     scope: 'full-campaign',
-    labels: ['baseline'],
-    stale: false,
-    nMin: 2,
-    nMax: 2,
+    labels,
+    stale,
+    nMin,
+    nMax,
   };
+  if (opts?.encounters !== undefined) m.encounters = opts.encounters;
   return {
     manifest: {
       calibration: {
@@ -104,15 +150,19 @@ function syntheticFixture(): EvidenceInput {
       measurements: m,
       engine: {
         file: 'src/data/enemies.ts',
-        tablesSha256: sha256(JSON.stringify([tables.hp, tables.atk])),
+        tablesSha256: engineTablesSha256(tables),
       },
-      readmeAnchors: ['anchor-alpha', 'anchor-beta'],
+      readmeAnchors: ['anchor-alpha', 'anchor-beta', prefix],
     },
     measurementsText,
     tables,
-    charts: renderBalanceCharts(rows, provenanceOf(m), perLevelReach),
-    readmeText: 'anchors: anchor-alpha and anchor-beta',
+    charts: renderBalanceCharts(rows, provenanceOf(m), perLevelReach, frozenKappa),
+    readmeText: `anchors: anchor-alpha and anchor-beta; ${evidencePhrase}`,
   };
+}
+
+function syntheticFixture(): EvidenceInput {
+  return buildFixtureInput();
 }
 
 const measurementBlock = (input: EvidenceInput) =>
@@ -126,7 +176,7 @@ function committedInput() {
   return {
     manifest: JSON.parse(readRepo('playtest/curve-manifest.json')),
     measurementsText: readRepo('playtest/curve-measurements.json'),
-    tables: { hp: Array.from(ENEMY_HP_MULTIPLIERS), atk: Array.from(ENEMY_ATK_MULTIPLIERS) },
+    tables: currentEngineTables(),
     charts,
     readmeText: readRepo('README.md'),
   };
@@ -165,7 +215,7 @@ test('per-level n-range mismatch reports a problem', () => {
 
 test('engine tables drift always reports staleness and never yields fresh outcome', () => {
   const input = syntheticFixture();
-  input.tables = { hp: [9, 9], atk: [9] };
+  input.tables = { hp: [9, 9], atk: [9], base: { drifter: { hp: 68, atk: 10 } } };
   const unlabelled = verifyEvidence(input);
   assert.ok(unlabelled.some(p => /stale/i.test(p)), JSON.stringify(unlabelled));
 
@@ -218,16 +268,15 @@ test('A3 + 7(i): refreshed measurements differ from calibration and never alter 
 
   const manifest = JSON.parse(readRepo('playtest/curve-manifest.json'));
   const m = measurementBlock({ manifest } as EvidenceInput);
-  assert.equal(m.testedSha, 'dbb402214a6b9510671faa2928d72e497ab176a5');
-  assert.notEqual(m.testedSha, manifest.calibration.baseSha);
+  assert.match(m.testedSha as string, /^[0-9a-f]{40}$/i);
   assert.notEqual(m.sha256, sha256(calibrationText));
   assert.equal(m.sha256, sha256(measurementsText));
 
   const parsedMeasurements = JSON.parse(measurementsText);
-  assert.equal(parsedMeasurements.run.encounters, 1988, 'dbb4022 replay recorded 1,988 encounters');
-  assert.equal(parsedMeasurements.run.campaigns, 40);
-  assert.equal(parsedMeasurements.run.victories, 1);
-  assert.equal(parsedMeasurements.run.medianLevel, 45);
+  assert.equal(m.campaigns, parsedMeasurements.run.campaigns);
+  assert.equal(m.victories, parsedMeasurements.run.victories);
+  assert.equal(m.medianLevel, parsedMeasurements.run.medianLevel);
+  if (m.encounters !== undefined) assert.equal(m.encounters, parsedMeasurements.run.encounters);
 
   const calibration = JSON.parse(calibrationText).levels as CurveMeasurement[];
   const baselineCurve = generateEnemyCurve(calibration);
@@ -236,11 +285,11 @@ test('A3 + 7(i): refreshed measurements differ from calibration and never alter 
 
   const provenance = provenanceOf(m);
   const reach = parsedMeasurements.run.perLevelReach;
-  const originalCharts = renderBalanceCharts(parsedMeasurements, provenance, reach);
+  const originalCharts = renderBalanceCharts(parsedMeasurements, provenance, reach, frozenKappa);
 
   const modifiedPayload = structuredClone(parsedMeasurements);
   (modifiedPayload.levels[0] as { pdmg_per_turn_med: number }).pdmg_per_turn_med += 1;
-  const modifiedCharts = renderBalanceCharts(modifiedPayload, provenance, reach);
+  const modifiedCharts = renderBalanceCharts(modifiedPayload, provenance, reach, frozenKappa);
   assert.notDeepEqual(modifiedCharts, originalCharts, 'changing L1 pdmg changes chart output');
 
   const calibrationAfter = JSON.parse(readRepo('playtest/curve-calibration.json')).levels as CurveMeasurement[];
@@ -270,7 +319,8 @@ test('7(i): --update refuses engine drift without --acknowledge-gameplay-change 
       testedSha: realManifest.measurements.testedSha,
       runDate: realManifest.measurements.runDate,
       labels: mAfterLabels,
-    }, committedMeasurements.run?.perLevelReach);
+      stale: true,
+    }, committedMeasurements.run?.perLevelReach, frozenKappa);
     for (const [name, svg] of Object.entries(ackCharts)) writeFileSync(join(balanceDir, name), svg, 'utf8');
 
     const acknowledged = runFreshnessCli([
@@ -314,7 +364,7 @@ test('7(ii): stale=true + historical label with drifted tables reports staleness
   );
   assert.ok(Object.values(input.charts).every(svg => svg.includes('| historical</text>')));
 
-  input.tables = { hp: [4, 4], atk: [4, 4] };
+  input.tables = { ...input.tables, hp: [4, 4], atk: [4, 4] };
   const problems = verifyEvidence(input);
   assert.ok(problems.length > 0, 'drifted tables must never return an empty problems list');
   assert.ok(problems.some(p => /stale/i.test(p)), JSON.stringify(problems));
@@ -323,7 +373,7 @@ test('7(ii): stale=true + historical label with drifted tables reports staleness
   const m2 = measurementBlock(currentLabelInput);
   m2.stale = true;
   m2.labels = ['historical'];
-  currentLabelInput.tables = { hp: [4, 4], atk: [4, 4] };
+  currentLabelInput.tables = { ...currentLabelInput.tables, hp: [4, 4], atk: [4, 4] };
   currentLabelInput.charts = renderBalanceCharts(
     JSON.parse(currentLabelInput.measurementsText).levels,
     {
@@ -342,10 +392,12 @@ test('7(iii): impossible provenance records each produce a problem', () => {
     ['victories > campaigns', i => { measurementBlock(i).victories = 999; }, /victories/],
     ['runDate ?', i => { measurementBlock(i).runDate = '?'; }, /runDate/],
     ['missing testedSha', i => { delete measurementBlock(i).testedSha; }, /testedSha/],
+    ['non-hex testedSha', i => { measurementBlock(i).testedSha = 'g'.repeat(40); }, /testedSha/],
     ['short baseSha', i => { measurementBlock(i).baseSha = '6140398'; }, /baseSha/],
-    ['non-integer medianLevel', i => { measurementBlock(i).medianLevel = 97.5; }, /medianLevel/],
+    ['quarter-level medianLevel', i => { measurementBlock(i).medianLevel = 97.25; }, /medianLevel/],
+    ['medianLevel 0.5 below range', i => { measurementBlock(i).medianLevel = 0.5; }, /medianLevel/],
     ['medianLevel > 100', i => { measurementBlock(i).medianLevel = 120; }, /medianLevel/],
-    ['nMin < 1', i => { measurementBlock(i).nMin = 0; }, /nMin/],
+    ['nMin < 0', i => { measurementBlock(i).nMin = -1; }, /nMin/],
     ['nMax > campaigns', i => { measurementBlock(i).nMax = 5; }, /nMax/],
     ['empty labels', i => { measurementBlock(i).labels = []; }, /labels/],
     ['non-string label', i => { measurementBlock(i).labels = [42]; }, /labels/],
@@ -621,4 +673,166 @@ test('measure-traces.py --waves matches live getEncounterWave for levels 1-100',
   for (let level = 1; level <= 100; level++) {
     assert.deepEqual(waves[String(level)], getEncounterWave(level), `level ${level}`);
   }
+});
+
+test('F5(c): dbb4022 run-specific totals live in a fixed fixture and pass verifyEvidence against manifest record', () => {
+  const r = dbbRunFixture.run;
+  const input = buildFixtureInput({
+    campaigns: r.campaigns,
+    victories: r.victories,
+    medianLevel: r.medianLevel,
+    encounters: r.encounters,
+    labels: dbbRunFixture.provenance.labels,
+  });
+  const m = measurementBlock(input);
+  m.testedSha = dbbRunFixture.provenance.testedSha;
+  m.baseSha = dbbRunFixture.provenance.testedSha;
+  m.runDate = dbbRunFixture.provenance.runDate;
+  const prefix = dbbRunFixture.provenance.testedSha.slice(0, 7);
+  (input.manifest as Record<string, unknown>).readmeAnchors = [prefix, `current observed evidence: the ${prefix} free replay`];
+  input.readmeText = `current observed evidence: the ${prefix} free replay`;
+  input.charts = renderBalanceCharts(
+    JSON.parse(input.measurementsText).levels,
+    provenanceOf(m),
+    JSON.parse(input.measurementsText).run.perLevelReach,
+    frozenKappa,
+  );
+  assert.deepEqual(verifyEvidence(input), []);
+  for (const svg of Object.values(input.charts)) {
+    assert.ok(svg.includes(`| tested ${dbbRunFixture.provenance.testedSha} | run ${dbbRunFixture.provenance.runDate} | current</text>`));
+  }
+});
+
+test('F3(a): engine fingerprint hashes ENEMY_DEFS base HP/ATK so base-stat drift is detected', () => {
+  const liveTables = currentEngineTables();
+  assert.equal(liveTables.base.drifter.atk, 10);
+  const baseSha = engineTablesSha256(liveTables);
+  assert.notEqual(baseSha, sha256(JSON.stringify([liveTables.hp, liveTables.atk])), 'hash covers base stats, not only multiplier arrays');
+
+  const input = syntheticFixture();
+  const drifted: EngineTables = structuredClone(input.tables);
+  drifted.base.drifter = { hp: drifted.base.drifter.hp, atk: 20 };
+  assert.notEqual(engineTablesSha256(drifted), engineTablesSha256(input.tables));
+  input.tables = drifted;
+  const problems = verifyEvidence(input);
+  assert.ok(problems.some(p => /stale/i.test(p) && /sha256|tables/i.test(p)), JSON.stringify(problems));
+});
+
+test('F3(b): stale=true alone or partial/smoke/incompatible labels render matching non-current footers and fail on current footers', () => {
+  // stale=true without a "stale" label must still produce a stale footer.
+  const staleOnly = syntheticFixture();
+  measurementBlock(staleOnly).stale = true;
+  staleOnly.charts = renderBalanceCharts(
+    JSON.parse(staleOnly.measurementsText).levels,
+    provenanceOf(measurementBlock(staleOnly)),
+    JSON.parse(staleOnly.measurementsText).run.perLevelReach,
+    frozenKappa,
+  );
+  assert.ok(Object.values(staleOnly.charts).every(svg => svg.includes('| stale</text>') && !svg.includes('| current</text>')));
+  assert.deepEqual(verifyEvidence(staleOnly), []);
+
+  // Forged current footer with stale=true manifest fails footer verification.
+  const forgedStale = syntheticFixture();
+  measurementBlock(forgedStale).stale = true;
+  const pStale = verifyEvidence(forgedStale);
+  assert.ok(pStale.some(p => /footer/i.test(p) && /stale/.test(p)), JSON.stringify(pStale));
+
+  for (const label of ['partial', 'smoke', 'incompatible']) {
+    const qualified = syntheticFixture();
+    const m = measurementBlock(qualified);
+    m.labels = ['baseline', label];
+    qualified.charts = renderBalanceCharts(
+      JSON.parse(qualified.measurementsText).levels,
+      provenanceOf(m),
+      JSON.parse(qualified.measurementsText).run.perLevelReach,
+      frozenKappa,
+    );
+    assert.ok(Object.values(qualified.charts).every(svg => svg.includes(`| ${label}</text>`)));
+    assert.deepEqual(verifyEvidence(qualified), []);
+
+    const withCurrentFooter = syntheticFixture();
+    measurementBlock(withCurrentFooter).labels = ['baseline', label];
+    const problems = verifyEvidence(withCurrentFooter);
+    assert.ok(problems.some(p => /footer/i.test(p) && p.includes(label)), `${label}: ${JSON.stringify(problems)}`);
+  }
+});
+
+test('F3(c): missing perLevelReach keys or missing perLevelReach object fail verification', () => {
+  const input = syntheticFixture();
+  writeSyntheticMeasurements(input, doc => {
+    delete doc.run.perLevelReach['37'];
+  });
+  assert.ok(verifyEvidence(input).some(p => p.includes('perLevelReach') && p.includes('37')));
+
+  const noObj = syntheticFixture();
+  writeSyntheticMeasurements(noObj, doc => {
+    delete (doc.run as unknown as Record<string, unknown>).perLevelReach;
+  });
+  assert.ok(verifyEvidence(noObj).some(p => p.includes('perLevelReach')));
+});
+
+test('F3(d): snapshot n greater than terminal reach fails even with partial label or coverageGaps', () => {
+  const input = syntheticFixture();
+  writeSyntheticMeasurements(input, doc => {
+    doc.run.perLevelReach['100'] = 1;
+    (doc.levels[99] as { n: number }).n = 40;
+  });
+  const m = measurementBlock(input);
+  m.nMax = 40;
+  input.charts = renderBalanceCharts(
+    JSON.parse(input.measurementsText).levels,
+    provenanceOf(m),
+    JSON.parse(input.measurementsText).run.perLevelReach,
+    frozenKappa,
+  );
+  assert.ok(verifyEvidence(input).some(p => /exceeds terminal reach/.test(p)));
+
+  m.labels = ['baseline', 'partial'];
+  writeSyntheticMeasurements(input, doc => {
+    doc.coverageGaps = [];
+  });
+  assert.ok(verifyEvidence(input).some(p => /exceeds terminal reach/.test(p)), 'partial label never excuses n > reach');
+});
+
+test('F3(e): testedSha divergence from README evidence sentence or anchors fails verification', () => {
+  const otherSha = 'abcdef0123456789abcdef0123456789abcdef01';
+  const input = syntheticFixture();
+  measurementBlock(input).testedSha = otherSha;
+  input.charts = renderBalanceCharts(
+    JSON.parse(input.measurementsText).levels,
+    provenanceOf(measurementBlock(input)),
+    JSON.parse(input.measurementsText).run.perLevelReach,
+    frozenKappa,
+  );
+  const problems = verifyEvidence(input);
+  assert.ok(problems.some(p => p.includes(otherSha.slice(0, 7))), JSON.stringify(problems));
+
+  // Updating anchors alone is not enough when README sentence names old SHA, and vice versa.
+  (input.manifest as Record<string, unknown>).readmeAnchors = [otherSha.slice(0, 7)];
+  assert.ok(verifyEvidence(input).some(p => /current observed evidence sentence/.test(p)));
+  (input.manifest as Record<string, unknown>).readmeAnchors = [otherSha.slice(0, 7)];
+  input.readmeText = `current observed evidence: replay at ${otherSha.slice(0, 7)}`;
+  assert.deepEqual(verifyEvidence(input), []);
+});
+
+test('F4(c): verifyEvidence fails on Infinity, Inf or NaN substrings in committed SVGs', () => {
+  for (const bad of ['Infinity', 'Inf', 'NaN']) {
+    const input = syntheticFixture();
+    input.charts['pressure-turns-risk.svg'] = input.charts['pressure-turns-risk.svg'].replace('</svg>', `<text x="10" y="10">${bad}</text></svg>`);
+    const problems = verifyEvidence(input);
+    assert.ok(problems.some(p => /Infinity\/Inf\/NaN/.test(p)), `${bad} not caught: ${JSON.stringify(problems)}`);
+  }
+});
+
+test('F5(b): victories=0 and half-level medianLevel (44.5) validate against manifest record', () => {
+  const half = buildFixtureInput({ campaigns: 40, victories: 0, medianLevel: 44.5, encounters: 1800 });
+  assert.deepEqual(verifyEvidence(half), []);
+
+  const halfWin = buildFixtureInput({ campaigns: 40, victories: 1, medianLevel: 44.5 });
+  assert.deepEqual(verifyEvidence(halfWin), []);
+
+  // Even a manifest with matching mutable run totals still rejects non-integer/non-.5 medians.
+  const m = measurementBlock(halfWin);
+  m.medianLevel = 44.25;
+  assert.ok(verifyEvidence(halfWin).some(p => p.includes('medianLevel')));
 });

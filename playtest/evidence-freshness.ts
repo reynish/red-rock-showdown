@@ -2,14 +2,26 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ENEMY_ATK_MULTIPLIERS, ENEMY_HP_MULTIPLIERS } from '../src/data/enemies';
-import { renderBalanceCharts, provenanceStatus, type ChartProvenance } from './balance-charts';
+import { ENEMY_ATK_MULTIPLIERS, ENEMY_DEFS, ENEMY_HP_MULTIPLIERS } from '../src/data/enemies';
+import {
+  chartProvenanceFooter,
+  loadFrozenKappa,
+  provenanceStatus,
+  renderBalanceCharts,
+  type ChartProvenance,
+} from './balance-charts';
 import { extractCurveRows, type CurveMeasurement } from './enemy-curve';
+
+export interface EngineTables {
+  hp: number[];
+  atk: number[];
+  base: Record<string, { hp: number; atk: number }>;
+}
 
 export interface EvidenceInput {
   manifest: unknown;
   measurementsText: string;
-  tables: { hp: number[]; atk: number[] };
+  tables: EngineTables;
   charts: Record<string, string>;
   readmeText: string;
 }
@@ -28,8 +40,24 @@ const isPositiveInteger = (value: unknown): value is number =>
 
 const sha256Hex = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
-export const engineTablesSha256 = (tables: { hp: number[]; atk: number[] }): string =>
-  sha256Hex(JSON.stringify([tables.hp, tables.atk]));
+export const engineTablesSha256 = (tables: EngineTables): string => {
+  const baseEntries = Object.keys(tables.base ?? {})
+    .sort()
+    .map(key => [key, tables.base?.[key]?.hp, tables.base?.[key]?.atk]);
+  return sha256Hex(JSON.stringify([tables.hp, tables.atk, baseEntries]));
+};
+
+export function currentEngineTables(): EngineTables {
+  const base: Record<string, { hp: number; atk: number }> = {};
+  for (const [key, def] of Object.entries(ENEMY_DEFS)) {
+    base[key] = { hp: def.hp, atk: def.atk };
+  }
+  return {
+    hp: Array.from(ENEMY_HP_MULTIPLIERS),
+    atk: Array.from(ENEMY_ATK_MULTIPLIERS),
+    base,
+  };
+}
 
 const hasStaleLabel = (labels: unknown[]): boolean =>
   labels.some(l => typeof l === 'string' && (l === 'stale' || l === 'historical' || l.startsWith('historical:')));
@@ -48,6 +76,7 @@ function provenanceFromManifest(m: Record<string, unknown> | null): ChartProvena
     testedSha: isNonEmptyString(m?.testedSha) ? m.testedSha : 'unrecorded',
     runDate: isNonEmptyString(m?.runDate) ? m.runDate : 'unrecorded',
     labels: m && Array.isArray(m.labels) ? m.labels.filter((l): l is string => typeof l === 'string') : [],
+    stale: m?.stale === true,
   };
 }
 
@@ -67,16 +96,22 @@ function validateRecordShape(rec: Record<string, unknown>, label: string, proble
   if (!isNonEmptyString(rec.testedSha) || !/^[0-9a-f]{40}$/i.test(rec.testedSha)) {
     problems.push(`${label}.testedSha must be a 40-hex string`);
   }
-  for (const key of ['campaigns', 'victories', 'medianLevel'] as const) {
-    if (!isPositiveInteger(rec[key])) {
-      problems.push(`${label}.${key} must be a positive integer`);
-    }
+  if (!isPositiveInteger(rec.campaigns)) {
+    problems.push(`${label}.campaigns must be a positive integer`);
   }
-  if (isPositiveInteger(rec.campaigns) && isPositiveInteger(rec.victories) && rec.victories > rec.campaigns) {
+  if (!Number.isInteger(rec.victories) || (rec.victories as number) < 0) {
+    problems.push(`${label}.victories must be a non-negative integer`);
+  }
+  if (isPositiveInteger(rec.campaigns) && Number.isInteger(rec.victories) && (rec.victories as number) > rec.campaigns) {
     problems.push(`${label}.victories (${rec.victories}) must be <= campaigns (${rec.campaigns})`);
   }
-  if (isPositiveInteger(rec.medianLevel) && rec.medianLevel > 100) {
-    problems.push(`${label}.medianLevel (${rec.medianLevel}) must be <= 100`);
+  if (
+    !isFiniteNumber(rec.medianLevel) ||
+    !Number.isInteger(rec.medianLevel * 2) ||
+    rec.medianLevel < 1 ||
+    rec.medianLevel > 100
+  ) {
+    problems.push(`${label}.medianLevel (${String(rec.medianLevel)}) must be an integer or half-level (.5) in 1..100`);
   }
   for (const key of ['failures', 'truncations'] as const) {
     if (!isFiniteNumber(rec[key]) || (rec[key] as number) < 0) {
@@ -87,11 +122,14 @@ function validateRecordShape(rec: Record<string, unknown>, label: string, proble
     problems.push(`${label}.labels must be a non-empty array of strings`);
   }
   if (typeof rec.stale !== 'boolean') problems.push(`${label}.stale must be a boolean`);
-  if (!Number.isInteger(rec.nMin) || (rec.nMin as number) < 1) {
-    problems.push(`${label}.nMin must be an integer >= 1`);
+  if (!Number.isInteger(rec.nMin) || (rec.nMin as number) < 0) {
+    problems.push(`${label}.nMin must be an integer >= 0`);
   }
-  if (!Number.isInteger(rec.nMax) || (rec.nMax as number) < 1) {
-    problems.push(`${label}.nMax must be an integer >= 1`);
+  if (!Number.isInteger(rec.nMax) || (rec.nMax as number) < 0) {
+    problems.push(`${label}.nMax must be an integer >= 0`);
+  }
+  if (isFiniteNumber(rec.nMin) && isFiniteNumber(rec.nMax) && rec.nMax < rec.nMin) {
+    problems.push(`${label}.nMax (${rec.nMax}) must be >= nMin (${rec.nMin})`);
   }
   if (isPositiveInteger(rec.campaigns) && typeof rec.nMax === 'number' && rec.nMax > rec.campaigns) {
     problems.push(`${label}.nMax (${rec.nMax}) must be <= campaigns (${rec.campaigns})`);
@@ -187,8 +225,8 @@ export function verifyEvidence(input: EvidenceInput): string[] {
 
   if (rows) {
     const ns = rows.map(r => r.n);
-    if (!ns.every(isFiniteNumber)) {
-      problems.push('every measurement row must have a numeric n');
+    if (!ns.every(n => typeof n === 'number' && Number.isInteger(n) && n >= 0)) {
+      problems.push('every measurement row must have a non-negative integer numeric n');
     } else {
       const numericNs = ns as number[];
       const minN = Math.min(...numericNs);
@@ -206,32 +244,55 @@ export function verifyEvidence(input: EvidenceInput): string[] {
     const run = isRecord(parsed) && isRecord(parsed.run) ? parsed.run : null;
     if (!run) {
       problems.push('measurements.run block is missing (required for provenance cross-checks)');
-    } else if (m) {
-      for (const key of ['campaigns', 'victories', 'medianLevel'] as const) {
-        if (run[key] !== m[key]) {
+    } else {
+      if (m) {
+        for (const key of ['campaigns', 'victories', 'medianLevel'] as const) {
+          if (run[key] !== m[key]) {
+            problems.push(
+              `manifest.measurements.${key} (${String(m[key])}) does not match measurements.run.${key} (${String(run[key])})`,
+            );
+          }
+        }
+        if (m.encounters !== undefined && run.encounters !== undefined && m.encounters !== run.encounters) {
           problems.push(
-            `manifest.measurements.${key} (${String(m[key])}) does not match measurements.run.${key} (${String(run[key])})`,
+            `manifest.measurements.encounters (${String(m.encounters)}) does not match measurements.run.encounters (${String(run.encounters)})`,
           );
         }
       }
-      if (m.encounters !== undefined && run.encounters !== undefined && m.encounters !== run.encounters) {
-        problems.push(
-          `manifest.measurements.encounters (${String(m.encounters)}) does not match measurements.run.encounters (${String(run.encounters)})`,
-        );
-      }
-      if (isRecord(run.perLevelReach)) {
+      const reachObj = run.perLevelReach;
+      if (!isRecord(reachObj)) {
+        problems.push('measurements.run.perLevelReach must be an object containing all 100 keys "1".."100"');
+      } else {
+        for (let lv = 1; lv <= 100; lv++) {
+          const key = String(lv);
+          const rv = reachObj[key];
+          if (
+            !Object.prototype.hasOwnProperty.call(reachObj, key) ||
+            !isFiniteNumber(rv) ||
+            !Number.isInteger(rv) ||
+            rv < 0
+          ) {
+            problems.push(`measurements.run.perLevelReach missing or invalid key "${key}" (all 100 keys required)`);
+          }
+        }
         const gaps = isRecord(parsed) && Array.isArray(parsed.coverageGaps) ? parsed.coverageGaps : [];
         for (const row of rows) {
           const lv = row.level;
-          const reachN = isFiniteNumber(lv) ? run.perLevelReach[String(lv)] : undefined;
-          if (!isFiniteNumber(reachN) || !isFiniteNumber(row.n) || row.n >= reachN) continue;
-          const documented = gaps.some(
-            g => isRecord(g) && g.level === lv && g.snapshotN === row.n && g.reachN === reachN,
-          );
-          if (!documented && !partialLabelled) {
-            problems.push(
-              `coverage gap at level ${lv}: snapshot n=${row.n} < reach n=${reachN} (label manifest partial or document in coverageGaps)`,
+          const reachN = isFiniteNumber(lv) ? reachObj[String(lv)] : undefined;
+          if (!isFiniteNumber(reachN) || !isFiniteNumber(row.n)) continue;
+          if (row.n > reachN) {
+            problems.push(`snapshot n exceeds terminal reach at level ${lv}: snapshot n=${row.n} > reach n=${reachN}`);
+            continue;
+          }
+          if (row.n < reachN) {
+            const documented = gaps.some(
+              g => isRecord(g) && g.level === lv && g.snapshotN === row.n && g.reachN === reachN,
             );
+            if (!documented && !partialLabelled) {
+              problems.push(
+                `coverage gap at level ${lv}: snapshot n=${row.n} < reach n=${reachN} (label manifest partial or document in coverageGaps)`,
+              );
+            }
           }
         }
       }
@@ -250,6 +311,7 @@ export function verifyEvidence(input: EvidenceInput): string[] {
     }
   }
 
+  const nonFiniteRe = /Infinity|Inf|NaN/;
   if (rows) {
     const provenance = provenanceFromManifest(m);
     const reach =
@@ -258,22 +320,41 @@ export function verifyEvidence(input: EvidenceInput): string[] {
         : undefined;
     let expectedCharts: Record<string, string> | null = null;
     try {
-      expectedCharts = renderBalanceCharts(rows, provenance, reach);
+      expectedCharts = renderBalanceCharts(rows, provenance, reach, loadFrozenKappa());
     } catch (err) {
       problems.push(`measurements could not render balance charts: ${(err as Error).message}`);
     }
+    const expectedStatus = provenanceStatus(provenance.labels, provenance.stale);
+    const expectedFooter = chartProvenanceFooter(provenance);
     if (expectedCharts) {
-      const expectedStatus = provenanceStatus(provenance.labels);
       for (const [name, expected] of Object.entries(expectedCharts)) {
+        if (nonFiniteRe.test(expected)) {
+          problems.push(`generated chart docs/balance/${name} contains forbidden non-finite SVG substring (Infinity/Inf/NaN)`);
+        }
         const actual = input.charts[name];
         if (actual !== expected) {
           problems.push(`chart drifted: docs/balance/${name} does not byte-match renderBalanceCharts(measurements, manifest provenance) output`);
         }
-        if (typeof actual !== 'string' || !actual.includes('Observed overlays:') || !actual.includes('tested ') || !actual.includes('run ')) {
-          problems.push(`chart provenance footer missing on ${name}: expected an "Observed overlays: ... | tested ... | run ... | status" footer`);
-        } else if (!actual.includes(`| ${expectedStatus}`)) {
-          problems.push(`chart provenance footer on ${name} must end with "| ${expectedStatus}" for labels ${JSON.stringify(provenance.labels)}`);
+        if (typeof actual !== 'string') {
+          problems.push(`chart provenance footer missing on ${name}: committed chart is absent`);
+          continue;
         }
+        if (nonFiniteRe.test(actual)) {
+          problems.push(`chart ${name} contains forbidden non-finite SVG substring (Infinity/Inf/NaN)`);
+        }
+        if (!actual.includes(expectedFooter) || !actual.includes(`| ${expectedStatus}</text>`)) {
+          problems.push(
+            `chart provenance footer on ${name} must match manifest state and end with "| ${expectedStatus}" ` +
+              `(expected "${expectedFooter}") for labels ${JSON.stringify(provenance.labels)} and stale=${String(provenance.stale)}`,
+          );
+        } else if (expectedStatus !== 'current' && actual.includes('| current</text>')) {
+          problems.push(`chart provenance footer on ${name} claims current despite manifest state ${expectedStatus}`);
+        }
+      }
+    }
+    for (const [name, svg] of Object.entries(input.charts)) {
+      if ((expectedCharts === null || !(name in expectedCharts)) && typeof svg === 'string' && nonFiniteRe.test(svg)) {
+        problems.push(`chart ${name} contains forbidden non-finite SVG substring (Infinity/Inf/NaN)`);
       }
     }
   }
@@ -281,6 +362,20 @@ export function verifyEvidence(input: EvidenceInput): string[] {
   for (const anchor of anchors) {
     if (!input.readmeText.includes(anchor)) {
       problems.push(`README.md missing manifest readmeAnchors entry: "${anchor}"`);
+    }
+  }
+
+  if (m && isNonEmptyString(m.testedSha) && /^[0-9a-f]{40}$/i.test(m.testedSha)) {
+    const prefix = m.testedSha.slice(0, 7).toLowerCase();
+    if (!input.readmeText.toLowerCase().includes(prefix)) {
+      problems.push(`README.md must name testedSha prefix ${prefix} from manifest.measurements.testedSha`);
+    }
+    const evidenceLines = input.readmeText.split('\n').filter(l => l.toLowerCase().includes('current observed evidence'));
+    if (!evidenceLines.some(l => l.toLowerCase().includes(prefix))) {
+      problems.push(`README.md current observed evidence sentence must name testedSha prefix ${prefix}`);
+    }
+    if (!anchors.some(a => a.toLowerCase().includes(prefix))) {
+      problems.push(`manifest.readmeAnchors must include an anchor naming testedSha prefix ${prefix}`);
     }
   }
 
@@ -303,10 +398,7 @@ if (isMain) {
       : 'playtest/curve-measurements.json';
   const measurementsPath = resolve(argValue('--measurements') ?? resolve(repoRoot, measurementsRel));
   const measurementsText = readFileSync(measurementsPath, 'utf8');
-  const tables = {
-    hp: Array.from(ENEMY_HP_MULTIPLIERS),
-    atk: Array.from(ENEMY_ATK_MULTIPLIERS),
-  };
+  const tables = currentEngineTables();
 
   const balanceDir = resolve(argValue('--balance-dir') ?? join(repoRoot, 'docs/balance'));
   const loadCharts = (): Record<string, string> => {

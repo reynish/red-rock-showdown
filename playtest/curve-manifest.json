@@ -9,7 +9,7 @@
   },
   "measurements": {
     "file": "playtest/curve-measurements.json",
-    "sha256": "db82f93b2f05efed08e597b4c56f91cc19e9f825d6d52eb6ade09fc84115c104",
+    "sha256": "e2f838d0c32e4b9116e8b505dd5c882ff652f86c3f66f592ece09de4dfbcadb4",
     "source": "/home/alex/playtest-dbb4022/free",
     "provider": "OpenRouter Decisions, Perplexity only",
     "runDate": "2026-12-24",
@@ -23,10 +23,10 @@
     "victories": 1,
     "medianLevel": 45,
     "encounters": 1988,
-    "sampleSizes": "n=40 through level 24, declining to n=1 at levels 86–100; one campaign (seed 24230026) supplies every observation at 86–100",
+    "sampleSizes": "n=40 at L1–28, n=39 at L29, n=38 at L30–32, n=37 at L33, n=35 at L34, n=34 at L35, n=33 at L36–37, n=31 at L38–39, n=28 at L40, n=26 at L41, n=24 at L42–43, n=22 at L44, n=21 at L45, n=19 at L46, n=18 at L47–48, n=17 at L49, n=15 at L50, n=14 at L51–52, n=12 at L53, n=11 at L54–55, n=10 at L56–57, n=9 at L58, n=8 at L59–63, n=6 at L64–72, n=5 at L73–78, n=4 at L79, n=3 at L80–82, n=2 at L83–85, n=1 at L86–100.",
     "coverageNote": "Per-level n is snapshot coverage (campaigns with an ingested snapshot at that level), not terminal reach and never a death-rate denominator. Every reached level has an ingested snapshot: snapshot n equals terminal reach run.perLevelReach at all levels 1–100 and coverageGaps is empty. Coverage declines from n=40 through level 28 to n=1 at levels 86–100, where seed 24230026 alone supplies every observation.",
-    "kappaBasis": "Retired-curve average ATK; historical calibration only — not valid for new-curve replays",
-    "incomingProxy": "Net effective-HP loss proxy (HP+shield decreases); excludes shield expiry; healing nets within a snapshot interval",
+    "kappaBasis": "Row kappa = incoming_per_turn_med / retired-curve avg_atk_old_curve (retired ATK denominator, calibration-basis comparison only); chart 3 projection does NOT use row kappa and instead uses frozen kappa from curve-calibration.json",
+    "incomingProxy": "excludes shield expiry at duel boundaries; net proxy; last-action changes can be lost — see limits",
     "failures": 0,
     "truncations": 0,
     "scope": "full-campaign",
@@ -40,7 +40,7 @@
   },
   "engine": {
     "file": "src/data/enemies.ts",
-    "tablesSha256": "31826c3bba26b2faa2aa431971aa455ef347741a4153052123221908374404d9"
+    "tablesSha256": "00b2f07b992cb9bca6b55dbcf5274326c86ef608456b0226e8f4fadb098b426f"
   },
   "readmeAnchors": [
     "dbb4022",

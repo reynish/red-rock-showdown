@@ -11,7 +11,7 @@ interface EnemyDef {
   loadouts: [fromLevel: number, ...cards: string[]][];
 }
 
-const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
+export const ENEMY_DEFS: Record<EnemySpriteType, EnemyDef> = {
   drifter: { name: 'DUST DRIFTER', hp: 68, atk: 10, loadouts: [] },
   rustler: { name: 'CATTLE RUSTLER', hp: 82, atk: 11, loadouts: [] },
   brawler: { name: 'SALOON BRAWLER', hp: 112, atk: 13, loadouts: [] },
