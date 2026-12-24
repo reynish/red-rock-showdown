@@ -32,6 +32,18 @@ const hasPython3 = (() => {
 type Snap = Record<string, unknown> & { level: number; phase?: string; hero: Record<string, number> };
 type Details = Record<string, unknown> & { turnsPerLevel: Record<string, number> };
 
+type IngestPayload = {
+  levels: Record<string, unknown>[];
+  run: {
+    campaigns: number;
+    victories: number;
+    capClears?: number;
+    medianLevel: number;
+    encounters: number;
+    perLevelReach: Record<string, number>;
+  };
+};
+
 const miniSnapshots = readFileSync(join(repoRoot, 'playtest/fixtures/traces-mini/1.jsonl'), 'utf8')
   .trim()
   .split('\n')
@@ -64,10 +76,7 @@ function runIngest(args: string[]) {
 }
 
 function buildVerifiedInput(
-  payload: {
-    levels: Record<string, unknown>[];
-    run: { campaigns: number; victories: number; medianLevel: number; encounters: number; perLevelReach: Record<string, number> };
-  },
+  payload: IngestPayload,
   opts: { labels: string[]; testedSha?: string },
 ): EvidenceInput {
   const testedSha = opts.testedSha ?? FULL_SHA;
@@ -98,9 +107,16 @@ function buildVerifiedInput(
     nMin: Math.min(...ns),
     nMax: Math.max(...ns),
   };
+  if (payload.run.capClears !== undefined) m.capClears = payload.run.capClears;
   const measurementsText = JSON.stringify(payload);
   m.sha256 = createHash('sha256').update(measurementsText, 'utf8').digest('hex');
-  const provenance = { testedSha, runDate: m.runDate as string, labels: opts.labels, stale: false };
+  const provenance = {
+    testedSha,
+    runDate: m.runDate as string,
+    labels: opts.labels,
+    stale: false,
+    ...(payload.run.capClears !== undefined ? { capClears: payload.run.capClears } : {}),
+  };
   const evidencePhrase = `current observed evidence: synthetic ingest tested ${prefix}`;
   return {
     manifest: {
@@ -396,6 +412,74 @@ test('F5(b): half-median fixture (medianLevel 44.5) ingests and verifies against
 
     const input = buildVerifiedInput(payload, { labels: ['baseline'] });
     assert.deepEqual(verifyEvidence(input), []);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Astra capped-clear repro: 40 traces with maxLevel 85 victory rejected by default; --allow-capped gives capClears=40, victories=0, non-current verify', t => {
+  if (!hasPython3) {
+    t.skip('python3 is not installed');
+    return;
+  }
+  const tmp = mkdtempSync(join(tmpdir(), 'mt-cap85-'));
+  try {
+    const dir = join(tmp, 'capped');
+    mkdirSync(dir);
+    for (let i = 1; i <= 40; i++) {
+      const snaps: Snap[] = [];
+      const turns: Record<string, number> = {};
+      for (let l = 1; l <= 85; l++) {
+        const s0 = makeSnap(0, l);
+        const s1 = makeSnap(1, l);
+        s0.maxLevel = 85;
+        s1.maxLevel = 85;
+        snaps.push(s0, s1);
+        turns[String(l)] = 2;
+      }
+      writeCampaign(dir, i, snaps, {
+        outcome: 'victory',
+        levelReached: 85,
+        maxLevel: 85,
+        turnsPerLevel: turns,
+      });
+    }
+    const out = join(tmp, 'measurements.json');
+    writeFileSync(out, 'untouched-previous', 'utf8');
+    const refused = runIngest([dir, out]);
+    assert.notEqual(refused.status, 0, 'default full ingest must reject capped maxLevel 85 victories');
+    assert.match(refused.stderr, /AGENTS\.md/);
+    assert.match(refused.stderr, /capped|maxLevel 85/);
+    assert.equal(readFileSync(out, 'utf8'), 'untouched-previous', 'rejected ingest leaves output untouched');
+
+    const allowed = runIngest([dir, out, '--allow-capped']);
+    assert.equal(allowed.status, 0, allowed.stderr);
+    const payload = JSON.parse(readFileSync(out, 'utf8')) as IngestPayload;
+    assert.equal(payload.run.capClears, 40);
+    assert.equal(payload.run.victories, 0);
+    assert.equal(payload.run.medianLevel, 85);
+    assert.equal(payload.run.perLevelReach['85'], 40);
+    assert.equal(payload.run.perLevelReach['100'], 0);
+
+    // Inherited full-campaign labels without partial: footers must still be non-current and verify must refuse current.
+    const input = buildVerifiedInput(payload, { labels: ['free-decisions', 'full-campaign'] });
+    for (const svg of Object.values(input.charts)) {
+      assert.ok(svg.includes('| partial</text>') && !svg.includes('| current</text>'), 'capped evidence footer carries partial qualifier');
+    }
+    assert.deepEqual(verifyEvidence(input), []);
+
+    const forgedCurrent = structuredClone(input.charts);
+    for (const k of Object.keys(forgedCurrent)) forgedCurrent[k] = forgedCurrent[k].replace('| partial</text>', '| current</text>');
+    const withForged = { ...input, charts: forgedCurrent };
+    const forgedProblems = verifyEvidence(withForged);
+    assert.ok(forgedProblems.length > 0 && forgedProblems.some(p => /footer|current/i.test(p)), JSON.stringify(forgedProblems));
+
+    // Impossible cap-100 victory count above L100 reach fails verification.
+    const badVictories = buildVerifiedInput(
+      { ...payload, run: { ...payload.run, victories: 5, capClears: 35 } },
+      { labels: ['free-decisions', 'full-campaign'] },
+    );
+    assert.ok(verifyEvidence(badVictories).some(p => /victories \(5\) exceeds perLevelReach\["100"\]/.test(p)));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

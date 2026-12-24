@@ -40,7 +40,7 @@
   },
   "engine": {
     "file": "src/data/enemies.ts",
-    "tablesSha256": "00b2f07b992cb9bca6b55dbcf5274326c86ef608456b0226e8f4fadb098b426f"
+    "tablesSha256": "31f7867c790776a010fb0d341a013ada23f5aacf56049199a3c4229d3161d379"
   },
   "readmeAnchors": [
     "dbb4022",

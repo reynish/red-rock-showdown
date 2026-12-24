@@ -12,9 +12,13 @@ export interface ChartProvenance {
   labels: string[];
   sourceLabel?: string;
   stale?: boolean;
+  capClears?: number;
+  reach100?: number;
 }
 
 export type ProvenanceStatus = 'stale' | 'historical' | 'partial' | 'smoke' | 'incompatible' | 'current';
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function provenanceStatus(labels: string[], stale = false): ProvenanceStatus {
   if (labels.some(l => l === 'historical' || l.startsWith('historical:'))) return 'historical';
@@ -22,6 +26,20 @@ export function provenanceStatus(labels: string[], stale = false): ProvenanceSta
   for (const qualifier of ['partial', 'smoke', 'incompatible'] as const) {
     if (labels.includes(qualifier)) return qualifier;
   }
+  return 'current';
+}
+
+export function statusFor(manifest: unknown): ProvenanceStatus {
+  const root = isRecord(manifest) ? manifest : {};
+  const m = isRecord(root.measurements) ? root.measurements : root;
+  const labels = Array.isArray(m.labels) ? m.labels.filter((l): l is string => typeof l === 'string') : [];
+  const base = provenanceStatus(labels, m.stale === true);
+  if (base !== 'current') return base;
+  const capClears = typeof m.capClears === 'number' && Number.isFinite(m.capClears) ? m.capClears : 0;
+  const reachFromMap = isRecord(m.perLevelReach) ? m.perLevelReach['100'] : undefined;
+  const reach100 =
+    typeof m.reach100 === 'number' ? m.reach100 : typeof reachFromMap === 'number' ? reachFromMap : undefined;
+  if (capClears > 0 || reach100 === 0) return 'partial';
   return 'current';
 }
 
@@ -55,7 +73,8 @@ export function chartProvenanceFooter(provenance?: ChartProvenance): string {
   const source = provenance?.sourceLabel ?? (provenance ? derivedSource : 'unlabeled');
   const tested = provenance?.testedSha ?? 'unrecorded';
   const runDate = provenance?.runDate ?? 'unrecorded';
-  return `Observed overlays: ${source} | tested ${tested} | run ${runDate} | ${provenanceStatus(labels, provenance?.stale === true)}`;
+  const status = provenance ? statusFor(provenance) : 'current';
+  return `Observed overlays: ${source} | tested ${tested} | run ${runDate} | ${status}`;
 }
 
 interface ChartMeasurement {
@@ -109,7 +128,7 @@ const SINGLE_RIGHT = 872;
 const DUAL_RIGHT = 824;
 const FONT = 'system-ui, sans-serif';
 const FINALE_TICK_COLOR = '#94a3b8';
-export const LOW_N_NOTE = 'levels with n<5 rest on 1-4 campaigns';
+export const LOW_N_NOTE = 'levels with 0<n<5 rest on 1-4 campaigns';
 
 const fmt = (n: number): string => {
   const r = Math.round(n * 100) / 100;
@@ -346,7 +365,12 @@ export function renderBalanceCharts(
   if (!Array.isArray(fk) || fk.length !== 100 || !fk.every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)) {
     throw new Error('frozenKappa must be an array of 100 finite non-negative numbers');
   }
-  const footer = chartProvenanceFooter(provenance);
+  const reachValues = normalizeReach(perLevelReach);
+  const footer = chartProvenanceFooter(
+    provenance
+      ? { ...provenance, reach100: reachValues ? reachValues[99] : provenance.reach100 }
+      : undefined,
+  );
   const restoreRandom = installSeededRandom(6140398);
   let engine: LevelEngineStats[];
   try {
@@ -472,9 +496,12 @@ export function renderBalanceCharts(
   const leftMax3 = Math.max(25, Math.ceil(maxTurns / 5) * 5);
   const leftStep3 = leftMax3 / 5;
   const yLeft3 = (v: number) => BOTTOM - (v / leftMax3) * (BOTTOM - TOP);
-  const yRight3 = (v: number) => BOTTOM - (v / 100) * (BOTTOM - TOP);
+  const finiteRisks = [...obsRisk, ...projRisk].filter((v): v is number => v !== null && Number.isFinite(v));
+  const maxEstimate = finiteRisks.length ? Math.max(...finiteRisks) : 100;
+  const axisMax3 = Math.ceil(Math.max(100, Math.ceil(maxEstimate)) / 20) * 20;
+  const yRight3 = (v: number) => BOTTOM - (v / axisMax3) * (BOTTOM - TOP);
   const leftTicks3 = Array.from({ length: 6 }, (_, i) => i * leftStep3);
-  const rightTicks3 = [0, 20, 40, 60, 80, 100];
+  const rightTicks3 = Array.from({ length: 6 }, (_, i) => (axisMax3 / 5) * i);
   const legend3 =
     renderLegend(43, 56, [
       { swatch: circleLineSwatch, label: 'Estimated turns to clear (left axis)', advance: 250 },
@@ -535,7 +562,6 @@ export function renderBalanceCharts(
   // 4. Snapshot coverage (n), terminal reach and hero max HP
   const minN = Math.min(...rows.map(m => m.n));
   const maxN = Math.max(...rows.map(m => m.n));
-  const reachValues = normalizeReach(perLevelReach);
   const minReach = reachValues ? Math.min(...reachValues) : minN;
   const maxReach = reachValues ? Math.max(...reachValues) : maxN;
   const leftMax4 = Math.max(40, Math.ceil(Math.max(maxN, maxReach) / 10) * 10);
@@ -615,13 +641,23 @@ const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(res
 if (isMain) {
   const manifest = JSON.parse(
     readFileSync(new URL('./curve-manifest.json', import.meta.url), 'utf8'),
-  ) as { measurements?: { testedSha?: string; baseSha?: string; runDate?: string; labels?: string[]; stale?: boolean } };
+  ) as {
+    measurements?: {
+      testedSha?: string;
+      baseSha?: string;
+      runDate?: string;
+      labels?: string[];
+      stale?: boolean;
+      capClears?: number;
+    };
+  };
   const m = manifest.measurements ?? {};
   const provenance: ChartProvenance = {
     testedSha: m.testedSha ?? m.baseSha ?? 'unrecorded',
     runDate: m.runDate ?? 'unrecorded',
     labels: Array.isArray(m.labels) ? m.labels : [],
     stale: m.stale === true,
+    ...(typeof m.capClears === 'number' ? { capClears: m.capClears } : {}),
   };
   const parsedMeasurements = JSON.parse(
     readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8'),

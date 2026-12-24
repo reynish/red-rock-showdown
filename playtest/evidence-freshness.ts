@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ENEMY_ATK_MULTIPLIERS, ENEMY_DEFS, ENEMY_HP_MULTIPLIERS } from '../src/data/enemies';
+import { ENEMY_ATK_MULTIPLIERS, ENEMY_DEFS, ENEMY_HP_MULTIPLIERS, getEncounterWave } from '../src/data/enemies';
 import {
   chartProvenanceFooter,
   loadFrozenKappa,
   provenanceStatus,
   renderBalanceCharts,
+  statusFor,
   type ChartProvenance,
 } from './balance-charts';
 import { extractCurveRows, type CurveMeasurement } from './enemy-curve';
@@ -16,6 +17,7 @@ export interface EngineTables {
   hp: number[];
   atk: number[];
   base: Record<string, { hp: number; atk: number }>;
+  waves?: string[];
 }
 
 export interface EvidenceInput {
@@ -44,7 +46,7 @@ export const engineTablesSha256 = (tables: EngineTables): string => {
   const baseEntries = Object.keys(tables.base ?? {})
     .sort()
     .map(key => [key, tables.base?.[key]?.hp, tables.base?.[key]?.atk]);
-  return sha256Hex(JSON.stringify([tables.hp, tables.atk, baseEntries]));
+  return sha256Hex(JSON.stringify([tables.hp, tables.atk, baseEntries, tables.waves ?? []]));
 };
 
 export function currentEngineTables(): EngineTables {
@@ -56,6 +58,7 @@ export function currentEngineTables(): EngineTables {
     hp: Array.from(ENEMY_HP_MULTIPLIERS),
     atk: Array.from(ENEMY_ATK_MULTIPLIERS),
     base,
+    waves: Array.from({ length: 100 }, (_, i) => getEncounterWave(i + 1).join(',')),
   };
 }
 
@@ -136,6 +139,17 @@ function validateRecordShape(rec: Record<string, unknown>, label: string, proble
   }
   if (rec.encounters !== undefined && (!Number.isInteger(rec.encounters) || (rec.encounters as number) < 0)) {
     problems.push(`${label}.encounters must be a non-negative integer when present`);
+  }
+  if (rec.capClears !== undefined && (!Number.isInteger(rec.capClears) || (rec.capClears as number) < 0)) {
+    problems.push(`${label}.capClears must be a non-negative integer when present`);
+  }
+  if (
+    isPositiveInteger(rec.campaigns) &&
+    Number.isInteger(rec.victories) &&
+    Number.isInteger(rec.capClears) &&
+    (rec.victories as number) + (rec.capClears as number) > rec.campaigns
+  ) {
+    problems.push(`${label}.victories + capClears must be <= campaigns (${rec.campaigns})`);
   }
 }
 
@@ -222,6 +236,7 @@ export function verifyEvidence(input: EvidenceInput): string[] {
 
   const labels = m && Array.isArray(m.labels) ? m.labels : [];
   const partialLabelled = labels.includes('partial');
+  let runBlock: Record<string, unknown> | null = null;
 
   if (rows) {
     const ns = rows.map(r => r.n);
@@ -242,6 +257,7 @@ export function verifyEvidence(input: EvidenceInput): string[] {
     }
 
     const run = isRecord(parsed) && isRecord(parsed.run) ? parsed.run : null;
+    runBlock = run;
     if (!run) {
       problems.push('measurements.run block is missing (required for provenance cross-checks)');
     } else {
@@ -273,6 +289,35 @@ export function verifyEvidence(input: EvidenceInput): string[] {
             rv < 0
           ) {
             problems.push(`measurements.run.perLevelReach missing or invalid key "${key}" (all 100 keys required)`);
+          }
+        }
+        if (run.capClears !== undefined && (!Number.isInteger(run.capClears) || (run.capClears as number) < 0)) {
+          problems.push('measurements.run.capClears must be a non-negative integer when present');
+        }
+        if (m && m.capClears !== undefined && run.capClears !== undefined && m.capClears !== run.capClears) {
+          problems.push(
+            `manifest.measurements.capClears (${String(m.capClears)}) does not match measurements.run.capClears (${String(run.capClears)})`,
+          );
+        }
+        const reach100 = reachObj['100'];
+        if (isFiniteNumber(reach100)) {
+          if (Number.isInteger(m?.victories) && (m?.victories as number) > reach100) {
+            problems.push(
+              `manifest.measurements.victories (${String(m?.victories)}) exceeds perLevelReach["100"] terminal reach (${reach100})`,
+            );
+          }
+          if (Number.isInteger(run.victories) && (run.victories as number) > reach100) {
+            problems.push(
+              `measurements.run.victories (${String(run.victories)}) exceeds perLevelReach["100"] terminal reach (${reach100})`,
+            );
+          }
+          const hasCapClears =
+            (m !== null && isFiniteNumber(m.capClears) && m.capClears > 0) ||
+            (isFiniteNumber(run.capClears) && run.capClears > 0);
+          if (reach100 === 0 && !hasCapClears && provenanceStatus(labels, m?.stale === true) === 'current') {
+            problems.push(
+              'zero terminal reach at level 100 (perLevelReach["100"]=0) requires an explicit non-current label (e.g. "partial") in manifest.measurements.labels',
+            );
           }
         }
         const gaps = isRecord(parsed) && Array.isArray(parsed.coverageGaps) ? parsed.coverageGaps : [];
@@ -313,18 +358,27 @@ export function verifyEvidence(input: EvidenceInput): string[] {
 
   const nonFiniteRe = /Infinity|Inf|NaN/;
   if (rows) {
-    const provenance = provenanceFromManifest(m);
     const reach =
-      isRecord(parsed) && isRecord(parsed.run) && isRecord(parsed.run.perLevelReach)
-        ? parsed.run.perLevelReach
-        : undefined;
+      runBlock && isRecord(runBlock.perLevelReach) ? runBlock.perLevelReach : undefined;
+    const capClearsVal =
+      m && isFiniteNumber(m.capClears)
+        ? m.capClears
+        : runBlock && isFiniteNumber(runBlock.capClears)
+          ? runBlock.capClears
+          : undefined;
+    const reach100Val = reach && isFiniteNumber(reach['100']) ? reach['100'] : undefined;
+    const provenance: ChartProvenance = {
+      ...provenanceFromManifest(m),
+      ...(capClearsVal !== undefined ? { capClears: capClearsVal } : {}),
+      ...(reach100Val !== undefined ? { reach100: reach100Val } : {}),
+    };
     let expectedCharts: Record<string, string> | null = null;
     try {
       expectedCharts = renderBalanceCharts(rows, provenance, reach, loadFrozenKappa());
     } catch (err) {
       problems.push(`measurements could not render balance charts: ${(err as Error).message}`);
     }
-    const expectedStatus = provenanceStatus(provenance.labels, provenance.stale);
+    const expectedStatus = statusFor(provenance);
     const expectedFooter = chartProvenanceFooter(provenance);
     if (expectedCharts) {
       for (const [name, expected] of Object.entries(expectedCharts)) {
@@ -440,6 +494,9 @@ if (isMain) {
     nextM.sha256 = sha256Hex(measurementsText);
     nextM.nMin = Math.min(...ns);
     nextM.nMax = Math.max(...ns);
+    if (isRecord(parsed) && isRecord(parsed.run) && Number.isInteger(parsed.run.capClears)) {
+      nextM.capClears = parsed.run.capClears;
+    }
     (nextManifest.engine as Record<string, unknown>).tablesSha256 = currentTablesSha;
     if (acknowledge) {
       nextM.stale = true;
@@ -477,10 +534,25 @@ if (isMain) {
     if (problems.length) {
       for (const p of problems) console.error(`STALE/INVALID: ${p}`);
       process.exitCode = 1;
-    } else if (isRecord(manifest.measurements) && manifest.measurements.stale === true) {
-      console.log('Evidence consistent but stale (measurements.stale=true): re-ingest before treating as current.');
     } else {
-      console.log('Evidence fresh: manifest, measurements, engine tables, charts and README anchors verified.');
+      const m = isRecord(manifest.measurements) ? manifest.measurements : {};
+      const parsed = JSON.parse(measurementsText) as unknown;
+      const run = isRecord(parsed) && isRecord(parsed.run) ? parsed.run : null;
+      const reachObj = run && isRecord(run.perLevelReach) ? run.perLevelReach : null;
+      const status = statusFor({
+        ...m,
+        capClears: isFiniteNumber(m.capClears) ? m.capClears : run && isFiniteNumber(run.capClears) ? run.capClears : 0,
+        ...(reachObj && isFiniteNumber(reachObj['100']) ? { reach100: reachObj['100'] } : {}),
+      });
+      if (status === 'current') {
+        console.log('Evidence fresh: manifest, measurements, engine tables, charts and README anchors verified.');
+      } else if (status === 'historical') {
+        console.log('Evidence historical: manifest, measurements, engine tables, charts and README anchors verified (footer status historical, not current).');
+      } else if (status === 'stale') {
+        console.log('Evidence consistent but stale (measurements.stale=true): re-ingest before treating as current.');
+      } else {
+        console.log(`Evidence fresh (${status}): manifest, measurements, engine tables, charts and README anchors verified (footer status ${status}, not current).`);
+      }
     }
   }
 }

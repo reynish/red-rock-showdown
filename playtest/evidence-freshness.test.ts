@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { ENEMY_ATK_MULTIPLIERS, ENEMY_HP_MULTIPLIERS, getEncounterWave } from '../src/data/enemies';
-import { renderBalanceCharts } from './balance-charts';
+import { renderBalanceCharts, statusFor } from './balance-charts';
 import {
   currentEngineTables,
   engineTablesSha256,
@@ -50,6 +50,7 @@ function provenanceOf(m: Record<string, unknown>) {
     runDate: m.runDate as string,
     labels: [...(m.labels as string[])],
     stale: m.stale === true,
+    ...(typeof m.capClears === 'number' ? { capClears: m.capClears } : {}),
   };
 }
 
@@ -76,6 +77,7 @@ function buildFixtureInput(opts?: {
   stale?: boolean;
   testedSha?: string;
   tables?: EngineTables;
+  capClears?: number;
 }): EvidenceInput {
   const campaigns = opts?.campaigns ?? 2;
   const victories = opts?.victories ?? 1;
@@ -103,6 +105,7 @@ function buildFixtureInput(opts?: {
   for (let lv = 1; lv <= 100; lv++) perLevelReach[String(lv)] = reachByLevel[lv - 1];
   const run: Record<string, unknown> = { campaigns, victories, medianLevel, perLevelReach };
   if (opts?.encounters !== undefined) run.encounters = opts.encounters;
+  if (opts?.capClears !== undefined) run.capClears = opts.capClears;
   const payload = { levels: rows, run, coverageGaps: [] };
   const measurementsText = JSON.stringify(payload);
   const tables: EngineTables = opts?.tables ?? {
@@ -138,6 +141,7 @@ function buildFixtureInput(opts?: {
     nMax,
   };
   if (opts?.encounters !== undefined) m.encounters = opts.encounters;
+  if (opts?.capClears !== undefined) m.capClears = opts.capClears;
   return {
     manifest: {
       calibration: {
@@ -548,7 +552,8 @@ test('measure-traces.py applies EHP deltas on synthetic 3-level campaigns and em
     assert.deepEqual(rows.map(r => r.n), [2, 2, 2]);
     assert.deepEqual(payload.run, {
       campaigns: 2,
-      victories: 1,
+      victories: 0,
+      capClears: 1,
       medianLevel: 3,
       encounters: 6,
       perLevelReach: { '1': 2, '2': 2, '3': 2 },
@@ -835,4 +840,172 @@ test('F5(b): victories=0 and half-level medianLevel (44.5) validate against mani
   const m = measurementBlock(halfWin);
   m.medianLevel = 44.25;
   assert.ok(verifyEvidence(halfWin).some(p => p.includes('medianLevel')));
+});
+
+test('Astra follow-up 1a: victories greater than perLevelReach["100"] fails verification', () => {
+  const nByLevel = Array.from({ length: 100 }, (_, i) => (i < 99 ? 2 : 1));
+  const reachByLevel = [...nByLevel];
+  const clean = buildFixtureInput({ campaigns: 2, victories: 1, nByLevel, reachByLevel });
+  assert.deepEqual(verifyEvidence(clean), [], 'victories=1 <= reach[100]=1 passes');
+
+  const bad = buildFixtureInput({ campaigns: 2, victories: 2, nByLevel, reachByLevel });
+  const problems = verifyEvidence(bad);
+  assert.ok(
+    problems.some(p => /victories \(2\) exceeds perLevelReach\["100"\]/.test(p)),
+    `expected victories>reach[100] problem: ${JSON.stringify(problems)}`,
+  );
+});
+
+test('Astra follow-up 1b: capClears>0 never renders or verifies as current and statusFor drives CLI output', () => {
+  const nByLevel = Array.from({ length: 100 }, (_, i) => (i < 85 ? 40 : 0));
+  const reachByLevel = [...nByLevel];
+  const input = buildFixtureInput({
+    campaigns: 40,
+    victories: 0,
+    capClears: 40,
+    medianLevel: 85,
+    nByLevel,
+    reachByLevel,
+    labels: ['free-decisions', 'full-campaign'],
+  });
+  assert.ok(Object.values(input.charts).every(svg => svg.includes('| partial</text>') && !svg.includes('| current</text>')));
+  assert.deepEqual(verifyEvidence(input), [], 'capClears with non-current footer passes verifyEvidence');
+  assert.equal(statusFor(input.manifest), 'partial');
+  assert.equal(statusFor({ measurements: measurementBlock(input) }), 'partial');
+
+  const forged = structuredClone(input.charts);
+  for (const k of Object.keys(forged)) forged[k] = forged[k].replace('| partial</text>', '| current</text>');
+  input.charts = forged;
+  const problems = verifyEvidence(input);
+  assert.ok(problems.length > 0 && problems.some(p => /current|footer/i.test(p)), JSON.stringify(problems));
+
+  const tmp = mkdtempSync(join(tmpdir(), 'cap-status-cli-'));
+  try {
+    const realManifest = JSON.parse(readRepo('playtest/curve-manifest.json'));
+    const rows = JSON.parse(input.measurementsText).levels;
+    const run = JSON.parse(input.measurementsText).run;
+    const m = realManifest.measurements;
+    delete m.capClears;
+    Object.assign(m, {
+      campaigns: 40,
+      victories: 0,
+      capClears: 40,
+      medianLevel: 85,
+      labels: ['free-decisions', 'full-campaign'],
+      nMin: 0,
+      nMax: 40,
+      scope: 'capped-run',
+      settings: 'maxLevel 85, synthetic',
+    });
+    const payload = { levels: rows, run, coverageGaps: [] };
+    const measurementsText = JSON.stringify(payload);
+    const manifestPath = join(tmp, 'manifest.json');
+    const measPath = join(tmp, 'measurements.json');
+    const balDir = join(tmp, 'balance');
+    mkdirSync(balDir);
+    writeFileSync(manifestPath, JSON.stringify(realManifest, null, 2) + '\n');
+    writeFileSync(measPath, measurementsText);
+    const args = ['--manifest', manifestPath, '--measurements', measPath, '--balance-dir', balDir];
+
+    // Render via the chart CLI path provenance (manifest labels lack partial; capClears drives partial statusFor).
+    const prov = { testedSha: m.testedSha, runDate: m.runDate, labels: m.labels, stale: false, capClears: 40 };
+    const charts = renderBalanceCharts(rows, prov, run.perLevelReach, frozenKappa);
+    for (const [name, svg] of Object.entries(charts)) writeFileSync(join(balDir, name), svg);
+
+    const upd = runFreshnessCli(['--update', ...args]);
+    assert.equal(upd.status, 0, `expected --update to accept partial-qualified capped charts: ${upd.stderr}`);
+    const ver = runFreshnessCli(args);
+    assert.equal(ver.status, 0, ver.stderr);
+    assert.match(ver.stdout, /Evidence fresh \(partial\)/);
+    assert.ok(!ver.stdout.includes('Evidence fresh:'), `must not print bare Evidence fresh: ${ver.stdout}`);
+
+    // Forged current footers are refused by both --update and verify.
+    const currentChartsDir = join(tmp, 'current-charts');
+    mkdirSync(currentChartsDir);
+    for (const [name, svg] of Object.entries(charts)) {
+      writeFileSync(join(currentChartsDir, name), svg.replace('| partial</text>', '| current</text>'));
+    }
+    const forgedArgs = ['--manifest', manifestPath, '--measurements', measPath, '--balance-dir', currentChartsDir];
+    const verForged = runFreshnessCli(forgedArgs);
+    assert.notEqual(verForged.status, 0, 'verify must refuse current footers for capClears=40');
+    assert.match(verForged.stderr, /current|footer/i);
+
+    // Historical label verify prints Evidence historical rather than bare Evidence fresh.
+    const mAfter = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    mAfter.measurements.labels = ['historical:dbb4022'];
+    mAfter.measurements.stale = true;
+    writeFileSync(manifestPath, JSON.stringify(mAfter, null, 2) + '\n');
+    const histCharts = renderBalanceCharts(rows, {
+      testedSha: mAfter.measurements.testedSha,
+      runDate: mAfter.measurements.runDate,
+      labels: mAfter.measurements.labels,
+      stale: true,
+    }, run.perLevelReach, frozenKappa);
+    for (const [name, svg] of Object.entries(histCharts)) writeFileSync(join(balDir, name), svg);
+    const verHist = runFreshnessCli(args);
+    assert.equal(verHist.status, 0, verHist.stderr);
+    assert.match(verHist.stdout, /Evidence historical/);
+    assert.ok(!verHist.stdout.includes('Evidence fresh:'), verHist.stdout);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Astra follow-up 1c: zero-reach-at-L100 zero-tail evidence needs an explicit non-current label and footer', () => {
+  const nByLevel = Array.from({ length: 100 }, (_, i) => (i < 85 ? 40 : 0));
+  const unlabelled = buildFixtureInput({
+    campaigns: 40,
+    victories: 0,
+    medianLevel: 85,
+    nByLevel,
+    reachByLevel: [...nByLevel],
+    labels: ['free-decisions', 'full-campaign'],
+  });
+  // Renderer derives non-current footer status even before label fix, and verify demands an explicit label.
+  assert.ok(Object.values(unlabelled.charts).every(svg => svg.includes('| partial</text>') && !svg.includes('| current</text>')));
+  const unlabelledProblems = verifyEvidence(unlabelled);
+  assert.ok(unlabelledProblems.some(p => /explicit non-current label/.test(p)), JSON.stringify(unlabelledProblems));
+
+  const labelled = buildFixtureInput({
+    campaigns: 40,
+    victories: 0,
+    medianLevel: 85,
+    nByLevel,
+    reachByLevel: [...nByLevel],
+    labels: ['free-decisions', 'partial'],
+  });
+  assert.deepEqual(verifyEvidence(labelled), [], 'zero-tail with partial label and partial footers passes');
+});
+
+test('Astra follow-up 4: engine fingerprint hashes all 100 resolved wave lists so L1 drifter->rustler swap fails verify and --update', () => {
+  const live = currentEngineTables();
+  assert.equal(live.waves?.length, 100);
+  assert.ok(getEncounterWave(1).includes('drifter'));
+  assert.ok(live.waves?.[0].includes('drifter'));
+
+  const swapped: EngineTables = structuredClone(live);
+  swapped.waves![0] = swapped.waves![0].split(',').map(k => (k === 'drifter' ? 'rustler' : k)).join(',');
+  assert.notEqual(swapped.waves?.[0], live.waves?.[0]);
+  assert.deepEqual(swapped.base, live.base, 'base stats unchanged in pure wave-composition swap');
+  assert.notEqual(engineTablesSha256(swapped), engineTablesSha256(live));
+
+  const committed = committedInput();
+  committed.tables = swapped;
+  const verifyProblems = verifyEvidence(committed);
+  assert.ok(verifyProblems.some(p => /stale/i.test(p) && /tables/i.test(p)), JSON.stringify(verifyProblems));
+
+  const tmp = mkdtempSync(join(tmpdir(), 'wave-drift-update-'));
+  try {
+    const manifest = JSON.parse(readRepo('playtest/curve-manifest.json'));
+    manifest.engine.tablesSha256 = engineTablesSha256(swapped);
+    const tmpManifest = join(tmp, 'manifest.json');
+    const originalText = JSON.stringify(manifest, null, 2) + '\n';
+    writeFileSync(tmpManifest, originalText, 'utf8');
+    const refused = runFreshnessCli(['--update', '--manifest', tmpManifest]);
+    assert.notEqual(refused.status, 0, `wave-composition drift must be refused by --update: ${refused.stdout}`);
+    assert.match(refused.stderr, /engine tables|REFUSED/);
+    assert.equal(readFileSync(tmpManifest, 'utf8'), originalText);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

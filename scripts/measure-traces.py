@@ -32,20 +32,25 @@ Trace format (normalized adapter output): numbered integer `<n>.jsonl` files. Ea
 is a JSON object with either a `snapshot` field (level, hero {hp, maxHp, shield, atk,
 abilityMult, bountyHealPct}, enemies [{index, hp, shield}]) or a `details` field. The
 last `details` record is terminal telemetry and must carry `outcome` ("victory" or
-"defeat"), integer `levelReached`, and a `turnsPerLevel` object. Non-numbered filenames,
-duplicate trace numbers, non-terminal outcomes (e.g. "in_progress", "error") and trace
-counts differing from --expected-traces are rejected before writing output.
+"defeat"), integer `levelReached`, and a `turnsPerLevel` object. Terminal cap comes from
+`details.maxLevel` (falling back to the last snapshot's `maxLevel`, then 100). Non-numbered
+filenames, duplicate trace numbers, non-terminal outcomes (e.g. "in_progress", "error")
+and trace counts differing from --expected-traces are rejected before writing output.
+Lower-cap traces (cap < 100) are rejected on the default full ingest (max_level 100)
+unless --allow-capped is passed; see AGENTS.md scoping.
 
 Output JSON is an object:
 - `levels`: array of per-level rows (`level` 1..max_level). Field `n` is SNAPSHOT
   COVERAGE: the number of campaigns with at least one ingested snapshot at that level.
   `n` is kept under its historical name for compatibility and is NOT terminal reach and
   must NOT be used as a death-rate denominator.
-- `run`: { campaigns, victories, medianLevel, encounters, perLevelReach } where
-  `encounters` is the sum of `len(details.turnsPerLevel)` across traces (encounters
-  recorded in terminal telemetry) and `perLevelReach` maps level string -> count of
-  campaigns whose terminal `details.levelReached` reaches that level (terminal
-  telemetry reach, independent of missing snapshots).
+- `run`: { campaigns, victories, capClears, medianLevel, encounters, perLevelReach } where
+  `victories` counts only cap-100 victories (cap == 100 and outcome "victory"),
+  `capClears` counts lower-cap clears (cap < 100 and outcome "victory"), `encounters`
+  is the sum of `len(details.turnsPerLevel)` across traces (encounters recorded in
+  terminal telemetry) and `perLevelReach` maps level string -> count of campaigns whose
+  terminal `details.levelReached` reaches that level (terminal telemetry reach,
+  independent of missing snapshots). `medianLevel` remains the median `levelReached`.
 - `coverageGaps`: list of { level, snapshotN, reachN, missingTraces } for levels where
   snapshot `n` < reach, naming the trace numbers lacking snapshots at that level.
 
@@ -176,7 +181,18 @@ def read_trace(path):
     return snaps, last_details
 
 
-def measure_traces(trace_dir, expected_traces=40, max_level=100):
+def trace_cap(details, snaps, path):
+    cap = details.get("maxLevel")
+    if cap is None and snaps and isinstance(snaps[-1], dict):
+        cap = snaps[-1].get("maxLevel")
+    if cap is None:
+        cap = 100
+    if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1:
+        raise ValueError(f"{path}: terminal maxLevel cap must be a positive integer, got {cap!r}")
+    return cap
+
+
+def measure_traces(trace_dir, expected_traces=40, max_level=100, allow_capped=False):
     all_paths = glob.glob(os.path.join(trace_dir, "*.jsonl"))
     for p in all_paths:
         stem = os.path.splitext(os.path.basename(p))[0]
@@ -193,12 +209,21 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
 
     levels = defaultdict(list)
     outcomes = []
+    caps = []
     encounters = 0
     level_reached_by_trace = {}
     snap_ids_by_level = defaultdict(set)
     for path in files:
         trace_num = int(os.path.splitext(os.path.basename(path))[0])
         snaps, details = read_trace(path)
+        cap = trace_cap(details, snaps, path)
+        if not allow_capped and cap < 100 and (max_level >= 100 or cap < max_level):
+            raise ValueError(
+                f"{path}: terminal maxLevel cap {cap} is below 100 (lower-cap run); default full ingest "
+                "rejects capped traces per AGENTS.md scoping (pass --allow-capped to ingest capped runs "
+                "as lower-cap evidence)"
+            )
+        caps.append(cap)
         outcomes.append(details["outcome"])
         level_reached_by_trace[trace_num] = details["levelReached"]
         turns_by_level = details.get("turnsPerLevel") or {}
@@ -356,7 +381,8 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
     median_level = med(list(level_reached_by_trace.values()))
     run = {
         "campaigns": len(files),
-        "victories": sum(1 for o in outcomes if o == "victory"),
+        "victories": sum(1 for o, cap in zip(outcomes, caps) if o == "victory" and cap == 100),
+        "capClears": sum(1 for o, cap in zip(outcomes, caps) if o == "victory" and cap < 100),
         "medianLevel": int(median_level) if float(median_level).is_integer() else median_level,
         "encounters": encounters,
         "perLevelReach": per_level_reach,
@@ -371,6 +397,7 @@ def main():
     parser.add_argument("--waves", action="store_true", help="Print embedded level -> sprite keys table as JSON and exit")
     parser.add_argument("--expected-traces", type=int, default=40, help="Required trace count (default: 40)")
     parser.add_argument("--max-level", type=int, default=100, help="Required highest level (default: 100)")
+    parser.add_argument("--allow-capped", action="store_true", help="Allow traces with terminal maxLevel cap below 100")
     args = parser.parse_args()
 
     if args.waves:
@@ -380,7 +407,7 @@ def main():
     if not args.trace_dir or not args.output:
         parser.error("trace_dir and output are required unless --waves is used")
     try:
-        payload = measure_traces(args.trace_dir, args.expected_traces, args.max_level)
+        payload = measure_traces(args.trace_dir, args.expected_traces, args.max_level, args.allow_capped)
     except ValueError as exc:
         parser.exit(1, f"error: {exc}\n")
     out_path = os.path.abspath(args.output)
