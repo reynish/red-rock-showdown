@@ -341,12 +341,14 @@ Mutable latest evidence ([playtest/curve-measurements.json](playtest/curve-measu
 | Build | Wins / campaigns | Median level reached | Notes |
 |---|---:|---:|---|
 | `6140398` | 19/40 | 97 | Frozen calibration baseline (prior record retained under manifest `predecessors`) |
-| `858ff48` | 0/40 | 44.5 | Pre-softening curve; deaths concentrated at L41–50 (15/27 entrants, 17.0 HP mean bounty shortfall) |
+| `858ff48` | 0/40 | 44.5 | Pre-softening curve; L41–50 deaths are a concentration associated with attrition (15/27 entrants, 17.0 HP mean bounty shortfall conditional on 155 bounty clears) |
 | `dbb4022` | 1/40 | 45 | Current curve with 8% midgame ATK softening (replayed under `858ff48` rules prefix); 1,988 encounters reconciled |
 
-All three batches used seeds `24230001–24230040` and decision model `perplexity/pplx-decider-flash-v1.3:free` (free Decisions, $0 spend): shared seeds, diverging decisions — these comparisons are descriptive, not causal.
+**Balance framing (owner decision required):** the stored Decisions batches went **19/40 wins, median L97 (`6140398`) → 0/40 wins, median L44.5 (`858ff48`) → 1/40 wins, median L45 (`dbb4022`)**; the current 95% Wilson win interval is **0.4–12.9% versus 32.9–62.5%** for the `6140398` baseline. ALL results are at the tested model skill (`perplexity/pplx-decider-flash-v1.3:free`) with no assumed human win target. The difficulty increase from the retired curve is not owner-approved balance: it awaits an explicit owner decision. These numbers describe one model's play, not human outcomes.
 
-In `858ff48` then `dbb4022` order, stage 6–7 deaths were 6/39 then 7/40 (against 0/37 on `6140398`), while L41–50 conditional death rate fell from 55.6% (`858ff48`) to 46.2% (`dbb4022`) and mean bounty shortfall narrowed from 17.0 to 12.4 HP in that same order. Open uncertainty: the L56–61 mean bounty shortfall was 2.1 HP (`858ff48`) then 29.3 HP (`dbb4022`) on 8 then 10 entrants, with deaths 2/8 (858ff48) then 2/10 (dbb4022) — small samples, flagged for the next tuning review rather than settled evidence of a later death shift.
+All three batches used seeds `24230001–24230040` and decision model `perplexity/pplx-decider-flash-v1.3:free` (free Decisions, $0 spend): shared seeds, diverging decisions — these comparisons are descriptive, not causal. Against `858ff48` on matched seeds, reached levels improved on 15 seeds, fell on 23 and tied on 2 (median paired delta −1.5) — descriptive only; seeds do not control Decisions divergence.
+
+In `858ff48` then `dbb4022` order, stage 6–7 deaths were 6/39 on 858ff48, then 7/40 on dbb4022 (against 0/37 on `6140398`), while L41–50 conditional death rate fell from 55.6% (`858ff48`) to 46.2% (`dbb4022`) and mean bounty shortfall narrowed from 17.0 to 12.4 HP (conditional on 155 and 159 bounty clears respectively) in that same order. Open uncertainty: the L56–61 mean bounty shortfall was 2.1 HP (`858ff48`) then 29.3 HP (`dbb4022`) on 8 then 10 entrants, with deaths 2/8 on 858ff48 vs 2/10 on dbb4022 — small samples, flagged for the next tuning review rather than settled evidence of a later death shift.
 
 ![Enemy pressure by level: estimated turns to clear and hero HP pool at risk per fight, observed and frozen-kappa projected estimates](docs/balance/pressure-turns-risk.svg)
 

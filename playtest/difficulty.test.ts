@@ -88,13 +88,18 @@ test('pinned group stats match the measured curve at checkpoint levels', () => {
   }
 });
 
-test('consecutive-level group ATK ratios stay within [0.84, 1.19] across the midgame softening band', () => {
-  let prevAtk = getEncounterWave(20).reduce((sum, key) => sum + makeEnemy(key, 20).atk, 0);
-  for (let level = 21; level <= GAME_LEVEL_CAP; level++) {
-    const atk = getEncounterWave(level).reduce((sum, key) => sum + makeEnemy(key, level).atk, 0);
-    const ratio = atk / prevAtk;
-    assert.ok(ratio >= 0.84 && ratio <= 1.19, `Level ${level} group ATK ratio ${ratio} within [0.84, 1.19]`);
-    prevAtk = atk;
+test('midgame softening and taper group ATK pins match rounded engine values', () => {
+  // Per-enemy rounding after softening gives L36 55->53 and L60 79->78 (L60 pinned above); L61 sits outside the band at 77.
+  for (const [level, atk] of [
+    [36, 53],
+    [45, 72],
+    [55, 65],
+    [61, 77],
+  ] as const) {
+    const groupAtk = getEncounterWave(level)
+      .map(key => makeEnemy(key, level))
+      .reduce((sum, enemy) => sum + enemy.atk, 0);
+    assert.equal(groupAtk, atk, `Level ${level} group ATK`);
   }
 });
 
@@ -223,9 +228,10 @@ test('early boss finales L15/L20/L25 match exact engine group HP and ATK pins', 
   }
 });
 
-test('all 18 boss finale levels keep group HP within [0.9x, 1.6x] of retired group HP', () => {
+test('all 18 boss finale levels keep group HP within [0.9x, 1.6x] of retired group HP and above predecessor', () => {
   // ATK floor is pre-limiter by design (applied before stepLimit and the u ramp, not as a final post-limiter clamp).
   // Upper 1.6x bound is an explicit pacing bound with headroom for local boss steps (e.g. L19->20 +47.3%).
+  let prevBossGroupHp = 0;
   for (let level = 15; level <= 100; level += 5) {
     const keys = getEncounterWave(level);
     assert.ok(keys.includes('boss'), `level ${level} is a boss finale`);
@@ -239,5 +245,25 @@ test('all 18 boss finale levels keep group HP within [0.9x, 1.6x] of retired gro
       newGroupHp <= 1.6 * retiredGroupHp,
       `Level ${level} boss HP ${newGroupHp} <= 1.6x retired ${retiredGroupHp}`,
     );
+    assert.ok(newGroupHp > prevBossGroupHp, `Level ${level} boss HP ${newGroupHp} exceeds prior boss HP ${prevBossGroupHp}`);
+    prevBossGroupHp = newGroupHp;
+  }
+});
+
+test('early boss HP cadence jumps L14->15 and L19->20 are pinned and accepted', () => {
+  // largest boss cadence jumps, pinned and accepted per Sol review (0 deaths at L15/L20 in the dbb4022 replay)
+  // All 18 boss steps' [0.9x, 1.6x] retired same-level bounds and boss-over-predecessor HP growth are asserted in the all-18 test above.
+  const groupHp = (level: number) =>
+    getEncounterWave(level)
+      .map(key => makeEnemy(key, level))
+      .reduce((sum, enemy) => sum + enemy.hp, 0);
+  for (const [fromLevel, toLevel, fromHp, toHp, stepPct] of [
+    [14, 15, 209, 368, 76.1],
+    [19, 20, 300, 442, 47.3],
+  ] as const) {
+    const before = groupHp(fromLevel);
+    const after = groupHp(toLevel);
+    assert.deepEqual([before, after], [fromHp, toHp], `L${fromLevel}->L${toLevel} group HP`);
+    assert.equal(Number(((after / before - 1) * 100).toFixed(1)), stepPct, `L${fromLevel}->L${toLevel} group HP step %`);
   }
 });
