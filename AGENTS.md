@@ -4,19 +4,25 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 
 ## Commands
 
-- `npm run dev` — local Vite dev server
-- `npm run build` — `tsc --noEmit && tsc --noEmit -p tsconfig.playtest.json && vite build` (outputs to `dist/`)
-- `npm run preview` — serve production `dist/`
-- `npm run playtest:check` — headless playtest typecheck (`tsconfig.playtest.json`); run model-driven Pi playtests via `.pi/extensions/playtest.ts` (see `playtest/README.md`)
+Use Node 22. Install dependencies manually with `npm ci` when working in a checkout with setup hooks disabled. Orca setup runs `npm ci` and waits for it to finish. Keep discovery and copying of credential files out of setup.
+
+- `npm run dev` starts Vite. `npm run preview` serves the production build.
+- `npm run build` typechecks `src/`, typechecks `src/` and `playtest/` together, then builds to `dist/`. `npm run playtest:check` runs the second typecheck. Both TypeScript configs exclude `.pi/`.
+- `npm test` runs all regression tests. Run a single file with `node --import tsx --test playtest/analytics.test.ts`.
+- `npm run smoke` runs offline heuristic diagnostics.
+- `npm run playtest:decisions` is the default entry point for requested model-driven campaigns. Follow the [model-driven playtest guide](playtest/README.md) before launching it.
+- `node --import tsx playtest/redesign-diagnostics.ts` runs offline catalog and campaign diagnostics. Pass `all`, `solo`, `pack`, `progression` or `economy` to select the section.
+- `node --import tsx playtest/four-build-diagnostics.ts presets 30` runs offline preset diagnostics. Other modes are `campaign`, `solo` and `fixtures`.
 - `python3 scripts/measure-traces.py <trace-dir> <output.json>` — ingest numbered campaign traces into curve measurements JSON (stdlib Python 3; defaults: 40 traces, levels 1–100)
 
 ## Gameplay and balance playtests
 
-- For every playtest, including after gameplay or balance changes, use the real [Pi harness](playtest/README.md) with `.pi/extensions/playtest.ts`. Default to direct DeepSeek Flash (`deepseek/deepseek-flash`). Use another model only when explicitly requested, and report comparisons separately.
-- Use the official `https://api.deepseek.com` endpoint for Flash. Load `DEEPSEEK_API_KEY` securely from the ignored `playtest/.env` in the source checkout. Never print, log, copy or commit secrets. Stop if direct access is unavailable.
-- Have the selected model choose every move, target, bounty, power and replacement or keep decision from the current observation. Use `deadeye_new_run` and `deadeye_act`. Never substitute heuristic or random batches, direct simulation, autoplay, scripted choices, unit tests or typechecks for a playtest.
-- Use `DEADEYE_SINGLE_CAMPAIGN=1` in each isolated Pi campaign. Honor the requested campaign count and level cap exactly. Set the cap explicitly. Count verification games toward the total. Respect budgets and review gates. Verify the actual endpoint, provider, model, cap and tool calls on the first game before expanding. Track usage and cost. If blocked, report the problem without silently switching models or methods.
-- Report each set separately with model, settings, attempts, completed games, deaths, cap clears, level 100 victories, truncations and errors. Distinguish reaching a level from clearing it. Include mean level reached, relevant distributions, comparisons and limitations. Never count failed requests or interrupted games as deaths.
+- Follow the [canonical playtest guide](playtest/README.md) for every model-driven playtest. Spend defaults to **$0**, including after gameplay and balance changes. When model-driven playtesting is requested, use OpenRouter Decisions with `perplexity/pplx-decider-flash-v1.3:free` pinned to Perplexity. Verify fresh pricing and the provider and model lock before each set. Disable chat fallback, paid fallback and model or provider substitution. Stop if credentials or quota are unavailable, the route cannot be verified, or current pricing cannot be confirmed at $0.
+- Paid routes require separate, explicit user approval for the model and route, campaign count, level cap, total and per-campaign dollar ceilings, and review gates. The paid default under such approval is direct `deepseek/deepseek-flash` at `https://api.deepseek.com`. Require an external hard stop that covers in-flight costs, current pricing and metering. Stop when any of these are unavailable or a ceiling or review gate would be crossed. Paid failures do not authorize retries, replacement games or expansion.
+- Follow the protocol for credential access. For approved direct DeepSeek runs, resolve the source checkout's ignored `playtest/.env` through the common Git directory. Stop on ambiguous paths or conflicting inherited credentials. Keep keys out of copies, logs, arguments and commits.
+- Run one campaign per invocation with the explicit requested cap (1–100), `includeBoard: true` and `maxMoves: 100`. The Decisions CLI sets these options and enforces single-campaign mode. For approved Pi runs, set `DEADEYE_SINGLE_CAMPAIGN=1` and use the project extension with only `deadeye_new_run` and `deadeye_act` enabled, built-ins disabled, JSON mode, thinking off and the pruning setting recorded. Have the model choose every move, target, bounty, power, replacement, Keep and reroll from observations. Keep smoke, tests and heuristic diagnostics offline and report them separately.
+- Verify the route, provider, model, cap, tool calls and cost on the first campaign before expansion. Count verification against the requested campaign count. Track all requests, including failures, tokens, spend and remaining allowance. Reproject cost after each campaign during approved paid work.
+- Report each set separately with SHA, runner version where applicable, prompt or rules hash, settings, route evidence, requested, attempted and completed campaigns, tool calls, usage and cost, deaths, lower cap clears, level 100 victories, truncations and errors. Include level distributions, mean and median level reached, denominators, uncertainty and limitations. Reaching level 100 can end in death. Completed campaigns are deaths, lower cap clears and level 100 victories. Track interrupted campaigns and infrastructure failures separately.
 
 ### Playtest evidence, charts and freshness
 
@@ -27,15 +33,19 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 - Commands (run and test in this order when refreshing evidence): ingest `python3 scripts/measure-traces.py <trace-dir> playtest/curve-measurements.json`; refresh charts `npx tsx playtest/balance-charts.ts`; update manifest hashes `npx tsx playtest/evidence-freshness.ts --update`; verify `npx tsx playtest/evidence-freshness.ts` and `npm test`; build `npm run build`. Commit measurements, regenerated charts, `playtest/curve-manifest.json` and README updates together with the provenance summary in the commit message.
 - Limits: freshness checks cover committed artifacts only; externally-run playtests that were never ingested are invisible to them. The current baseline's original adapter wall-clock timestamps were not preserved, so its `runDate` is the base-SHA merge date (see `runDateNote`).
 
-## Structure (`src/`)
 
-- `types.ts` — shared types and constants (`8x7` board, 6 tile types, 4 ability colors, 20 `5`-level stages via `POWER_UNLOCK_INTERVAL = 5`, `3` hero power slots, `AbilityTier` 1–3, statuses, gold/reroll constants)
-- `engine/` — `state.ts` (sole durable `GameState` store + active-side charge + speed-scaled/instant `wait` + runtime resolution epoch), `board.ts` (grid/match/gravity), `effects.ts` (status helpers + combat effect event bus), `actions.ts` (status-aware damage/heal/shield/Guard/skull-focused Red blasts with capture charge/gold awards), `turn.ts` / `match.ts` / `stage.ts` / `run.ts` (pure nested lifecycle transitions returning ordered writes/effects), `combat.ts` (adapter wiring all four machines into browser & headless entry points via `bootGame`, `attemptSwap`, drafts, `rerollPowerDraft`, `resetGame` and `playAgain`), `checkpoint.ts` (v4 saves scoped to the current game release), `ai.ts` (enemy move scoring)
-- `data/` — `abilities.ts` (42 Tier I–III shared powers with fixed draft odds and matching-colour slot rules), `enemies.ts` (Stage 1 0-power drifters -> Stage 2 1-power outlaws -> Stage 3+ multi-power elites & stage bosses), `bounties.ts`
-- `ui/` — `hud.ts` (5-pip current-stage banner with `BEST` tracker + gold wallet + 3-slot tiered ability tray & status badges), `board-view.ts` (click/drag swap input), `fx.ts` (animations/callouts), `modals.ts` (bounty, power draft with paid reroll, field guide & victory/defeat modals) — all guarded with headless DOM/window checks
-- `graphics/` — inline SVG art (`backdrop.ts`, `hero-sprites.ts`, `enemy-sprites.ts` with 9 palettes, `tiles.ts`)
-- `audio/sound-fx.ts` — Web Audio API synthesizer (window-guarded for headless Node runs)
-- `styles/main.css` — `@import "tailwindcss";` + western wood/comic theme
+## Structure
+
+- `src/types.ts` defines the 8×7 board, six tile types, four ability colors, five-level stages, three hero power slots and shared combat types and constants.
+- `src/engine/` holds the game state, board, status effects, combat actions, AI and lifecycle. `state.ts` owns `GameState`, active-side charge, speed-scaled or instant waits and the resolution epoch. `turn.ts`, `match.ts`, `stage.ts` and `run.ts` return ordered writes and effects. `combat.ts` applies them for browser and headless entry points. `power-amount.ts` handles power scaling, Weak and Regeneration math. `random.ts` supplies scoped random draws and seeded draws for presets and diagnostics.
+- `src/engine/checkpoint.ts` validates release-scoped v4 saves. `storage.ts` wraps browser storage and `scores.ts` handles finished-run scores. `src/version.ts` exposes the version injected by Vite for checkpoints, the UI and analytics.
+- `src/data/` holds the shared ability catalog and draft rules, enemy waves, bounties and four-build presets in `playtest-builds.ts`.
+- `src/ui/` contains the HUD, board inputs, match UI, hero display, animations, modals, settings and analytics. Preserve the DOM and window guards in UI and `src/audio/sound-fx.ts` so the engine can run headlessly.
+- `src/graphics/` provides filtered WebP character sprites, WebP power icons and SVG tiles. The street backdrop is CSS and WebP. `src/styles/main.css` imports Tailwind, and `cast.css` and `match.css` cover cast and match effects.
+- `index.html` loads `src/main.ts`, the browser entry point. `vite.config.ts` configures the build and version metadata. `build/sw.js` is the offline service worker source. Keep `base: './'` for GitHub Pages asset paths.
+- `playtest/headless.ts` exposes the headless game, `playtest/pi-controller.ts` adapts it to the tools used by `playtest/decisions.ts` and the Pi extension at `.pi/extensions/playtest.ts`.
+
+Keep runtime imports acyclic. With arrows from importer to dependency, examples include `run → stage`, `stage → match` and `stage → data/abilities`, `state → match`, `data/abilities → ui/hud` and `data/abilities → audio/sound-fx`, and `ui/settings → combat`. The Run, Stage, Match and Turn lifecycle nesting describes transition behavior independently of the module graph.
 
 ## Conventions
 
@@ -43,17 +53,12 @@ Wild West Match-3 Tactical RPG (`Red Rock Redemption`) — Vite, TypeScript, Tai
 - Each card fires once per cast pass and retains overflow up to `max - 1`; powers newly readied by Red-blast captures fire in the next pass, which bounds Red self-charge to one cast per pass. Heroes equip up to three cards (`MAX_HERO_POWERS = 3`), one per color. Dynamite blasts (2×2 / 3×3 / 4×4) pick the most-skull window with row-major tie-breaks and deal 15% ATK per captured skull plus 5% ATK per other captured tile to each living opponent before modifiers; captures charge the active side's eligible colours once and award player gold once (capped), without a bonus skull attack or extra turns. Expire shield and unused statuses before rewards without changing permanent progression. Keep `playtest/ability-score.ts` and paired diagnostics out of bot draft policy, enemy AI and tier odds.
 - Test every card on both sides, including charge and overflow, cast order, bounded self-charge, Guard mitigation, skull ties and zero-skull boards, and duel resets.
 
-- Update README.md in the same change as gameplay, balance, UI, architecture or workflow changes. Check commands against package scripts and verify card counts, properties, rewards, costs, limits and availability against the implementation.
+- Update [README.md](README.md) in the same change as gameplay, balance, UI, architecture or workflow changes. Keep this guide, the [model-driven playtest guide](playtest/README.md), the [skill](.pi/skills/playtest/SKILL.md) and the [system prompt](playtest/prompts/playtester-system.md) in sync when their shared rules change. Check commands against package scripts and verify card counts, properties, rewards, costs, limits and availability against the implementation. The README card-table regression test checks costs, base effects and theoretical scores against the shared catalog and diagnostic scoring.
 - Whenever lifecycle terminology, states, transitions, guards, or persistence behavior change, update the Mermaid `stateDiagram-v2` diagrams in `README.md` (`Run`, `Stage`, `Match`, and `Turn` state diagrams) and the lifecycle regression tests (`playtest/turn.test.ts`, `playtest/match.test.ts`, `playtest/stage.test.ts`, `playtest/run.test.ts`, `playtest/lifecycle.test.ts`) in the same change.
-
-- Keep module imports acyclic: `types -> match -> stage -> run` and `types -> turn`; `types -> state -> board/ui -> actions -> data -> modals -> combat -> main`.
-- Preserve `typeof document === 'undefined'` / `typeof window === 'undefined'` guards in `ui/` and `audio/` so `engine/` runs headlessly in Node.
-- Keep `base: './'` in `vite.config.ts` for GitHub Pages asset paths.
-- Pushes to `main` auto-deploy `dist/` via `.github/workflows/deploy-pages.yml`.
 
 ## CI and release checklist
 
 - Use Node 22 and `npm ci`. Run `npm test` and `npm run build` before committing. Keep regression tests deterministic.
-- For gameplay or balance changes run `npm run smoke` and review the separate 25 and 100 heuristic batches capped at 15. These CI diagnostics are separate from Pi playtests. GitHub Actions also runs both on every PR and main build. Inspect the job summary before merging.
-- For release changes verify `RELEASE_BUILD=true npm run build` twice with full history. Compare the Field Guide and game-version meta tag against package major.minor and `git rev-list --count HEAD`. Preserve main history and avoid automated version commits.
-- Check the PR with `gh pr checks`. Only the current main commit may deploy through the gated Pages job.
+- For gameplay or balance changes run `npm run smoke`. CI runs unseeded batches of 25 and then 100 heuristic games capped at level 15 with any tier. Compare completed denominators, variation across batches and reported 120-turn-per-level truncations. A stall fails the diagnostic, and the CI smoke step fails on its ten-minute timeout. Review both batch summaries before merging.
+- For release changes run `RELEASE_BUILD=true npm run build` twice with full Git history. In each build, check the Field Guide and HTML `game-version` meta tag against package major.minor and `git rev-list --count HEAD` in `major.minor.commit-count` format. Preserve main history and avoid automated version commits.
+- Check the PR with `gh pr checks`. The [Pages workflow](.github/workflows/deploy-pages.yml) deploys `dist/` after a successful non-PR build on `main` and checks that the built commit is still current on `main`.

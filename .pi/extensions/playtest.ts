@@ -10,7 +10,7 @@ const newRunTool = defineTool({
   name: "deadeye_new_run",
   label: "Deadeye New Run",
   description:
-    "Start a headless Red Rock Redemption playtest run (default cap: 15 levels, or 0 for the full campaign to level 100). Returns compact state observation and legal moves (board scan order, not pre-ranked).",
+    "Start one headless Red Rock Redemption campaign. Pass the approved cap explicitly (1–100), includeBoard: true and maxMoves: 100. Returns the observation and legal moves in board order.",
   promptSnippet: "Start/reset a headless Red Rock Redemption playtest run",
   executionMode: "sequential",
   parameters: Type.Object({
@@ -26,7 +26,7 @@ const newRunTool = defineTool({
     ),
     maxLevel: Type.Optional(
       Type.Number({
-        description: "Max encounter level cap before victory (default 15; pass 0 for the full campaign to level 100)",
+        description: "Encounter cap (default 15). Pass 100 explicitly for a full run. Zero stores a null cap.",
       }),
     ),
   }),
