@@ -1,0 +1,36 @@
+{
+  "provenance": {
+    "testedSha": "dbb402214a6b9510671faa2928d72e497ab176a5",
+    "runDate": "2026-12-24",
+    "labels": [
+      "free-decisions",
+      "full-campaign"
+    ],
+    "stale": false
+  },
+  "run": {
+    "campaigns": 40,
+    "victories": 1,
+    "medianLevel": 45,
+    "encounters": 1988
+  },
+  "footer": "Observed overlays: free-decisions | tested dbb402214a6b9510671faa2928d72e497ab176a5 | run 2026-12-24 | current",
+  "l49Chart3": {
+    "frozenKappa": 0.3066,
+    "replayRowKappa": 0.8491,
+    "groupAtk": 74,
+    "groupHp": 683,
+    "nEnemies": 3,
+    "pdmgPerTurn": 54.31,
+    "heroMaxHp": 330,
+    "expectedFrozenOrangePct": 28.82,
+    "expectedMisappliedOrangePct": 79.82,
+    "medianTurnsSwaps": 10,
+    "actualHpDamageOverCapPct": 42.78
+  },
+  "incomingShift": {
+    "level": 46,
+    "before": 4.55,
+    "after": 2.21
+  }
+}

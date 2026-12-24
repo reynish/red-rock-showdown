@@ -497,6 +497,7 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   assert.deepEqual(loadHighScores(), []);
 
   // Loss on a fifth level opens no draft and clears shields/statuses.
+  // Re-baselined for the measured curve: pin enemy ATK high enough for a 4x4 blast to clear 10 shield + 1 HP.
   resetHarness();
   startNewGame();
   startEncounter(5);
@@ -506,6 +507,7 @@ test('live combat entry points cover 95->96, 99->100, cap 3, cap 5 and loss on a
   const enemyShot = createAbility('dynamite_t3');
   enemyShot.current = enemyShot.max;
   state.enemies[0].abilities = [enemyShot];
+  state.enemies[0].atk = 30;
   state.board = Array.from({ length: ROWS }, (_, r) =>
     Array.from({ length: COLS }, (_, c) => TILE_TYPES[(r * 3 + c * 2) % TILE_TYPES.length]));
   await fireReadyAbilities();

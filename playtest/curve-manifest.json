@@ -1,0 +1,87 @@
+{
+  "calibration": {
+    "status": "frozen",
+    "file": "playtest/curve-calibration.json",
+    "curveCommit": "858ff4842697478cc9abf4bec88622d2e9c48ed0",
+    "baseSha": "61403982d615e77e278a16bc0c29a0e2bc29cde3",
+    "generator": "playtest/enemy-curve.ts",
+    "note": "Tuning inputs are frozen and distinct from measurements; refreshing measurements or charts never alters the calibration file, which is edited only deliberately during retuning with review."
+  },
+  "measurements": {
+    "file": "playtest/curve-measurements.json",
+    "sha256": "f841778b757330bc9467ef5c3814516527a1e1647f4b5787b6573d52f95c7727",
+    "source": "/home/alex/playtest-dbb4022/free",
+    "provider": "OpenRouter Decisions, Perplexity only",
+    "runDate": "2026-12-24",
+    "runDateNote": "UTC timestamps recorded in each trace, milliseconds since Unix epoch",
+    "baseSha": "dbb402214a6b9510671faa2928d72e497ab176a5",
+    "testedSha": "dbb402214a6b9510671faa2928d72e497ab176a5",
+    "decisionModel": "perplexity/pplx-decider-flash-v1.3:free",
+    "seeds": "24230001–24230040",
+    "settings": "maxLevel 100, maxMoves 100, includeBoard true, seeded RNG, normal free drafts, 858ff48 rules",
+    "campaigns": 40,
+    "victories": 1,
+    "medianLevel": 45,
+    "encounters": 1988,
+    "sampleSizes": "full n=40 continues through L28 (n=40 at L1–28), n=39 at L29, n=38 at L30–32, n=37 at L33, n=35 at L34, n=34 at L35, n=33 at L36–37, n=31 at L38–39, n=28 at L40, n=26 at L41, n=24 at L42–43, n=22 at L44, n=21 at L45, n=19 at L46, n=18 at L47–48, n=17 at L49, n=15 at L50, n=14 at L51–52, n=12 at L53, n=11 at L54–55, n=10 at L56–57, n=9 at L58, n=8 at L59–63, n=6 at L64–72, n=5 at L73–78, n=4 at L79, n=3 at L80–82, n=2 at L83–85, n=1 at L86–100.",
+    "coverageNote": "Per-level n is snapshot coverage (campaigns with an ingested snapshot at that level), not terminal reach and never a death-rate denominator. Every reached level has an ingested snapshot: snapshot n equals terminal reach run.perLevelReach at all levels 1–100 and coverageGaps is empty. Coverage declines from n=40 through level 28 to n=1 at levels 86–100, where seed 24230026 alone supplies every observation.",
+    "kappaBasis": "Row kappa = incoming_per_turn_med / retired-curve avg_atk_old_curve (retired ATK denominator, calibration-basis comparison only); chart 3 projection does NOT use row kappa and instead uses frozen kappa from curve-calibration.json",
+    "incomingProxy": "excludes shield expiry at duel boundaries; net proxy; last-action changes can be lost — see limits",
+    "failures": 0,
+    "truncations": 0,
+    "scope": "full-campaign",
+    "labels": [
+      "free-decisions",
+      "full-campaign"
+    ],
+    "stale": false,
+    "nMin": 1,
+    "nMax": 40,
+    "capClears": 0,
+    "cappedTraces": 0
+  },
+  "engine": {
+    "file": "src/data/enemies.ts",
+    "tablesSha256": "31f7867c790776a010fb0d341a013ada23f5aacf56049199a3c4229d3161d379"
+  },
+  "readmeAnchors": [
+    "dbb4022",
+    "current observed evidence: the dbb4022 free replay",
+    "median level 45, 1,988 encounters",
+    "docs/balance"
+  ],
+  "predecessors": [
+    {
+      "file": "playtest/curve-calibration.json",
+      "sha256": "68e860df6136adbfbe9eae29daff65b1a1e001195aa1c89d2b69544278bb7497",
+      "source": "/home/alex/playtest-6140398/free/*.jsonl",
+      "provider": "OpenRouter free tier",
+      "runDate": "2026-12-22",
+      "runDateNote": "proxy: committer date of tested SHA 6140398 (2026-12-22T06:41:22+00:00); actual adapter run time unrecoverable",
+      "baseSha": "61403982d615e77e278a16bc0c29a0e2bc29cde3",
+      "testedSha": "61403982d615e77e278a16bc0c29a0e2bc29cde3",
+      "decisionModel": "perplexity/pplx-decider-flash-v1.3:free",
+      "seeds": "24230001–24230040",
+      "settings": "maxLevel 100, maxMoves 100, includeBoard true, seeded RNG",
+      "campaigns": 40,
+      "victories": 19,
+      "medianLevel": 97,
+      "sampleSizes": "n=39 at levels 1–8, n=40 at levels 9–12, n=39 at level 13 (campaign 1's L1–8 snapshots live in pilot artifacts 1.checkpoint/1.pre, excluded from ingest); declining to n=20 by level 96",
+      "coverageNote": "Per-level n is snapshot coverage (campaigns with an ingested snapshot at that level), not terminal reach and never a death-rate denominator. Campaign 1's levels 1–8 observations live in pilot artifacts 1.checkpoint/1.pre and are excluded from ingest to avoid double-counting the resumed pilot; terminal reach per level is in run.perLevelReach and levels 1–8 gaps (snapshot 39 vs reach 40, trace 1 missing) are listed in coverageGaps.",
+      "kappaBasis": "Retired-curve average ATK; historical calibration only — not valid for new-curve replays",
+      "incomingProxy": "Net effective-HP loss proxy (HP+shield decreases); excludes shield expiry; healing nets within a snapshot interval",
+      "failures": 0,
+      "truncations": 0,
+      "scope": "full-campaign",
+      "labels": [
+        "baseline",
+        "historical:6140398",
+        "calibration-input"
+      ],
+      "stale": true,
+      "nMin": 20,
+      "nMax": 40,
+      "note": "Prior 6140398 baseline provenance record; its measurement data lives on in playtest/curve-calibration.json (the frozen tuning input, sha256 68e860df6136adbfbe9eae29daff65b1a1e001195aa1c89d2b69544278bb7497)."
+    }
+  ]
+}
