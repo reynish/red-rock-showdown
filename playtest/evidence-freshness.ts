@@ -8,9 +8,9 @@ import {
   loadFrozenKappa,
   provenanceStatus,
   renderBalanceCharts,
-  statusFor,
   type ChartProvenance,
 } from './balance-charts';
+import { capScopeInputs, deriveEvidenceStatus } from './evidence-status';
 import { extractCurveRows, type CurveMeasurement } from './enemy-curve';
 
 export interface EngineTables {
@@ -142,6 +142,9 @@ function validateRecordShape(rec: Record<string, unknown>, label: string, proble
   }
   if (rec.capClears !== undefined && (!Number.isInteger(rec.capClears) || (rec.capClears as number) < 0)) {
     problems.push(`${label}.capClears must be a non-negative integer when present`);
+  }
+  if (rec.cappedTraces !== undefined && (!Number.isInteger(rec.cappedTraces) || (rec.cappedTraces as number) < 0)) {
+    problems.push(`${label}.cappedTraces must be a non-negative integer when present`);
   }
   if (
     isPositiveInteger(rec.campaigns) &&
@@ -294,9 +297,17 @@ export function verifyEvidence(input: EvidenceInput): string[] {
         if (run.capClears !== undefined && (!Number.isInteger(run.capClears) || (run.capClears as number) < 0)) {
           problems.push('measurements.run.capClears must be a non-negative integer when present');
         }
+        if (run.cappedTraces !== undefined && (!Number.isInteger(run.cappedTraces) || (run.cappedTraces as number) < 0)) {
+          problems.push('measurements.run.cappedTraces must be a non-negative integer when present');
+        }
         if (m && m.capClears !== undefined && run.capClears !== undefined && m.capClears !== run.capClears) {
           problems.push(
             `manifest.measurements.capClears (${String(m.capClears)}) does not match measurements.run.capClears (${String(run.capClears)})`,
+          );
+        }
+        if (m && m.cappedTraces !== undefined && run.cappedTraces !== undefined && m.cappedTraces !== run.cappedTraces) {
+          problems.push(
+            `manifest.measurements.cappedTraces (${String(m.cappedTraces)}) does not match measurements.run.cappedTraces (${String(run.cappedTraces)})`,
           );
         }
         const reach100 = reachObj['100'];
@@ -311,10 +322,9 @@ export function verifyEvidence(input: EvidenceInput): string[] {
               `measurements.run.victories (${String(run.victories)}) exceeds perLevelReach["100"] terminal reach (${reach100})`,
             );
           }
-          const hasCapClears =
-            (m !== null && isFiniteNumber(m.capClears) && m.capClears > 0) ||
-            (isFiniteNumber(run.capClears) && run.capClears > 0);
-          if (reach100 === 0 && !hasCapClears && provenanceStatus(labels, m?.stale === true) === 'current') {
+          const scope = capScopeInputs(m ?? {}, run);
+          const hasCappedScope = scope.capClears > 0 || scope.cappedTraces > 0;
+          if (reach100 === 0 && !hasCappedScope && provenanceStatus(labels, m?.stale === true) === 'current') {
             problems.push(
               'zero terminal reach at level 100 (perLevelReach["100"]=0) requires an explicit non-current label (e.g. "partial") in manifest.measurements.labels',
             );
@@ -360,16 +370,12 @@ export function verifyEvidence(input: EvidenceInput): string[] {
   if (rows) {
     const reach =
       runBlock && isRecord(runBlock.perLevelReach) ? runBlock.perLevelReach : undefined;
-    const capClearsVal =
-      m && isFiniteNumber(m.capClears)
-        ? m.capClears
-        : runBlock && isFiniteNumber(runBlock.capClears)
-          ? runBlock.capClears
-          : undefined;
-    const reach100Val = reach && isFiniteNumber(reach['100']) ? reach['100'] : undefined;
+    const scope = capScopeInputs(m ?? {}, runBlock ?? undefined);
+    const reach100Val = reach && isFiniteNumber(reach['100']) ? reach['100'] : scope.reach100;
     const provenance: ChartProvenance = {
       ...provenanceFromManifest(m),
-      ...(capClearsVal !== undefined ? { capClears: capClearsVal } : {}),
+      capClears: scope.capClears,
+      cappedTraces: scope.cappedTraces,
       ...(reach100Val !== undefined ? { reach100: reach100Val } : {}),
     };
     let expectedCharts: Record<string, string> | null = null;
@@ -378,7 +384,7 @@ export function verifyEvidence(input: EvidenceInput): string[] {
     } catch (err) {
       problems.push(`measurements could not render balance charts: ${(err as Error).message}`);
     }
-    const expectedStatus = statusFor(provenance);
+    const expectedStatus = deriveEvidenceStatus(provenance);
     const expectedFooter = chartProvenanceFooter(provenance);
     if (expectedCharts) {
       for (const [name, expected] of Object.entries(expectedCharts)) {
@@ -497,6 +503,9 @@ if (isMain) {
     if (isRecord(parsed) && isRecord(parsed.run) && Number.isInteger(parsed.run.capClears)) {
       nextM.capClears = parsed.run.capClears;
     }
+    if (isRecord(parsed) && isRecord(parsed.run) && Number.isInteger(parsed.run.cappedTraces)) {
+      nextM.cappedTraces = parsed.run.cappedTraces;
+    }
     (nextManifest.engine as Record<string, unknown>).tablesSha256 = currentTablesSha;
     if (acknowledge) {
       nextM.stale = true;
@@ -537,21 +546,27 @@ if (isMain) {
     } else {
       const m = isRecord(manifest.measurements) ? manifest.measurements : {};
       const parsed = JSON.parse(measurementsText) as unknown;
-      const run = isRecord(parsed) && isRecord(parsed.run) ? parsed.run : null;
-      const reachObj = run && isRecord(run.perLevelReach) ? run.perLevelReach : null;
-      const status = statusFor({
-        ...m,
-        capClears: isFiniteNumber(m.capClears) ? m.capClears : run && isFiniteNumber(run.capClears) ? run.capClears : 0,
-        ...(reachObj && isFiniteNumber(reachObj['100']) ? { reach100: reachObj['100'] } : {}),
-      });
+      const run = isRecord(parsed) && isRecord(parsed.run) ? parsed.run : undefined;
+      const status = deriveEvidenceStatus(m, run);
+      const labels = Array.isArray(m.labels) ? m.labels.filter((l): l is string => typeof l === 'string') : [];
+      const scope = capScopeInputs(m, run);
       if (status === 'current') {
         console.log('Evidence fresh: manifest, measurements, engine tables, charts and README anchors verified.');
       } else if (status === 'historical') {
         console.log('Evidence historical: manifest, measurements, engine tables, charts and README anchors verified (footer status historical, not current).');
       } else if (status === 'stale') {
-        console.log('Evidence consistent but stale (measurements.stale=true): re-ingest before treating as current.');
+        const sources: string[] = [];
+        if (m.stale === true) sources.push('measurements.stale=true');
+        if (labels.includes('stale')) sources.push('label "stale"');
+        const detail = sources.length ? `stale via ${sources.join(' and ')}` : 'stale provenance';
+        console.log(`Evidence consistent but stale (${detail}): re-ingest before treating as current.`);
       } else {
-        console.log(`Evidence fresh (${status}): manifest, measurements, engine tables, charts and README anchors verified (footer status ${status}, not current).`);
+        const sources: string[] = [];
+        if (labels.includes(status)) sources.push(`label "${status}"`);
+        if (status === 'partial' && (scope.capClears > 0 || scope.cappedTraces > 0)) sources.push('lower-cap input');
+        if (status === 'partial' && scope.reach100 === 0) sources.push('zero L100 terminal reach');
+        const detail = sources.length ? sources.join(', ') : 'non-current provenance';
+        console.log(`Evidence fresh (${status}): manifest, measurements, engine tables, charts and README anchors verified (footer status ${status} (${detail}), not current).`);
       }
     }
   }

@@ -38,6 +38,8 @@ type IngestPayload = {
     campaigns: number;
     victories: number;
     capClears?: number;
+    cappedTraces?: number;
+    cap?: number;
     medianLevel: number;
     encounters: number;
     perLevelReach: Record<string, number>;
@@ -108,6 +110,7 @@ function buildVerifiedInput(
     nMax: Math.max(...ns),
   };
   if (payload.run.capClears !== undefined) m.capClears = payload.run.capClears;
+  if (payload.run.cappedTraces !== undefined) m.cappedTraces = payload.run.cappedTraces;
   const measurementsText = JSON.stringify(payload);
   m.sha256 = createHash('sha256').update(measurementsText, 'utf8').digest('hex');
   const provenance = {
@@ -116,6 +119,7 @@ function buildVerifiedInput(
     labels: opts.labels,
     stale: false,
     ...(payload.run.capClears !== undefined ? { capClears: payload.run.capClears } : {}),
+    ...(payload.run.cappedTraces !== undefined ? { cappedTraces: payload.run.cappedTraces } : {}),
   };
   const evidencePhrase = `current observed evidence: synthetic ingest tested ${prefix}`;
   return {
@@ -480,6 +484,258 @@ test('Astra capped-clear repro: 40 traces with maxLevel 85 victory rejected by d
       { labels: ['free-decisions', 'full-campaign'] },
     );
     assert.ok(verifyEvidence(badVictories).some(p => /victories \(5\) exceeds perLevelReach\["100"\]/.test(p)));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+const SVG_NAMES = [
+  'enemy-atk-vs-player.svg',
+  'enemy-hp-vs-player-damage.svg',
+  'pressure-turns-risk.svg',
+  'reach-sample-bias.svg',
+];
+
+function runChartCli(args: string[]) {
+  return spawnSync(process.execPath, ['--import', 'tsx', 'playtest/balance-charts.ts', ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+}
+
+function runFreshnessCli(args: string[]) {
+  return spawnSync(process.execPath, ['--import', 'tsx', 'playtest/evidence-freshness.ts', ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+}
+
+function writeSimpleCampaign(
+  dir: string,
+  index: number,
+  opts: {
+    outcome: 'victory' | 'defeat';
+    levelReached: number;
+    maxLevel?: number;
+    snapMaxLevel?: number;
+    omitSnapCap?: boolean;
+  },
+): void {
+  const snaps: Snap[] = [];
+  for (let l = 1; l <= opts.levelReached; l++) {
+    const s = makeSnap(0, l);
+    if (opts.omitSnapCap) delete (s as Record<string, unknown>).maxLevel;
+    else if (opts.snapMaxLevel !== undefined) s.maxLevel = opts.snapMaxLevel;
+    snaps.push(s);
+  }
+  const turns: Record<string, number> = {};
+  for (let l = 1; l <= opts.levelReached; l++) turns[String(l)] = 2;
+  const details: Details = { outcome: opts.outcome, levelReached: opts.levelReached, turnsPerLevel: turns };
+  if (opts.maxLevel !== undefined) details.maxLevel = opts.maxLevel;
+  writeCampaign(dir, index, snaps, details);
+}
+
+test('Sol 1 / Astra medium: per-trace cap and terminal outcome rules reject before writing', t => {
+  if (!hasPython3) {
+    t.skip('python3 is not installed');
+    return;
+  }
+  const tmp = mkdtempSync(join(tmpdir(), 'mt-terminal-rules-'));
+  try {
+    const runCase = (
+      name: string,
+      build: (dir: string) => void,
+      extraArgs: string[],
+      expectErr: RegExp,
+    ): void => {
+      const dir = join(tmp, name);
+      mkdirSync(dir);
+      build(dir);
+      const out = join(tmp, `${name}.json`);
+      writeFileSync(out, 'untouched-output', 'utf8');
+      const res = runIngest([dir, out, ...extraArgs]);
+      assert.notEqual(res.status, 0, `${name} must be rejected`);
+      assert.match(res.stderr, expectErr, `${name} stderr: ${res.stderr}`);
+      assert.match(res.stderr, /\.jsonl/, `${name} error must name the trace file`);
+      assert.equal(readFileSync(out, 'utf8'), 'untouched-output', `${name} must leave output untouched`);
+    };
+
+    // False cap-100 victory at L85, alone and masked by a separate real L100 defeat (and L100 victory).
+    runCase('false-victory-alone', dir => {
+      writeSimpleCampaign(dir, 1, { outcome: 'victory', levelReached: 85, maxLevel: 100, snapMaxLevel: 100 });
+      for (let i = 2; i <= 40; i++) {
+        writeSimpleCampaign(dir, i, { outcome: 'defeat', levelReached: 45, maxLevel: 100, snapMaxLevel: 100 });
+      }
+    }, [], /levelReached == cap/);
+
+    runCase('false-victory-masked-by-L100-defeat', dir => {
+      writeSimpleCampaign(dir, 1, { outcome: 'victory', levelReached: 85, maxLevel: 100, snapMaxLevel: 100 });
+      writeSimpleCampaign(dir, 2, { outcome: 'defeat', levelReached: 100, maxLevel: 100, snapMaxLevel: 100 });
+      for (let i = 3; i <= 40; i++) {
+        writeSimpleCampaign(dir, i, { outcome: 'defeat', levelReached: 45, maxLevel: 100, snapMaxLevel: 100 });
+      }
+    }, [], /levelReached == cap/);
+
+    runCase('false-victory-masked-by-L100-victory', dir => {
+      writeSimpleCampaign(dir, 1, { outcome: 'victory', levelReached: 85, maxLevel: 100, snapMaxLevel: 100 });
+      writeSimpleCampaign(dir, 2, { outcome: 'victory', levelReached: 100, maxLevel: 100, snapMaxLevel: 100 });
+      for (let i = 3; i <= 40; i++) {
+        writeSimpleCampaign(dir, i, { outcome: 'defeat', levelReached: 45, maxLevel: 100, snapMaxLevel: 100 });
+      }
+    }, [], /levelReached == cap/);
+
+    // Cap out of range: 101, 0, non-integer (85.5).
+    for (const badCap of [101, 0, 85.5]) {
+      runCase(`bad-cap-${String(badCap).replace('.', '_')}`, dir => {
+        for (let i = 1; i <= 40; i++) {
+          writeSimpleCampaign(dir, i, { outcome: 'defeat', levelReached: 45, maxLevel: badCap, snapMaxLevel: badCap });
+        }
+      }, [], /cap in 1\.\.100/);
+    }
+
+    // Victory at cap 85 with levelReached 84 (< cap) even with --allow-capped.
+    runCase('cap85-victory-reach84', dir => {
+      for (let i = 1; i <= 40; i++) {
+        writeSimpleCampaign(dir, i, {
+          outcome: i === 1 ? 'victory' : 'defeat',
+          levelReached: i === 1 ? 84 : 83,
+          maxLevel: 85,
+          snapMaxLevel: 85,
+        });
+      }
+    }, ['--allow-capped'], /levelReached == cap/);
+
+    // levelReached > cap (defeat at L90 with cap 85).
+    runCase('reach90-cap85-defeat', dir => {
+      for (let i = 1; i <= 40; i++) {
+        writeSimpleCampaign(dir, i, {
+          outcome: 'defeat',
+          levelReached: i === 1 ? 90 : 45,
+          maxLevel: 85,
+          snapMaxLevel: 85,
+        });
+      }
+    }, ['--allow-capped'], /levelReached <= cap/);
+
+    // Mixed caps: cap-85 defeat at L83 + cap-100 victory at L100 (Sol 2 fixture) -> rejected even with --allow-capped.
+    runCase('mixed-cap85-defeat-cap100-victory', dir => {
+      writeSimpleCampaign(dir, 1, { outcome: 'defeat', levelReached: 83, maxLevel: 85, snapMaxLevel: 85 });
+      writeSimpleCampaign(dir, 2, { outcome: 'victory', levelReached: 100, maxLevel: 100, snapMaxLevel: 100 });
+      for (let i = 3; i <= 40; i++) {
+        writeSimpleCampaign(dir, i, { outcome: 'defeat', levelReached: 83, maxLevel: 85, snapMaxLevel: 85 });
+      }
+    }, ['--allow-capped'], /mixed maxLevel caps.*even with --allow-capped.*uniform cap/);
+
+    // Astra cappedloss: 39 cap-85 defeats + 1 cap-100 L100 defeat -> rejected even with --allow-capped.
+    runCase('mixed-cappedloss-astra', dir => {
+      for (let i = 1; i <= 39; i++) {
+        writeSimpleCampaign(dir, i, { outcome: 'defeat', levelReached: 45, maxLevel: 85, snapMaxLevel: 85 });
+      }
+      writeSimpleCampaign(dir, 40, { outcome: 'defeat', levelReached: 100, maxLevel: 100, snapMaxLevel: 100 });
+    }, ['--allow-capped'], /mixed maxLevel caps.*uniform cap/);
+
+    // Absent cap legacy fallback: no maxLevel on details or snapshots -> cap 100, L100 victory valid.
+    const legacyDir = join(tmp, 'legacy-absent-cap');
+    mkdirSync(legacyDir);
+    for (let i = 1; i <= 40; i++) {
+      writeSimpleCampaign(legacyDir, i, {
+        outcome: i === 1 ? 'victory' : 'defeat',
+        levelReached: i === 1 ? 100 : 45,
+        omitSnapCap: true,
+      });
+    }
+    const legacyOut = join(tmp, 'legacy.json');
+    const legacy = runIngest([legacyDir, legacyOut]);
+    assert.equal(legacy.status, 0, legacy.stderr);
+    const legacyPayload = JSON.parse(readFileSync(legacyOut, 'utf8')) as IngestPayload;
+    assert.equal(legacyPayload.run.cap, 100);
+    assert.equal(legacyPayload.run.cappedTraces, 0);
+    assert.equal(legacyPayload.run.capClears, 0);
+    assert.equal(legacyPayload.run.victories, 1);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Single lower-cap all-defeat batch (cap 85) renders partial via chart CLI and verifies partial via freshness CLI', t => {
+  if (!hasPython3) {
+    t.skip('python3 is not installed');
+    return;
+  }
+  const tmp = mkdtempSync(join(tmpdir(), 'mt-cap85-all-defeat-'));
+  try {
+    const dir = join(tmp, 'traces');
+    mkdirSync(dir);
+    for (let i = 1; i <= 40; i++) {
+      writeSimpleCampaign(dir, i, { outcome: 'defeat', levelReached: 83, maxLevel: 85, snapMaxLevel: 85 });
+    }
+    const out = join(tmp, 'measurements.json');
+    const refused = runIngest([dir, out]);
+    assert.notEqual(refused.status, 0, 'default ingest rejects lower-cap batch without --allow-capped');
+
+    const allowed = runIngest([dir, out, '--allow-capped']);
+    assert.equal(allowed.status, 0, allowed.stderr);
+    const measurementsText = readFileSync(out, 'utf8');
+    const payload = JSON.parse(measurementsText) as IngestPayload;
+    assert.equal(payload.run.cap, 85);
+    assert.equal(payload.run.cappedTraces, 40);
+    assert.equal(payload.run.capClears, 0);
+    assert.equal(payload.run.victories, 0);
+    assert.equal(payload.run.perLevelReach['100'], 0);
+
+    const manifest = JSON.parse(readFileSync(join(repoRoot, 'playtest/curve-manifest.json'), 'utf8'));
+    const m = manifest.measurements as Record<string, unknown>;
+    delete m.capClears;
+    delete m.cappedTraces;
+    const ns = payload.levels.map(r => r.n as number);
+    Object.assign(m, {
+      sha256: createHash('sha256').update(measurementsText, 'utf8').digest('hex'),
+      campaigns: payload.run.campaigns,
+      victories: payload.run.victories,
+      medianLevel: payload.run.medianLevel,
+      encounters: payload.run.encounters,
+      nMin: Math.min(...ns),
+      nMax: Math.max(...ns),
+      labels: ['free-decisions', 'full-campaign'],
+      stale: false,
+      scope: 'capped-run',
+    });
+
+    const manifestPath = join(tmp, 'manifest.json');
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+    const balDir = join(tmp, 'balance');
+    mkdirSync(balDir);
+    const args = ['--manifest', manifestPath, '--measurements', out, '--balance-dir', balDir];
+
+    const chartRun = runChartCli(args);
+    assert.equal(chartRun.status, 0, `chart CLI failed: ${chartRun.stderr}`);
+    for (const name of SVG_NAMES) {
+      const svg = readFileSync(join(balDir, name), 'utf8');
+      assert.ok(svg.includes('| partial</text>') && !svg.includes('| current</text>'), `${name} must carry partial footer`);
+    }
+    for (const name of SVG_NAMES.slice(0, 3)) {
+      const desc = readFileSync(join(balDir, name), 'utf8').match(/<desc>([^<]*)<\/desc>/)?.[1] ?? '';
+      assert.ok(desc.includes('Levels with 0&lt;n&lt;5 rest on 1-4 campaigns.'));
+    }
+
+    const upd = runFreshnessCli(['--update', ...args]);
+    assert.equal(upd.status, 0, `--update failed: ${upd.stderr}`);
+    const ver = runFreshnessCli(args);
+    assert.equal(ver.status, 0, `verify failed: ${ver.stderr}`);
+    assert.match(ver.stdout, /Evidence fresh \(partial\)/);
+    assert.match(ver.stdout, /lower-cap input/);
+    assert.ok(!ver.stdout.includes('Evidence fresh:'), ver.stdout);
+
+    const currentDir = join(tmp, 'current-charts');
+    mkdirSync(currentDir);
+    for (const name of SVG_NAMES) {
+      writeFileSync(
+        join(currentDir, name),
+        readFileSync(join(balDir, name), 'utf8').replace('| partial</text>', '| current</text>'),
+      );
+    }
+    const forged = runFreshnessCli(['--manifest', manifestPath, '--measurements', out, '--balance-dir', currentDir]);
+    assert.notEqual(forged.status, 0, 'current footers on lower-cap all-defeat batch must be rejected');
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

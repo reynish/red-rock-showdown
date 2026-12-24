@@ -33,20 +33,26 @@ is a JSON object with either a `snapshot` field (level, hero {hp, maxHp, shield,
 abilityMult, bountyHealPct}, enemies [{index, hp, shield}]) or a `details` field. The
 last `details` record is terminal telemetry and must carry `outcome` ("victory" or
 "defeat"), integer `levelReached`, and a `turnsPerLevel` object. Terminal cap comes from
-`details.maxLevel` (falling back to the last snapshot's `maxLevel`, then 100). Non-numbered
-filenames, duplicate trace numbers, non-terminal outcomes (e.g. "in_progress", "error")
-and trace counts differing from --expected-traces are rejected before writing output.
-Lower-cap traces (cap < 100) are rejected on the default full ingest (max_level 100)
-unless --allow-capped is passed; see AGENTS.md scoping.
+`details.maxLevel` (falling back to the last snapshot's `maxLevel`, then 100 for absent cap).
+An explicit cap must be an integer in 1..100 (0, 101 and non-integers rejected). Per trace,
+before aggregation: levelReached <= cap and outcome "victory" requires levelReached == cap
+(mirroring playtest/decisions.ts). Non-numbered filenames, duplicate trace numbers,
+non-terminal outcomes (e.g. "in_progress", "error") and trace counts differing from
+--expected-traces are rejected before writing output. Lower-cap traces (cap < 100) are
+rejected on the default full ingest (max_level 100) unless --allow-capped is passed.
+Mixed caps within one ingest are rejected even with --allow-capped: all traces must share
+one uniform cap; see AGENTS.md scoping.
 
 Output JSON is an object:
 - `levels`: array of per-level rows (`level` 1..max_level). Field `n` is SNAPSHOT
   COVERAGE: the number of campaigns with at least one ingested snapshot at that level.
   `n` is kept under its historical name for compatibility and is NOT terminal reach and
   must NOT be used as a death-rate denominator.
-- `run`: { campaigns, victories, capClears, medianLevel, encounters, perLevelReach } where
-  `victories` counts only cap-100 victories (cap == 100 and outcome "victory"),
-  `capClears` counts lower-cap clears (cap < 100 and outcome "victory"), `encounters`
+- `run`: { campaigns, victories, capClears, cappedTraces, cap, medianLevel, encounters,
+  perLevelReach } where `victories` counts only cap-100 victories (cap == 100 and outcome
+  "victory"), `capClears` counts lower-cap clears (cap < 100 and outcome "victory"),
+  `cappedTraces` counts ALL capped traces with cap < 100 (including defeats), `cap` is the
+  uniform batch cap (100 when uncapped), `encounters`
   is the sum of `len(details.turnsPerLevel)` across traces (encounters recorded in
   terminal telemetry) and `perLevelReach` maps level string -> count of campaigns whose
   terminal `details.levelReached` reaches that level (terminal telemetry reach,
@@ -187,8 +193,10 @@ def trace_cap(details, snaps, path):
         cap = snaps[-1].get("maxLevel")
     if cap is None:
         cap = 100
-    if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1:
-        raise ValueError(f"{path}: terminal maxLevel cap must be a positive integer, got {cap!r}")
+    if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1 or cap > 100:
+        raise ValueError(
+            f"{path}: explicit terminal maxLevel cap must be an integer in 1..100 (rule: cap in 1..100), got {cap!r}"
+        )
     return cap
 
 
@@ -217,6 +225,21 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100, allow_capped=Fa
         trace_num = int(os.path.splitext(os.path.basename(path))[0])
         snaps, details = read_trace(path)
         cap = trace_cap(details, snaps, path)
+        level_reached = details["levelReached"]
+        if level_reached > cap:
+            raise ValueError(
+                f"{path}: levelReached ({level_reached}) exceeds maxLevel cap ({cap}) (rule: levelReached <= cap)"
+            )
+        if details["outcome"] == "victory" and level_reached != cap:
+            raise ValueError(
+                f"{path}: outcome victory requires levelReached == cap, got levelReached {level_reached} "
+                f"and cap {cap} (rule: victory requires levelReached == cap, mirroring playtest/decisions.ts)"
+            )
+        if caps and cap != caps[0]:
+            raise ValueError(
+                f"{path}: mixed maxLevel caps in one ingest ({caps[0]} vs {cap}) are rejected even with "
+                "--allow-capped; all traces must share one uniform cap (rule: single uniform cap per batch)"
+            )
         if not allow_capped and cap < 100 and (max_level >= 100 or cap < max_level):
             raise ValueError(
                 f"{path}: terminal maxLevel cap {cap} is below 100 (lower-cap run); default full ingest "
@@ -225,7 +248,7 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100, allow_capped=Fa
             )
         caps.append(cap)
         outcomes.append(details["outcome"])
-        level_reached_by_trace[trace_num] = details["levelReached"]
+        level_reached_by_trace[trace_num] = level_reached
         turns_by_level = details.get("turnsPerLevel") or {}
         encounters += len(turns_by_level)
         ehp = {}
@@ -383,6 +406,8 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100, allow_capped=Fa
         "campaigns": len(files),
         "victories": sum(1 for o, cap in zip(outcomes, caps) if o == "victory" and cap == 100),
         "capClears": sum(1 for o, cap in zip(outcomes, caps) if o == "victory" and cap < 100),
+        "cappedTraces": sum(1 for cap in caps if cap < 100),
+        "cap": caps[0] if caps else 100,
         "medianLevel": int(median_level) if float(median_level).is_integer() else median_level,
         "encounters": encounters,
         "perLevelReach": per_level_reach,

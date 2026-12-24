@@ -554,6 +554,8 @@ test('measure-traces.py applies EHP deltas on synthetic 3-level campaigns and em
       campaigns: 2,
       victories: 0,
       capClears: 1,
+      cappedTraces: 2,
+      cap: 3,
       medianLevel: 3,
       encounters: 6,
       perLevelReach: { '1': 2, '2': 2, '3': 2 },
@@ -1009,3 +1011,144 @@ test('Astra follow-up 4: engine fingerprint hashes all 100 resolved wave lists s
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+function runChartCli(args: string[]) {
+  return spawnSync(process.execPath, ['--import', 'tsx', 'playtest/balance-charts.ts', ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+}
+
+test('Sol 3: actual chart CLI and freshness CLI both derive partial from run.cappedTraces when manifest.capClears is omitted', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'sol3-cap-cli-'));
+  try {
+    const nByLevel = Array.from({ length: 100 }, (_, i) => (i < 50 ? 40 : 1));
+    const baseInput = buildFixtureInput({
+      campaigns: 40,
+      victories: 0,
+      medianLevel: 40,
+      nByLevel,
+      reachByLevel: [...nByLevel],
+      labels: ['free-decisions', 'full-campaign'],
+    });
+    const doc = JSON.parse(baseInput.measurementsText);
+    // Capped clear plus L100 reach (Sol's case): capClears=1, cappedTraces>0, reach100=1.
+    doc.run = {
+      campaigns: 40,
+      victories: 0,
+      capClears: 1,
+      cappedTraces: 2,
+      cap: 85,
+      medianLevel: 40,
+      encounters: 1000,
+      perLevelReach: Object.fromEntries(nByLevel.map((n, i) => [String(i + 1), n])),
+    };
+    const measurementsText = JSON.stringify(doc);
+    const realManifest = JSON.parse(readRepo('playtest/curve-manifest.json'));
+    const m = realManifest.measurements;
+    delete m.capClears;
+    delete m.cappedTraces;
+    Object.assign(m, {
+      sha256: sha256(measurementsText),
+      campaigns: 40,
+      victories: 0,
+      medianLevel: 40,
+      encounters: 1000,
+      nMin: 1,
+      nMax: 40,
+      labels: ['free-decisions', 'full-campaign'],
+      stale: false,
+      scope: 'capped-run',
+    });
+
+    const manifestPath = join(tmp, 'manifest.json');
+    const measPath = join(tmp, 'measurements.json');
+    const balDir = join(tmp, 'balance');
+    mkdirSync(balDir);
+    writeFileSync(manifestPath, JSON.stringify(realManifest, null, 2) + '\n');
+    writeFileSync(measPath, measurementsText);
+    const args = ['--manifest', manifestPath, '--measurements', measPath, '--balance-dir', balDir];
+
+    const chartRun = runChartCli(args);
+    assert.equal(chartRun.status, 0, `chart CLI failed: ${chartRun.stderr}`);
+    const chartNames = Object.keys(JSON.parse(JSON.stringify(baseInput.charts)));
+    assert.equal(chartNames.length, 4);
+    for (const name of chartNames) {
+      const svg = readFileSync(join(balDir, name), 'utf8');
+      assert.ok(svg.includes('| partial</text>') && !svg.includes('| current</text>'), `${name} footer must be partial`);
+    }
+
+    const verBefore = runFreshnessCli(args);
+    assert.equal(verBefore.status, 0, `verify (pre-update) failed: ${verBefore.stderr}`);
+    assert.match(verBefore.stdout, /Evidence fresh \(partial\)/);
+    assert.match(verBefore.stdout, /lower-cap input/);
+    assert.ok(!verBefore.stdout.includes('Evidence fresh:'), verBefore.stdout);
+
+    const upd = runFreshnessCli(['--update', ...args]);
+    assert.equal(upd.status, 0, `--update failed: ${upd.stderr}`);
+    const verAfter = runFreshnessCli(args);
+    assert.equal(verAfter.status, 0, `verify (post-update) failed: ${verAfter.stderr}`);
+    assert.match(verAfter.stdout, /Evidence fresh \(partial\)/);
+
+    const currentDir = join(tmp, 'current-charts');
+    mkdirSync(currentDir);
+    for (const name of chartNames) {
+      writeFileSync(join(currentDir, name), readFileSync(join(balDir, name), 'utf8').replace('| partial</text>', '| current</text>'));
+    }
+    const verForged = runFreshnessCli(['--manifest', manifestPath, '--measurements', measPath, '--balance-dir', currentDir]);
+    assert.notEqual(verForged.status, 0, 'forged current footers must fail verification');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Sol 4 / Astra non-blocking: stale label alone reports "via label" (never stale=true); flag reports measurements.stale=true', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'stale-source-cli-'));
+  try {
+    const measurementsText = readRepo('playtest/curve-measurements.json');
+    const manifest = JSON.parse(readRepo('playtest/curve-manifest.json'));
+    const m = manifest.measurements;
+    m.stale = false;
+    m.labels = ['free-decisions', 'stale'];
+    delete m.capClears;
+
+    const manifestPath = join(tmp, 'manifest.json');
+    const measPath = join(tmp, 'measurements.json');
+    const balDir = join(tmp, 'balance');
+    mkdirSync(balDir);
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+    writeFileSync(measPath, measurementsText);
+    const args = ['--manifest', manifestPath, '--measurements', measPath, '--balance-dir', balDir];
+
+    const chartRun = runChartCli(args);
+    assert.equal(chartRun.status, 0, chartRun.stderr);
+    for (const name of Object.keys(readRepoSvgNames())) {
+      assert.ok(readFileSync(join(balDir, name), 'utf8').includes('| stale</text>'), `${name} must carry stale footer`);
+    }
+
+    const verLabel = runFreshnessCli(args);
+    assert.equal(verLabel.status, 0, verLabel.stderr);
+    assert.match(verLabel.stdout, /Evidence consistent but stale/);
+    assert.match(verLabel.stdout, /stale via label/);
+    assert.match(verLabel.stdout, /via label/);
+    assert.ok(!verLabel.stdout.includes('stale=true'), `label-only message must not claim stale=true: ${verLabel.stdout}`);
+
+    m.stale = true;
+    m.labels = ['free-decisions'];
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+    const verFlag = runFreshnessCli(args);
+    assert.equal(verFlag.status, 0, verFlag.stderr);
+    assert.match(verFlag.stdout, /Evidence consistent but stale/);
+    assert.ok(verFlag.stdout.includes('measurements.stale=true'), verFlag.stdout);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+function readRepoSvgNames(): Record<string, boolean> {
+  return Object.fromEntries(
+    readdirSync(join(repoRoot, 'docs/balance'))
+      .filter(f => f.endsWith('.svg'))
+      .map(f => [f, true]),
+  );
+}

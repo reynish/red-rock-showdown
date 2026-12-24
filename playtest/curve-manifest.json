@@ -9,7 +9,7 @@
   },
   "measurements": {
     "file": "playtest/curve-measurements.json",
-    "sha256": "e2f838d0c32e4b9116e8b505dd5c882ff652f86c3f66f592ece09de4dfbcadb4",
+    "sha256": "f841778b757330bc9467ef5c3814516527a1e1647f4b5787b6573d52f95c7727",
     "source": "/home/alex/playtest-dbb4022/free",
     "provider": "OpenRouter Decisions, Perplexity only",
     "runDate": "2026-12-24",
@@ -36,7 +36,9 @@
     ],
     "stale": false,
     "nMin": 1,
-    "nMax": 40
+    "nMax": 40,
+    "capClears": 0,
+    "cappedTraces": 0
   },
   "engine": {
     "file": "src/data/enemies.ts",

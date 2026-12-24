@@ -6,6 +6,7 @@ import { installSeededRandom } from '../src/engine/random';
 import {
   LOW_N_NOTE,
   chartProvenanceFooter,
+  deriveEvidenceStatus,
   renderBalanceCharts,
   statusFor,
   type ChartProvenance,
@@ -231,6 +232,9 @@ test('balance charts carry required structure, labels and no NaN or undefined', 
   for (const name of EXPECTED_FILES.slice(0, 3)) {
     assert.ok(charts[name].includes(escapedNote), `${name} missing low-n footer note`);
     assert.ok(!charts[name].includes('levels with n&lt;5'), `${name} still carries old n<5 note`);
+    const desc = charts[name].match(/<desc>([^<]*)<\/desc>/)?.[1] ?? '';
+    assert.ok(desc.includes('Levels with 0&lt;n&lt;5 rest on 1-4 campaigns.'), `${name} desc carries 0<n<5 text`);
+    assert.ok(!desc.includes('Levels with n&lt;5'), `${name} desc still carries n<5 text`);
   }
 
   // Real-data n=1 header note reflects data rather than hardcoding n=1 presence.
@@ -373,6 +377,25 @@ test('statusFor: shared manifest/provenance status derivation handles scope, cap
   for (const label of ['partial', 'smoke', 'incompatible']) {
     assert.equal(statusFor({ measurements: { labels: ['baseline', label] } }), label);
   }
+
+  // deriveEvidenceStatus: run summary is the cap input source; cappedTraces > 0 always yields partial.
+  const fullManifest = { measurements: { labels: ['free-decisions', 'full-campaign'], stale: false, capClears: 0 } };
+  assert.equal(deriveEvidenceStatus(fullManifest, { capClears: 0, cappedTraces: 40, perLevelReach: { '100': 0 } }), 'partial');
+  assert.equal(deriveEvidenceStatus(fullManifest, { capClears: 1, cappedTraces: 2, perLevelReach: { '100': 1 } }), 'partial');
+  assert.equal(deriveEvidenceStatus({ measurements: { labels: ['free-decisions', 'full-campaign'], cappedTraces: 40 } }), 'partial');
+  assert.equal(deriveEvidenceStatus(fullManifest, { capClears: 0, cappedTraces: 0, perLevelReach: { '100': 40 } }), 'current');
+  assert.equal(
+    deriveEvidenceStatus({ measurements: { labels: ['free-decisions', 'historical:x'] } }, { cappedTraces: 40 }),
+    'historical',
+  );
+  assert.equal(
+    deriveEvidenceStatus({ measurements: { labels: ['free-decisions', 'stale'] } }, { cappedTraces: 40 }),
+    'stale',
+  );
+  assert.equal(
+    deriveEvidenceStatus({ measurements: { labels: ['free-decisions', 'partial'] } }, { cappedTraces: 0, perLevelReach: { '100': 40 } }),
+    'partial',
+  );
 });
 
 test('F4(b): zero or non-positive ratio inputs render as gaps with no non-finite SVG strings', () => {

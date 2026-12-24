@@ -5,6 +5,9 @@ import { getEncounterWave, makeEnemy } from '../src/data/enemies';
 import { createAbility } from '../src/data/abilities';
 import { installSeededRandom } from '../src/engine/random';
 import { extractCurveRows } from './enemy-curve';
+import { capScopeInputs, deriveEvidenceStatus } from './evidence-status';
+
+export { deriveEvidenceStatus, provenanceStatus, statusFor, type ProvenanceStatus } from './evidence-status';
 
 export interface ChartProvenance {
   testedSha: string;
@@ -13,35 +16,11 @@ export interface ChartProvenance {
   sourceLabel?: string;
   stale?: boolean;
   capClears?: number;
+  cappedTraces?: number;
   reach100?: number;
 }
 
-export type ProvenanceStatus = 'stale' | 'historical' | 'partial' | 'smoke' | 'incompatible' | 'current';
-
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-export function provenanceStatus(labels: string[], stale = false): ProvenanceStatus {
-  if (labels.some(l => l === 'historical' || l.startsWith('historical:'))) return 'historical';
-  if (stale || labels.includes('stale')) return 'stale';
-  for (const qualifier of ['partial', 'smoke', 'incompatible'] as const) {
-    if (labels.includes(qualifier)) return qualifier;
-  }
-  return 'current';
-}
-
-export function statusFor(manifest: unknown): ProvenanceStatus {
-  const root = isRecord(manifest) ? manifest : {};
-  const m = isRecord(root.measurements) ? root.measurements : root;
-  const labels = Array.isArray(m.labels) ? m.labels.filter((l): l is string => typeof l === 'string') : [];
-  const base = provenanceStatus(labels, m.stale === true);
-  if (base !== 'current') return base;
-  const capClears = typeof m.capClears === 'number' && Number.isFinite(m.capClears) ? m.capClears : 0;
-  const reachFromMap = isRecord(m.perLevelReach) ? m.perLevelReach['100'] : undefined;
-  const reach100 =
-    typeof m.reach100 === 'number' ? m.reach100 : typeof reachFromMap === 'number' ? reachFromMap : undefined;
-  if (capClears > 0 || reach100 === 0) return 'partial';
-  return 'current';
-}
 
 const NON_SOURCE_LABELS = new Set(['stale', 'partial', 'smoke', 'incompatible', 'calibration-input']);
 
@@ -73,7 +52,7 @@ export function chartProvenanceFooter(provenance?: ChartProvenance): string {
   const source = provenance?.sourceLabel ?? (provenance ? derivedSource : 'unlabeled');
   const tested = provenance?.testedSha ?? 'unrecorded';
   const runDate = provenance?.runDate ?? 'unrecorded';
-  const status = provenance ? statusFor(provenance) : 'current';
+  const status = provenance ? deriveEvidenceStatus(provenance) : 'current';
   return `Observed overlays: ${source} | tested ${tested} | run ${runDate} | ${status}`;
 }
 
@@ -440,7 +419,7 @@ export function renderBalanceCharts(
     pointMarker(sx(33, SINGLE_RIGHT), y1(engine[32].groupAtk), 'L33', '#b91c1c');
   const svg1 = svgDocument(
     'Enemy ATK vs Player ATK by Level',
-    'Base hit strength (ATK), not damage per turn. Player ATK median comes from curve measurements (levels with n=0 omitted); enemy group ATK sum and strongest single enemy ATK are computed live from getEncounterWave and makeEnemy. Levels with n<5 rest on 1-4 campaigns. L28 and L33 mark highlighted reference levels; thin grey ticks mark stage finales every 5th level.',
+    'Base hit strength (ATK), not damage per turn. Player ATK median comes from curve measurements (levels with n=0 omitted); enemy group ATK sum and strongest single enemy ATK are computed live from getEncounterWave and makeEnemy. Levels with 0<n<5 rest on 1-4 campaigns. L28 and L33 mark highlighted reference levels; thin grey ticks mark stage finales every 5th level.',
     body1,
     footer,
     LOW_N_NOTE,
@@ -484,7 +463,7 @@ export function renderBalanceCharts(
     pointMarker(sx(33, SINGLE_RIGHT), y2(engine[32].groupHp), 'L33', '#b91c1c');
   const svg2 = svgDocument(
     'Enemy Group HP vs Player Damage Potential (Log Scale)',
-    `Enemy group HP from the engine on a log10 y scale. High Noon formula: hero_atk_med × hero_mult_med × 1.0 (hitFraction 1.0; screenshot check: 60 × 2.25 = 135 normal (×${fmt(highNoonFinisherMult)} = ${fmt(60 * 2.25 * highNoonFinisherMult)} finisher below 50% HP)). The High Noon hit is potential single-target ability damage, distinct from observed damage per turn: it requires a full charge of the card and excludes skull hits and other powers. Observed median player damage per turn is the green dotted line (levels with n=0 or non-positive damage/turn omitted). Levels with n<5 rest on 1-4 campaigns. L28 and L33 mark reference levels; grey ticks mark stage finales.`,
+    `Enemy group HP from the engine on a log10 y scale. High Noon formula: hero_atk_med × hero_mult_med × 1.0 (hitFraction 1.0; screenshot check: 60 × 2.25 = 135 normal (×${fmt(highNoonFinisherMult)} = ${fmt(60 * 2.25 * highNoonFinisherMult)} finisher below 50% HP)). The High Noon hit is potential single-target ability damage, distinct from observed damage per turn: it requires a full charge of the card and excludes skull hits and other powers. Observed median player damage per turn is the green dotted line (levels with n=0 or non-positive damage/turn omitted). Levels with 0<n<5 rest on 1-4 campaigns. L28 and L33 mark reference levels; grey ticks mark stage finales.`,
     body2,
     footer,
     LOW_N_NOTE,
@@ -553,7 +532,7 @@ export function renderBalanceCharts(
     markerIf(turns[32] !== null, sx(33, DUAL_RIGHT), turns[32] !== null ? yLeft3(turns[32]) : NaN, 'L33', '#111111');
   const svg3 = svgDocument(
     'Pressure: Estimated Turns to Clear and Hero HP Pool at Risk',
-    'Three estimate formulas (points with n=0, non-positive or missing inputs are omitted as gaps). Turns to clear equals engine group HP divided by the greater of observed median player damage per turn and 1. Observed at-risk share equals observed median net effective-HP loss proxy per turn (excludes shield expiry at duel boundaries) times estimated turns to clear, divided by median hero max HP, times 100. Projected at-risk share equals frozen-baseline kappa from curve-calibration.json times (current engine group ATK sum divided by enemy count) times estimated turns to clear, divided by median hero max HP, times 100; both shares are estimates, not measurements, and projected uses frozen kappa rather than the replay kappa on the retired ATK denominator. Left y is turns; right y is percent of hero HP pool. Levels with n<5 rest on 1-4 campaigns. L28 and L33 mark reference levels.',
+    'Three estimate formulas (points with n=0, non-positive or missing inputs are omitted as gaps). Turns to clear equals engine group HP divided by the greater of observed median player damage per turn and 1. Observed at-risk share equals observed median net effective-HP loss proxy per turn (excludes shield expiry at duel boundaries) times estimated turns to clear, divided by median hero max HP, times 100. Projected at-risk share equals frozen-baseline kappa from curve-calibration.json times (current engine group ATK sum divided by enemy count) times estimated turns to clear, divided by median hero max HP, times 100; both shares are estimates, not measurements, and projected uses frozen kappa rather than the replay kappa on the retired ATK denominator. Left y is turns; right y is percent of hero HP pool. Levels with 0<n<5 rest on 1-4 campaigns. L28 and L33 mark reference levels.',
     body3,
     footer,
     LOW_N_NOTE,
@@ -639,9 +618,14 @@ export function renderBalanceCharts(
 
 const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
-  const manifest = JSON.parse(
-    readFileSync(new URL('./curve-manifest.json', import.meta.url), 'utf8'),
-  ) as {
+  const argValue = (flag: string): string | undefined => {
+    const idx = process.argv.indexOf(flag);
+    return idx >= 0 ? process.argv[idx + 1] : undefined;
+  };
+  const manifestPath = argValue('--manifest') ?? fileURLToPath(new URL('./curve-manifest.json', import.meta.url));
+  const measurementsPath =
+    argValue('--measurements') ?? fileURLToPath(new URL('./curve-measurements.json', import.meta.url));
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
     measurements?: {
       testedSha?: string;
       baseSha?: string;
@@ -649,19 +633,24 @@ if (isMain) {
       labels?: string[];
       stale?: boolean;
       capClears?: number;
+      cappedTraces?: number;
     };
   };
   const m = manifest.measurements ?? {};
+  const parsedMeasurements = JSON.parse(readFileSync(measurementsPath, 'utf8')) as {
+    run?: { perLevelReach?: unknown };
+  };
+  const runSummary = isRecord(parsedMeasurements.run) ? parsedMeasurements.run : undefined;
+  const scope = capScopeInputs(m as Record<string, unknown>, runSummary);
   const provenance: ChartProvenance = {
     testedSha: m.testedSha ?? m.baseSha ?? 'unrecorded',
     runDate: m.runDate ?? 'unrecorded',
     labels: Array.isArray(m.labels) ? m.labels : [],
     stale: m.stale === true,
-    ...(typeof m.capClears === 'number' ? { capClears: m.capClears } : {}),
+    capClears: scope.capClears,
+    cappedTraces: scope.cappedTraces,
+    ...(scope.reach100 !== undefined ? { reach100: scope.reach100 } : {}),
   };
-  const parsedMeasurements = JSON.parse(
-    readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8'),
-  ) as { run?: { perLevelReach?: unknown } };
   const measurements = extractCurveRows(parsedMeasurements);
   const charts = renderBalanceCharts(
     measurements,
@@ -669,7 +658,7 @@ if (isMain) {
     parsedMeasurements.run?.perLevelReach,
     loadFrozenKappa(),
   );
-  const outDir = fileURLToPath(new URL('../docs/balance/', import.meta.url));
+  const outDir = argValue('--balance-dir') ?? fileURLToPath(new URL('../docs/balance/', import.meta.url));
   mkdirSync(outDir, { recursive: true });
   for (const [fileName, svg] of Object.entries(charts)) {
     const filePath = join(outDir, fileName);

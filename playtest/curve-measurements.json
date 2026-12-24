@@ -2904,6 +2904,9 @@
  "run": {
   "campaigns": 40,
   "victories": 1,
+  "capClears": 0,
+  "cappedTraces": 0,
+  "cap": 100,
   "medianLevel": 45,
   "encounters": 1988,
   "perLevelReach": {
