@@ -4,6 +4,32 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getEncounterWave, makeEnemy } from '../src/data/enemies';
 import { createAbility } from '../src/data/abilities';
 import { installSeededRandom } from '../src/engine/random';
+import { extractCurveRows } from './enemy-curve';
+
+export interface ChartProvenance {
+  testedSha: string;
+  runDate: string;
+  labels: string[];
+  sourceLabel?: string;
+}
+
+export function provenanceStatus(labels: string[]): 'stale' | 'historical' | 'current' {
+  if (labels.includes('stale')) return 'stale';
+  if (labels.some(l => l === 'historical' || l.startsWith('historical:'))) return 'historical';
+  return 'current';
+}
+
+export function chartProvenanceFooter(provenance?: ChartProvenance): string {
+  const labels = provenance?.labels ?? [];
+  const derivedSource =
+    labels.find(l => l !== 'stale' && l !== 'partial' && l !== 'calibration-input' && !l.startsWith('historical')) ??
+    labels[0] ??
+    'unlabeled';
+  const source = provenance?.sourceLabel ?? (provenance ? derivedSource : 'unlabeled');
+  const tested = provenance?.testedSha ?? 'unrecorded';
+  const runDate = provenance?.runDate ?? 'unrecorded';
+  return `Observed overlays: ${source} | tested ${tested} | run ${runDate} | ${provenanceStatus(labels)}`;
+}
 
 interface ChartMeasurement {
   level: number;
@@ -191,12 +217,13 @@ function pointMarker(x: number, y: number, label: string, color: string): string
   );
 }
 
-function svgDocument(title: string, desc: string, body: string): string {
+function svgDocument(title: string, desc: string, body: string, footer: string): string {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="${FONT}">` +
     `<title>${esc(title)}</title><desc>${esc(desc)}</desc>` +
     `<rect x="0" y="0" width="${WIDTH}" height="${HEIGHT}" fill="#ffffff"/>` +
     body +
+    textEl(WIDTH / 2, 433, footer, 10, 'middle', '#334155') +
     `</svg>\n`
   );
 }
@@ -237,8 +264,12 @@ function validateMeasurements(input: unknown[]): ChartMeasurement[] {
   });
 }
 
-export function renderBalanceCharts(measurements: unknown[]): { [fileName: string]: string } {
-  const rows = validateMeasurements(measurements);
+export function renderBalanceCharts(
+  measurements: unknown,
+  provenance?: ChartProvenance,
+): { [fileName: string]: string } {
+  const rows = validateMeasurements(extractCurveRows(measurements));
+  const footer = chartProvenanceFooter(provenance);
   const restoreRandom = installSeededRandom(6140398);
   let engine: LevelEngineStats[];
   try {
@@ -294,6 +325,7 @@ export function renderBalanceCharts(measurements: unknown[]): { [fileName: strin
     'Enemy ATK vs Player ATK by Level',
     'Base hit strength (ATK), not damage per turn. Player ATK median comes from curve measurements; enemy group ATK sum and strongest single enemy ATK are computed live from getEncounterWave and makeEnemy. L28 and L33 mark highlighted reference levels; thin grey ticks mark stage finales every 5th level.',
     body1,
+    footer,
   );
 
   // 2. Enemy HP vs player damage potential (log10)
@@ -334,6 +366,7 @@ export function renderBalanceCharts(measurements: unknown[]): { [fileName: strin
     'Enemy Group HP vs Player Damage Potential (Log Scale)',
     'Enemy group HP from the engine on a log10 y scale. The High Noon hit (hero_atk_med × hero_mult_med × 1.0) is potential single-target ability damage, distinct from observed damage per turn: it requires a full charge of the card and excludes skull hits and other powers. Observed median player damage per turn is shown as the green dotted line. L28 and L33 mark reference levels; grey ticks mark stage finales.',
     body2,
+    footer,
   );
 
   // 3. Pressure: turns to clear and hero HP pool at risk
@@ -380,11 +413,13 @@ export function renderBalanceCharts(measurements: unknown[]): { [fileName: strin
     pointMarker(sx(33, DUAL_RIGHT), yLeft3(turns[32]), 'L33', '#111111');
   const svg3 = svgDocument(
     'Pressure: Estimated Turns to Clear and Hero HP Pool at Risk',
-    'Three formulas. Turns to clear equals engine group HP divided by the greater of observed median player damage per turn and 1. Observed at-risk share equals observed median post-shield incoming damage per turn times estimated turns to clear, divided by median hero max HP, times 100. Projected at-risk share equals baseline kappa times (current engine group ATK sum divided by enemy count) times estimated turns to clear, divided by median hero max HP, times 100; it is a projection extrapolating baseline kappa to the current curve, not a measurement. Left y is turns; right y is percent of hero HP pool. L28 and L33 mark reference levels.',
+    'Three formulas. Turns to clear equals engine group HP divided by the greater of observed median player damage per turn and 1. Observed at-risk share equals observed median net effective-HP loss proxy per turn times estimated turns to clear, divided by median hero max HP, times 100. Projected at-risk share equals baseline kappa times (current engine group ATK sum divided by enemy count) times estimated turns to clear, divided by median hero max HP, times 100; it is a projection extrapolating baseline kappa to the current curve, not a measurement. Left y is turns; right y is percent of hero HP pool. L28 and L33 mark reference levels.',
     body3,
+    footer,
   );
 
-  // 4. Reach sample size and hero max HP
+  // 4. Snapshot coverage (n) and hero max HP
+  const minN = Math.min(...rows.map(m => m.n));
   const maxN = Math.max(...rows.map(m => m.n));
   const leftMax4 = Math.max(40, Math.ceil(maxN / 10) * 10);
   const yLeft4 = (v: number) => BOTTOM - (v / leftMax4) * (BOTTOM - TOP);
@@ -395,13 +430,13 @@ export function renderBalanceCharts(measurements: unknown[]): { [fileName: strin
   const pitch = (DUAL_RIGHT - LEFT) / 100;
   const barW = pitch * 0.74;
   const legend4 = renderLegend(43, 80, [
-    { swatch: barSwatch, label: 'Campaigns reaching level (left axis)', advance: 272 },
+    { swatch: barSwatch, label: 'Snapshot sample count n (left axis)', advance: 272 },
     { swatch: lineSwatch('#111111', 2), label: 'Median hero max HP (right axis)', advance: 260 },
   ]);
   const extraHeader4 = textEl(
     WIDTH / 2,
     63,
-    'Medians are conditioned on reaching the level: survivor bias grows as n falls from ~39 to ~20.',
+    `Snapshot coverage n spans ${minN}–${maxN} (snapshot n, not terminal reach): medians are conditioned on ingested snapshots.`,
     11,
     'middle',
     '#334155',
@@ -415,9 +450,9 @@ export function renderBalanceCharts(measurements: unknown[]): { [fileName: strin
     .join('');
   const body4 =
     frame({
-      title: 'Campaigns Reaching Each Level and Median Hero Max HP',
+      title: 'Snapshot Sample Coverage (n) and Median Hero Max HP',
       leftRight: DUAL_RIGHT,
-      leftTitle: 'Campaigns reaching level',
+      leftTitle: 'Snapshot sample count (n)',
       leftTicks: [0, leftMax4 * 0.25, leftMax4 * 0.5, leftMax4 * 0.75, leftMax4],
       yLeft: yLeft4,
       gridYs: [0, 0.25, 0.5, 0.75, 1].map(f => yLeft4(leftMax4 * f)),
@@ -434,9 +469,10 @@ export function renderBalanceCharts(measurements: unknown[]): { [fileName: strin
     pointMarker(sx(28, DUAL_RIGHT), yRight4(rows[27].hero_maxhp_med), 'L28', '#111111') +
     pointMarker(sx(33, DUAL_RIGHT), yRight4(rows[32].hero_maxhp_med), 'L33', '#111111');
   const svg4 = svgDocument(
-    'Campaigns Reaching Each Level and Median Hero Max HP',
-    'Bars show n, the campaigns reaching each level out of 40 baseline campaigns; left y axis is campaigns reaching level. The black line shows median hero max HP (hero_maxhp_med) on the right y axis. Medians are conditioned on reaching the level, so survivor bias grows as n falls from ~39 to ~20 and high-level medians over-represent stronger builds. L28 and L33 mark reference levels.',
+    'Snapshot Sample Coverage (n) and Median Hero Max HP',
+    'Bars show n, the per-level snapshot sample count (snapshot coverage, not terminal reach and never a death-rate denominator); left y axis is snapshot sample count. The black line shows median hero max HP (hero_maxhp_med) on the right y axis. Medians are conditioned on having an ingested snapshot at the level, so survivor bias grows as n falls and high-level medians over-represent stronger builds. L28 and L33 mark reference levels.',
     body4,
+    footer,
   );
 
   return {
@@ -449,10 +485,19 @@ export function renderBalanceCharts(measurements: unknown[]): { [fileName: strin
 
 const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
-  const measurements = JSON.parse(
-    readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8'),
-  ) as unknown[];
-  const charts = renderBalanceCharts(measurements);
+  const manifest = JSON.parse(
+    readFileSync(new URL('./curve-manifest.json', import.meta.url), 'utf8'),
+  ) as { measurements?: { testedSha?: string; baseSha?: string; runDate?: string; labels?: string[] } };
+  const m = manifest.measurements ?? {};
+  const provenance: ChartProvenance = {
+    testedSha: m.testedSha ?? m.baseSha ?? 'unrecorded',
+    runDate: m.runDate ?? 'unrecorded',
+    labels: Array.isArray(m.labels) ? m.labels : [],
+  };
+  const measurements = extractCurveRows(
+    JSON.parse(readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8')),
+  );
+  const charts = renderBalanceCharts(measurements, provenance);
   const outDir = fileURLToPath(new URL('../docs/balance/', import.meta.url));
   mkdirSync(outDir, { recursive: true });
   for (const [fileName, svg] of Object.entries(charts)) {

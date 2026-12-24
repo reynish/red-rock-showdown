@@ -163,3 +163,69 @@ test('every wave uses unmodified 42-card core catalog powers with distinct colou
     }
   }
 });
+
+const RETIRED_HP_ANCHORS: [number, number][] = [
+  [1, 0.75],
+  [10, 0.85],
+  [20, 0.95],
+  [35, 1.18],
+  [50, 1.48],
+  [65, 2.1],
+  [80, 3.0],
+  [100, 4.0],
+];
+
+function retiredHp(level: number): number {
+  for (let i = 1; i < RETIRED_HP_ANCHORS.length; i++) {
+    const [x1, y1] = RETIRED_HP_ANCHORS[i];
+    if (level <= x1) {
+      const [x0, y0] = RETIRED_HP_ANCHORS[i - 1];
+      return Number((y0 + ((y1 - y0) * (level - x0)) / (x1 - x0)).toFixed(4));
+    }
+  }
+  return 4.0;
+}
+
+const SPRITE_BASE_HP: Record<string, number> = {
+  drifter: 68,
+  rustler: 82,
+  brawler: 112,
+  outlaw: 85,
+  rattler: 92,
+  dynakid: 96,
+  brute: 138,
+  hunter: 114,
+  boss: 265,
+};
+
+test('early boss finales L15/L20/L25 match exact engine group HP and ATK pins', () => {
+  // Verified via getEncounterWave(level).map(makeEnemy): L25 group ATK is 16+12+12=40 (ATK mult 0.885).
+  for (const [level, hp, atk] of [
+    [15, 368, 30],
+    [20, 442, 33],
+    [25, 450, 40],
+  ] as const) {
+    const wave = getEncounterWave(level).map(key => makeEnemy(key, level));
+    const group = [wave.reduce((s, e) => s + e.hp, 0), wave.reduce((s, e) => s + e.atk, 0)];
+    assert.deepEqual(group, [hp, atk], `Level ${level} group HP/ATK`);
+  }
+});
+
+test('all 18 boss finale levels keep group HP within [0.9x, 1.6x] of retired group HP', () => {
+  // ATK floor is pre-limiter by design (applied before stepLimit and the u ramp, not as a final post-limiter clamp).
+  // Upper 1.6x bound is an explicit pacing bound with headroom for local boss steps (e.g. L19->20 +47.3%).
+  for (let level = 15; level <= 100; level += 5) {
+    const keys = getEncounterWave(level);
+    assert.ok(keys.includes('boss'), `level ${level} is a boss finale`);
+    const newGroupHp = keys.reduce((sum, key) => sum + makeEnemy(key, level).hp, 0);
+    const retiredGroupHp = keys.reduce((sum, key) => sum + Math.round(SPRITE_BASE_HP[key] * retiredHp(level)), 0);
+    assert.ok(
+      newGroupHp >= 0.9 * retiredGroupHp,
+      `Level ${level} boss HP ${newGroupHp} >= 0.9x retired ${retiredGroupHp}`,
+    );
+    assert.ok(
+      newGroupHp <= 1.6 * retiredGroupHp,
+      `Level ${level} boss HP ${newGroupHp} <= 1.6x retired ${retiredGroupHp}`,
+    );
+  }
+});

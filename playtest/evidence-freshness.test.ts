@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import test from 'node:test';
 import { ENEMY_ATK_MULTIPLIERS, ENEMY_HP_MULTIPLIERS, getEncounterWave } from '../src/data/enemies';
 import { renderBalanceCharts } from './balance-charts';
 import { verifyEvidence, type EvidenceInput } from './evidence-freshness';
+import { generateEnemyCurve, type CurveMeasurement } from './enemy-curve';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const readRepo = (rel: string): string => readFileSync(join(repoRoot, rel), 'utf8');
@@ -29,10 +30,28 @@ const median = (values: number[]): number => {
 
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
+const FULL_SHA = '61403982d615e77e278a16bc0c29a0e2bc29cde3';
+
+function provenanceOf(m: Record<string, unknown>) {
+  return { testedSha: m.testedSha as string, runDate: m.runDate as string, labels: [...(m.labels as string[])] };
+}
+
+function writeSyntheticMeasurements(
+  input: EvidenceInput,
+  mutate?: (doc: { levels: Record<string, unknown>[]; run: Record<string, unknown> & { perLevelReach: Record<string, number> }; coverageGaps: unknown[] }) => void,
+): void {
+  const doc = JSON.parse(input.measurementsText);
+  mutate?.(doc);
+  input.measurementsText = JSON.stringify(doc);
+  const m = measurementBlock(input);
+  m.sha256 = sha256(input.measurementsText);
+  input.charts = renderBalanceCharts(doc.levels, provenanceOf(m));
+}
+
 function syntheticFixture(): EvidenceInput {
   const rows = Array.from({ length: 100 }, (_, i) => ({
     level: i + 1,
-    n: 20 + (i % 20),
+    n: 2,
     n_enemies: 1,
     hero_atk_med: 20 + i,
     hero_mult_med: 1,
@@ -41,39 +60,48 @@ function syntheticFixture(): EvidenceInput {
     incoming_per_turn_med: 5,
     kappa: 0.25,
   }));
-  const measurementsText = JSON.stringify(rows, null, 2);
+  const perLevelReach: Record<string, number> = {};
+  for (let lv = 1; lv <= 100; lv++) perLevelReach[String(lv)] = 2;
+  const payload = {
+    levels: rows,
+    run: { campaigns: 2, victories: 1, medianLevel: 50, perLevelReach },
+    coverageGaps: [],
+  };
+  const measurementsText = JSON.stringify(payload);
   const tables = { hp: [0.5, 1, 2], atk: [0.65, 1, 2] };
+  const m = {
+    file: 'playtest/curve-measurements.json',
+    sha256: sha256(measurementsText),
+    source: 'inline-synthetic',
+    runDate: '2026-12-22',
+    runDateNote: 'synthetic fixture date note',
+    baseSha: FULL_SHA,
+    testedSha: FULL_SHA,
+    decisionModel: 'synthetic/model',
+    seeds: '1–2',
+    settings: 'maxLevel 100, seeded RNG',
+    campaigns: 2,
+    victories: 1,
+    medianLevel: 50,
+    sampleSizes: 'n=2 at all levels',
+    failures: 0,
+    truncations: 0,
+    scope: 'full-campaign',
+    labels: ['baseline'],
+    stale: false,
+    nMin: 2,
+    nMax: 2,
+  };
   return {
     manifest: {
       calibration: {
         status: 'frozen',
         curveCommit: '858ff48',
-        baseSha: '6140398',
+        baseSha: FULL_SHA,
         generator: 'playtest/enemy-curve.ts',
         note: 'Tuning inputs are frozen and distinct from measurements.',
       },
-      measurements: {
-        file: 'playtest/curve-measurements.json',
-        sha256: sha256(measurementsText),
-        source: 'inline-synthetic',
-        runDate: '2026-12-23',
-        runDateNote: 'synthetic fixture date note',
-        baseSha: '6140398',
-        decisionModel: 'synthetic/model',
-        seeds: '1–2',
-        settings: 'maxLevel 100, seeded RNG',
-        campaigns: 2,
-        victories: 1,
-        medianLevel: 50,
-        sampleSizes: 'n=20–39',
-        failures: 0,
-        truncations: 0,
-        scope: 'full-campaign',
-        labels: ['baseline'],
-        stale: false,
-        nMin: 20,
-        nMax: 39,
-      },
+      measurements: m,
       engine: {
         file: 'src/data/enemies.ts',
         tablesSha256: sha256(JSON.stringify([tables.hp, tables.atk])),
@@ -82,7 +110,7 @@ function syntheticFixture(): EvidenceInput {
     },
     measurementsText,
     tables,
-    charts: renderBalanceCharts(rows),
+    charts: renderBalanceCharts(rows, provenanceOf(m)),
     readmeText: 'anchors: anchor-alpha and anchor-beta',
   };
 }
@@ -90,27 +118,33 @@ function syntheticFixture(): EvidenceInput {
 const measurementBlock = (input: EvidenceInput) =>
   (input.manifest as Record<string, Record<string, unknown>>).measurements;
 
-test('verifyEvidence returns zero problems on the committed repo files', () => {
+function committedInput() {
   const charts: Record<string, string> = {};
   for (const name of readdirSync(join(repoRoot, 'docs/balance')).filter(f => f.endsWith('.svg'))) {
     charts[name] = readRepo(`docs/balance/${name}`);
   }
-  const problems = verifyEvidence({
+  return {
     manifest: JSON.parse(readRepo('playtest/curve-manifest.json')),
     measurementsText: readRepo('playtest/curve-measurements.json'),
     tables: { hp: Array.from(ENEMY_HP_MULTIPLIERS), atk: Array.from(ENEMY_ATK_MULTIPLIERS) },
     charts,
     readmeText: readRepo('README.md'),
+  };
+}
+
+function runFreshnessCli(args: string[]) {
+  return spawnSync(process.execPath, ['--import', 'tsx', 'playtest/evidence-freshness.ts', ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
   });
-  assert.deepEqual(problems, []);
+}
+
+test('verifyEvidence returns zero problems on the committed repo files', () => {
+  assert.deepEqual(verifyEvidence(committedInput()), []);
 });
 
 test('evidence freshness CLI verify exits 0 on the committed repo', () => {
-  const result = spawnSync(
-    process.execPath,
-    ['--import', 'tsx', 'playtest/evidence-freshness.ts'],
-    { cwd: repoRoot, encoding: 'utf8' },
-  );
+  const result = runFreshnessCli([]);
   assert.equal(result.status, 0, `stdout: ${result.stdout}\nstderr: ${result.stderr}`);
 });
 
@@ -129,7 +163,7 @@ test('per-level n-range mismatch reports a problem', () => {
   assert.ok(problems.some(p => /n-range/.test(p)), JSON.stringify(problems));
 });
 
-test('engine tables drift requires stale flag and stale/historical label', () => {
+test('engine tables drift always reports staleness and never yields fresh outcome', () => {
   const input = syntheticFixture();
   input.tables = { hp: [9, 9], atk: [9] };
   const unlabelled = verifyEvidence(input);
@@ -137,10 +171,8 @@ test('engine tables drift requires stale flag and stale/historical label', () =>
 
   measurementBlock(input).stale = true;
   measurementBlock(input).labels = ['stale'];
-  assert.deepEqual(verifyEvidence(input), []);
-
-  measurementBlock(input).stale = false;
-  assert.ok(verifyEvidence(input).some(p => /stale/i.test(p)));
+  const labelled = verifyEvidence(input);
+  assert.ok(labelled.some(p => /stale/i.test(p)), JSON.stringify(labelled));
 });
 
 test('missing README anchor reports a problem naming the anchor', () => {
@@ -170,7 +202,187 @@ test('drifted chart reports a problem naming the chart file', () => {
   assert.ok(problems.some(p => p.includes(target)), JSON.stringify(problems));
 });
 
-test('measure-traces.py applies EHP deltas on synthetic 3-level campaigns', t => {
+test('A3 + 7(i): refreshing measurements never alters generateEnemyCurve output from frozen calibration', () => {
+  const calibrationText = readRepo('playtest/curve-calibration.json');
+  const measurementsText = readRepo('playtest/curve-measurements.json');
+  assert.equal(measurementsText, calibrationText, 'calibration and measurements start byte-identical');
+
+  const calibration = JSON.parse(calibrationText).levels as CurveMeasurement[];
+  const baselineCurve = generateEnemyCurve(calibration);
+  assert.deepEqual(baselineCurve.hp, ENEMY_HP_MULTIPLIERS);
+  assert.deepEqual(baselineCurve.atk, ENEMY_ATK_MULTIPLIERS);
+
+  const m = measurementBlock({ manifest: JSON.parse(readRepo('playtest/curve-manifest.json')) } as EvidenceInput);
+  const provenance = provenanceOf(m);
+  const originalCharts = renderBalanceCharts(JSON.parse(measurementsText), provenance);
+
+  const modifiedPayload = JSON.parse(measurementsText);
+  (modifiedPayload.levels[0] as { pdmg_per_turn_med: number }).pdmg_per_turn_med += 1;
+  const modifiedCharts = renderBalanceCharts(modifiedPayload, provenance);
+  assert.notDeepEqual(modifiedCharts, originalCharts, 'changing L1 pdmg changes chart output');
+
+  const calibrationAfter = JSON.parse(readRepo('playtest/curve-calibration.json')).levels as CurveMeasurement[];
+  assert.deepEqual(generateEnemyCurve(calibrationAfter), baselineCurve, 'generator output from calibration is unchanged');
+  assert.deepEqual(generateEnemyCurve(calibration), baselineCurve);
+});
+
+test('7(i): --update refuses engine drift without --acknowledge-gameplay-change and leaves file unwritten', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'evidence-update-'));
+  try {
+    const realManifest = JSON.parse(readRepo('playtest/curve-manifest.json'));
+    realManifest.engine.tablesSha256 = '0'.repeat(64);
+    const tmpManifest = join(tmp, 'curve-manifest.json');
+    const originalText = JSON.stringify(realManifest, null, 2) + '\n';
+    writeFileSync(tmpManifest, originalText, 'utf8');
+
+    const refused = runFreshnessCli(['--update', '--manifest', tmpManifest]);
+    assert.notEqual(refused.status, 0, `expected refusal, got: ${refused.stdout}`);
+    assert.match(refused.stderr, /engine tables/i);
+    assert.equal(readFileSync(tmpManifest, 'utf8'), originalText, 'refused --update must not modify manifest');
+
+    const balanceDir = join(tmp, 'balance');
+    mkdirSync(balanceDir);
+    const mAfterLabels = [...(realManifest.measurements.labels as string[]), 'stale'];
+    const ackCharts = renderBalanceCharts(JSON.parse(readRepo('playtest/curve-measurements.json')), {
+      testedSha: realManifest.measurements.testedSha,
+      runDate: realManifest.measurements.runDate,
+      labels: mAfterLabels,
+    });
+    for (const [name, svg] of Object.entries(ackCharts)) writeFileSync(join(balanceDir, name), svg, 'utf8');
+
+    const acknowledged = runFreshnessCli([
+      '--update', '--manifest', tmpManifest, '--acknowledge-gameplay-change', '--balance-dir', balanceDir,
+    ]);
+    assert.equal(acknowledged.status, 0, `acknowledged update failed: ${acknowledged.stderr}`);
+    const after = JSON.parse(readFileSync(tmpManifest, 'utf8'));
+    assert.equal(after.measurements.stale, true);
+    assert.ok(after.measurements.labels.includes('stale'));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('7(i): --update validates the candidate record before writing the manifest', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'evidence-update-badrec-'));
+  try {
+    const realManifest = JSON.parse(readRepo('playtest/curve-manifest.json'));
+    realManifest.measurements.victories = 999;
+    const tmpManifest = join(tmp, 'curve-manifest.json');
+    const originalText = JSON.stringify(realManifest, null, 2) + '\n';
+    writeFileSync(tmpManifest, originalText, 'utf8');
+    const run = runFreshnessCli(['--update', '--manifest', tmpManifest]);
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /victories/);
+    assert.equal(readFileSync(tmpManifest, 'utf8'), originalText);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('7(ii): stale=true + historical label with drifted tables reports staleness and historical footer need', () => {
+  const input = syntheticFixture();
+  const m = measurementBlock(input);
+  m.stale = true;
+  m.labels = ['historical'];
+  input.charts = renderBalanceCharts(JSON.parse(input.measurementsText).levels, provenanceOf(m));
+  assert.ok(Object.values(input.charts).every(svg => svg.includes('| historical</text>')));
+
+  input.tables = { hp: [4, 4], atk: [4, 4] };
+  const problems = verifyEvidence(input);
+  assert.ok(problems.length > 0, 'drifted tables must never return an empty problems list');
+  assert.ok(problems.some(p => /stale/i.test(p)), JSON.stringify(problems));
+
+  const currentLabelInput = syntheticFixture();
+  const m2 = measurementBlock(currentLabelInput);
+  m2.stale = true;
+  m2.labels = ['historical'];
+  currentLabelInput.tables = { hp: [4, 4], atk: [4, 4] };
+  currentLabelInput.charts = renderBalanceCharts(JSON.parse(currentLabelInput.measurementsText).levels, {
+    testedSha: m2.testedSha as string,
+    runDate: m2.runDate as string,
+    labels: ['baseline'],
+  });
+  const footerProblems = verifyEvidence(currentLabelInput);
+  assert.ok(footerProblems.some(p => /footer/i.test(p) && /historical/.test(p)), JSON.stringify(footerProblems));
+});
+
+test('7(iii): impossible provenance records each produce a problem', () => {
+  const cases: [string, (input: EvidenceInput) => void, RegExp][] = [
+    ['victories > campaigns', i => { measurementBlock(i).victories = 999; }, /victories/],
+    ['runDate ?', i => { measurementBlock(i).runDate = '?'; }, /runDate/],
+    ['missing testedSha', i => { delete measurementBlock(i).testedSha; }, /testedSha/],
+    ['short baseSha', i => { measurementBlock(i).baseSha = '6140398'; }, /baseSha/],
+    ['non-integer medianLevel', i => { measurementBlock(i).medianLevel = 97.5; }, /medianLevel/],
+    ['medianLevel > 100', i => { measurementBlock(i).medianLevel = 120; }, /medianLevel/],
+    ['nMin < 1', i => { measurementBlock(i).nMin = 0; }, /nMin/],
+    ['nMax > campaigns', i => { measurementBlock(i).nMax = 5; }, /nMax/],
+    ['empty labels', i => { measurementBlock(i).labels = []; }, /labels/],
+    ['non-string label', i => { measurementBlock(i).labels = [42]; }, /labels/],
+    ['empty scope', i => { measurementBlock(i).scope = ''; }, /scope/],
+    ['empty seeds', i => { measurementBlock(i).seeds = ' '; }, /seeds/],
+  ];
+  for (const [name, mutate, pattern] of cases) {
+    const input = syntheticFixture();
+    mutate(input);
+    const problems = verifyEvidence(input);
+    assert.ok(problems.some(p => pattern.test(p)), `${name} produced no matching problem: ${JSON.stringify(problems)}`);
+  }
+
+  const substringCase = syntheticFixture();
+  substringCase.manifest = {
+    ...(substringCase.manifest as Record<string, unknown>),
+    readmeAnchors: ['6140398', 'median level 97, 19 wins', 'docs/balance'],
+  };
+  substringCase.readmeText = '6140398 docs/balance median level 970, 19 wins';
+  const problems = verifyEvidence(substringCase);
+  assert.ok(
+    problems.some(p => p.includes('median level 97, 19 wins')),
+    `substring 970 must not satisfy full phrase anchor: ${JSON.stringify(problems)}`,
+  );
+});
+
+test('7(iv): manifest stats inconsistent with measurements.run produce problems', () => {
+  const input = syntheticFixture();
+  writeSyntheticMeasurements(input, doc => {
+    doc.run.victories = 2;
+  });
+  const problems = verifyEvidence(input);
+  assert.ok(
+    problems.some(p => p.includes('measurements.run.victories') && p.includes('victories')),
+    JSON.stringify(problems),
+  );
+
+  const medianCase = syntheticFixture();
+  writeSyntheticMeasurements(medianCase, doc => {
+    doc.run.medianLevel = 88;
+  });
+  assert.ok(verifyEvidence(medianCase).some(p => p.includes('measurements.run.medianLevel')));
+});
+
+test('7(v): undocumented snapshot coverage gaps fail unless labelled partial (or documented)', () => {
+  const input = syntheticFixture();
+  writeSyntheticMeasurements(input, doc => {
+    doc.run.perLevelReach['1'] = 3;
+  });
+  const problems = verifyEvidence(input);
+  assert.ok(
+    problems.some(p => p.includes('level 1') && p.includes('2') && p.includes('3')),
+    JSON.stringify(problems),
+  );
+
+  measurementBlock(input).labels = ['baseline', 'partial'];
+  input.charts = renderBalanceCharts(JSON.parse(input.measurementsText).levels, provenanceOf(measurementBlock(input)));
+  assert.deepEqual(verifyEvidence(input), [], 'partial label accepts the coverage gap');
+
+  const documented = syntheticFixture();
+  writeSyntheticMeasurements(documented, doc => {
+    doc.run.perLevelReach['1'] = 3;
+    doc.coverageGaps = [{ level: 1, snapshotN: 2, reachN: 3, missingTraces: [3] }];
+  });
+  assert.deepEqual(verifyEvidence(documented), [], 'coverageGaps entry documents the missing snapshot');
+});
+
+test('measure-traces.py applies EHP deltas on synthetic 3-level campaigns and emits run/reach', t => {
   if (!hasPython3) {
     t.skip('python3 is not installed');
     return;
@@ -186,10 +398,18 @@ test('measure-traces.py applies EHP deltas on synthetic 3-level campaigns', t =>
     );
     assert.equal(run.status, 0, run.stderr);
 
-    const rows = JSON.parse(readFileSync(out, 'utf8')) as Record<string, number>[];
+    const payload = JSON.parse(readFileSync(out, 'utf8'));
+    const rows = payload.levels as Record<string, number>[];
     assert.equal(rows.length, 3);
     assert.deepEqual(rows.map(r => r.level), [1, 2, 3]);
     assert.deepEqual(rows.map(r => r.n), [2, 2, 2]);
+    assert.deepEqual(payload.run, {
+      campaigns: 2,
+      victories: 1,
+      medianLevel: 3,
+      perLevelReach: { '1': 2, '2': 2, '3': 2 },
+    });
+    assert.deepEqual(payload.coverageGaps, []);
 
     const l1 = rows[0];
     assert.equal(l1.pdmg_per_turn_med, median([40 / 4, 50 / 5]));
@@ -210,6 +430,7 @@ test('measure-traces.py applies EHP deltas on synthetic 3-level campaigns', t =>
     assert.equal(rows[2].pdmg_per_turn_med, median([30 / 2, 20 / 2]));
     assert.equal(rows[2].incoming_per_turn_med, median([10 / 2, 0 / 2]));
 
+    writeFileSync(out, 'sentinel-previous-output', 'utf8');
     const strictRun = spawnSync(
       'python3',
       ['scripts/measure-traces.py', miniDir, out],
@@ -217,6 +438,77 @@ test('measure-traces.py applies EHP deltas on synthetic 3-level campaigns', t =>
     );
     assert.notEqual(strictRun.status, 0);
     assert.match(strictRun.stderr, /Expected exactly 40/);
+    assert.equal(readFileSync(out, 'utf8'), 'sentinel-previous-output', 'failed ingest must not overwrite output');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('7(vi): ingest rejects error outcomes and non-numbered files and reports coverage gaps', t => {
+  if (!hasPython3) {
+    t.skip('python3 is not installed');
+    return;
+  }
+  const tmp = mkdtempSync(join(tmpdir(), 'evidence-badtrace-'));
+  try {
+    const errorDir = join(tmp, 'error-traces');
+    mkdirSync(errorDir);
+    cpSync('playtest/fixtures/traces-mini', errorDir, { recursive: true });
+    const trace1 = join(errorDir, '1.jsonl');
+    const lines = readFileSync(trace1, 'utf8').trim().split('\n');
+    const last = JSON.parse(lines[lines.length - 1]);
+    last.details.outcome = 'error';
+    lines[lines.length - 1] = JSON.stringify(last);
+    writeFileSync(trace1, lines.join('\n') + '\n', 'utf8');
+
+    const out = join(tmp, 'out.json');
+    writeFileSync(out, 'keep-me', 'utf8');
+    const errRun = spawnSync(
+      'python3',
+      ['scripts/measure-traces.py', errorDir, out, '--expected-traces', '2', '--max-level', '3'],
+      { cwd: repoRoot, encoding: 'utf8' },
+    );
+    assert.notEqual(errRun.status, 0);
+    assert.match(errRun.stderr, /outcome/);
+    assert.equal(readFileSync(out, 'utf8'), 'keep-me');
+
+    const nonNumberedDir = join(tmp, 'non-numbered');
+    mkdirSync(nonNumberedDir);
+    cpSync('playtest/fixtures/traces-mini/1.jsonl', join(nonNumberedDir, 'pilot.jsonl'));
+    cpSync('playtest/fixtures/traces-mini/2.jsonl', join(nonNumberedDir, '2.jsonl'));
+    const nnRun = spawnSync(
+      'python3',
+      ['scripts/measure-traces.py', nonNumberedDir, out, '--expected-traces', '2', '--max-level', '3'],
+      { cwd: repoRoot, encoding: 'utf8' },
+    );
+    assert.notEqual(nnRun.status, 0);
+    assert.match(nnRun.stderr, /integer|numbered/);
+
+    const gapDir = join(tmp, 'gap-traces');
+    mkdirSync(gapDir);
+    cpSync('playtest/fixtures/traces-mini/2.jsonl', join(gapDir, '2.jsonl'));
+    const gapLines = readFileSync('playtest/fixtures/traces-mini/1.jsonl', 'utf8').trim().split('\n');
+    const filtered = gapLines.filter(line => {
+      const rec = JSON.parse(line);
+      return !(rec.snapshot && rec.snapshot.level === 1);
+    });
+    writeFileSync(join(gapDir, '1.jsonl'), filtered.join('\n') + '\n', 'utf8');
+    const gapOut = join(tmp, 'gap.json');
+    const gapRun = spawnSync(
+      'python3',
+      ['scripts/measure-traces.py', gapDir, gapOut, '--expected-traces', '2', '--max-level', '3'],
+      { cwd: repoRoot, encoding: 'utf8' },
+    );
+    assert.equal(gapRun.status, 0, gapRun.stderr);
+    const gapPayload = JSON.parse(readFileSync(gapOut, 'utf8'));
+    assert.equal(gapPayload.levels[0].n, 1, 'snapshot coverage n drops to 1');
+    assert.equal(gapPayload.run.perLevelReach['1'], 2, 'terminal reach remains 2');
+    assert.deepEqual(gapPayload.coverageGaps[0], {
+      level: 1,
+      snapshotN: 1,
+      reachN: 2,
+      missingTraces: [1],
+    });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

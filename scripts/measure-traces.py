@@ -15,6 +15,25 @@ Method (effective HP / EHP):
 - Outputs per-level medians, sustain means, and kappa against the retired 8-anchor
   curve, using static base stats and wave compositions (never current multipliers).
 
+Trace format (normalized adapter output): numbered integer `<n>.jsonl` files. Each line
+is a JSON object with either a `snapshot` field (level, hero {hp, maxHp, shield, atk,
+abilityMult, bountyHealPct}, enemies [{index, hp, shield}]) or a `details` field. The
+last `details` record is terminal telemetry and must carry `outcome` ("victory" or
+"defeat"), integer `levelReached`, and `turnsPerLevel`. Non-numbered filenames,
+duplicate trace numbers, non-terminal outcomes (e.g. "in_progress", "error") and trace
+counts differing from --expected-traces are rejected before writing output.
+
+Output JSON is an object:
+- `levels`: array of per-level rows (`level` 1..max_level). Field `n` is SNAPSHOT
+  COVERAGE: the number of campaigns with at least one ingested snapshot at that level.
+  `n` is kept under its historical name for compatibility and is NOT terminal reach and
+  must NOT be used as a death-rate denominator.
+- `run`: { campaigns, victories, medianLevel, perLevelReach } where `perLevelReach`
+  maps level string -> count of campaigns whose terminal `details.levelReached`
+  reaches that level (terminal telemetry reach, independent of missing snapshots).
+- `coverageGaps`: list of { level, snapshotN, reachN, missingTraces } for levels where
+  snapshot `n` < reach, naming the trace numbers lacking snapshots at that level.
+
 Default validation requires exactly 40 traces and observations for levels 1-100.
 For small synthetic fixtures, pass --expected-traces and --max-level explicitly.
 """
@@ -121,21 +140,42 @@ def read_trace(path):
                 snaps.append(record["snapshot"])
     if not isinstance(last_details, dict) or "turnsPerLevel" not in last_details or "outcome" not in last_details:
         raise ValueError(f"{path}: missing final details line carrying turnsPerLevel and outcome")
+    if last_details["outcome"] not in ("victory", "defeat"):
+        raise ValueError(
+            f"{path}: final details outcome must be victory or defeat, got {last_details['outcome']!r}"
+        )
+    level_reached = last_details.get("levelReached")
+    if isinstance(level_reached, bool) or not isinstance(level_reached, int) or level_reached < 1:
+        raise ValueError(f"{path}: final details levelReached must be a positive integer")
     if not snaps:
         raise ValueError(f"{path}: no snapshot lines found")
     return snaps, last_details
 
 
 def measure_traces(trace_dir, expected_traces=40, max_level=100):
-    files = sorted(glob.glob(os.path.join(trace_dir, "*.jsonl")), key=trace_sort_key)
+    all_paths = glob.glob(os.path.join(trace_dir, "*.jsonl"))
+    for p in all_paths:
+        stem = os.path.splitext(os.path.basename(p))[0]
+        if not stem.isdigit() or int(stem) < 1:
+            raise ValueError(f"Trace filename must be a positive integer number (<n>.jsonl): {p}")
+    trace_nums = [int(os.path.splitext(os.path.basename(p))[0]) for p in all_paths]
+    if len(set(trace_nums)) != len(trace_nums):
+        raise ValueError(f"Duplicate trace numbers found among .jsonl files in {trace_dir}")
+    files = sorted(all_paths, key=trace_sort_key)
     if len(files) != expected_traces:
         raise ValueError(
             f"Expected exactly {expected_traces} numbered .jsonl traces in {trace_dir}, found {len(files)}"
         )
 
     levels = defaultdict(list)
+    outcomes = []
+    level_reached_by_trace = {}
+    snap_ids_by_level = defaultdict(set)
     for path in files:
+        trace_num = int(os.path.splitext(os.path.basename(path))[0])
         snaps, details = read_trace(path)
+        outcomes.append(details["outcome"])
+        level_reached_by_trace[trace_num] = details["levelReached"]
         turns_by_level = details.get("turnsPerLevel") or {}
         ehp = {}
         prev_hero = None
@@ -190,6 +230,7 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
         for s in snaps:
             first_by_level.setdefault(s["level"], s)
         for lv, s in first_by_level.items():
+            snap_ids_by_level[lv].add(trace_num)
             if lv not in acc:
                 continue
             a = acc[lv]
@@ -252,7 +293,28 @@ def measure_traces(trace_dir, expected_traces=40, max_level=100):
         row["maxSpriteBaseAtk"] = max(BASE_STATS[k][1] for k in sprites)
         row["maxSpriteBaseHp"] = max(BASE_STATS[k][0] for k in sprites)
         out.append(row)
-    return out
+
+    median_level = med(list(level_reached_by_trace.values()))
+    per_level_reach = {}
+    coverage_gaps = []
+    for lv in range(1, max_level + 1):
+        reach_ids = {tn for tn, reached in level_reached_by_trace.items() if reached >= lv}
+        per_level_reach[str(lv)] = len(reach_ids)
+        snapshot_n = len(snap_ids_by_level[lv])
+        if snapshot_n < len(reach_ids):
+            coverage_gaps.append({
+                "level": lv,
+                "snapshotN": snapshot_n,
+                "reachN": len(reach_ids),
+                "missingTraces": sorted(reach_ids - snap_ids_by_level[lv]),
+            })
+    run = {
+        "campaigns": len(files),
+        "victories": sum(1 for o in outcomes if o == "victory"),
+        "medianLevel": int(median_level) if float(median_level).is_integer() else median_level,
+        "perLevelReach": per_level_reach,
+    }
+    return {"levels": out, "run": run, "coverageGaps": coverage_gaps}
 
 
 def main():
@@ -271,13 +333,15 @@ def main():
     if not args.trace_dir or not args.output:
         parser.error("trace_dir and output are required unless --waves is used")
     try:
-        rows = measure_traces(args.trace_dir, args.expected_traces, args.max_level)
+        payload = measure_traces(args.trace_dir, args.expected_traces, args.max_level)
     except ValueError as exc:
         parser.exit(1, f"error: {exc}\n")
     out_path = os.path.abspath(args.output)
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(rows, indent=1))
+    tmp_path = out_path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(payload, indent=1))
+    os.replace(tmp_path, out_path)
 
 
 if __name__ == "__main__":

@@ -3,28 +3,83 @@
 Static, offline, GitHub-rendered SVG charts for tuning the level 1–100 enemy progression curve. They combine two sources without mirroring either:
 
 - **Engine tables (live):** each level's lineup comes from `getEncounterWave(level).map(key => makeEnemy(key, level))` in [`src/data/enemies.ts`](../../src/data/enemies.ts), so group HP, group ATK and strongest single ATK always reflect the committed `ENEMY_HP_MULTIPLIERS` / `ENEMY_ATK_MULTIPLIERS` tables and encounter compositions.
-- **Playtest measurements (snapshot):** per-level medians and counts in [`playtest/curve-measurements.json`](../../playtest/curve-measurements.json), committed alongside the charts.
+- **Playtest measurements (mutable snapshot):** per-level medians and counts in [`playtest/curve-measurements.json`](../../playtest/curve-measurements.json), committed alongside the charts and [`playtest/curve-manifest.json`](../../playtest/curve-manifest.json).
 
-The generator is pure and deterministic: `renderBalanceCharts` formats every coordinate and number through one fixed 2-decimal formatter, uses a seeded random scope for enemy ID generation, and reads no clock or network.
+The generator is pure and deterministic: `renderBalanceCharts` formats every coordinate and number through one fixed formatter, uses a seeded random scope for enemy ID generation, reads no clock or network, and renders a provenance footer on every SVG.
 
-## Overview, regeneration and the 40-run replay refresh
+## Calibration input vs mutable evidence (physical separation)
 
-To regenerate after updating the measurements (or after editing the enemy multiplier tables):
+- **Frozen tuning input:** [`playtest/curve-calibration.json`](../../playtest/curve-calibration.json) is read by the `playtest/enemy-curve.ts` CLI and by `playtest/enemy-curve.test.ts` (which pins `generateEnemyCurve(calibration)` to the shipped multiplier tables). Tuning parameters in `playtest/enemy-curve.ts` and the retired anchors are likewise frozen calibration constants.
+- **Mutable latest evidence:** `playtest/curve-measurements.json` is read by `playtest/balance-charts.ts` and its test (`balance-charts.test.ts`).
+- Refreshing evidence (`measure-traces.py` → charts → manifest `--update`) **never edits `curve-calibration.json`**, so regenerating charts and refreshing the manifest cannot silently retune the shipped tables. Retuning the curve edits `curve-calibration.json` (and/or generator parameters) **deliberately, in a reviewed change**, regenerates `src/data/enemies.ts` and updates `src/data/enemies.ts` provenance comments.
+- `playtest/evidence-freshness.test.ts` enforces this end to end on changed input: it verifies both files are currently byte-identical, then confirms a modified copy of measurements changes chart output while `generateEnemyCurve(calibration)` stays unchanged.
+
+## Measurement JSON schema and trace format
+
+`measure-traces.py` writes an envelope object (legacy bare arrays of 100 rows are still accepted by `extractCurveRows`, but ingest emits the envelope):
+
+```text
+{
+  "levels": [ { level, n, wave, n_enemies, baseHp, baseAtk, turns_med, hero_atk_med, hero_maxhp_med,
+                hero_mult_med, bounty_pct_med, pdmg_per_turn_med, incoming_per_turn_med, kappa,
+                enemy_heal_per_fight_med, enemy_shield_per_fight_med, hero_heal_per_fight_med,
+                hero_shield_per_fight_med, enemy_heal_per_fight_mean, enemy_shield_per_fight_mean,
+                hero_heal_per_fight_mean, hero_shield_per_fight_mean, avg_atk_old_curve,
+                maxSpriteBaseAtk, maxSpriteBaseHp }, ... 100 rows ... ],
+  "run": { campaigns, victories, medianLevel, perLevelReach: { "1": n, ..., "100": n } },
+  "coverageGaps": [ { level, snapshotN, reachN, missingTraces: [traceNumber, ...] } ]
+}
+```
+
+- Per-level **`n` is snapshot coverage**: the number of campaigns with at least one ingested snapshot at that level. The field name `n` is kept for compatibility (no `snapshot_n` duplicate field); it is **not** terminal reach and **never** a death-rate denominator.
+- `run` aggregates **terminal telemetry** from each trace's final `details` line: `campaigns` (trace count), `victories` (`outcome == "victory"` count), `medianLevel` (median of `levelReached`) and `perLevelReach[level]` (count of campaigns whose terminal `levelReached >= level`).
+- `coverageGaps` lists every level where snapshot `n` < terminal reach, with the exact `missingTraces` numbers.
+
+**Normalized trace format and adapter:** numbered integer files `<n>.jsonl` (positive integer stems, no duplicates). Each non-empty JSONL line is either `{ "snapshot": ... }` (`level`, `hero { hp, maxHp, shield, atk, abilityMult, bountyHealPct }`, `enemies [{ index, hp, shield }]`) or `{ "details": ... }`, matching `HeadlessPlaytestSession.getSnapshot()` and `getTelemetry()` in [`playtest/pi-controller.ts`](../../playtest/pi-controller.ts) / [`playtest/decisions.ts`](../../playtest/decisions.ts) (the adapter writes per-action `details` records and `snapshot` records; the final `details` line must be terminal). The last `details` line must carry `outcome` equal to `"victory"` or `"defeat"` (anything else — `"in_progress"`, `"error"`, etc. — is rejected), integer `levelReached >= 1`, and `turnsPerLevel`. Ingest also fails if the `.jsonl` count differs from `--expected-traces` (default 40) or any required level `1..--max-level` has no observations. Failed ingests exit non-zero **before** touching the output path (writes go to `<output>.tmp` and `os.replace` atomically).
+
+## Regeneration and the single evidence refresh recipe
+
+Regenerating charts alone from existing measurements/manifest:
 
 ```sh
 npx tsx playtest/balance-charts.ts
 ```
 
-This reads `playtest/curve-measurements.json` and writes (or overwrites) the four SVGs in `docs/balance/`, printing the written paths. It never edits `src/data/` or `playtest/enemy-curve.ts`.
+`balance-charts.ts` reads `playtest/curve-measurements.json` for observed overlays and `playtest/curve-manifest.json` (`measurements.testedSha`, `runDate`, `labels`) for the SVG provenance footer. It never edits `src/data/`, `playtest/enemy-curve.ts` or `playtest/curve-calibration.json`.
 
-**Refresh workflow for the upcoming 40-run replay:**
+**Consolidated refresh recipe (in this exact order, committing everything together):**
 
-1. Run the 40-campaign replay and produce the trace-analyzer output using the **same JSON schema** as `playtest/curve-measurements.json` (an array of 100 rows, `level` 1–100, with `n`, `wave`, `n_enemies`, `baseHp`, `baseAtk`, `maxSpriteBaseAtk`, `maxSpriteBaseHp`, `turns_med`, `hero_atk_med`, `hero_maxhp_med`, `hero_mult_med`, `bounty_pct_med`, `pdmg_per_turn_med`, `incoming_per_turn_med`, `kappa`, the heal/shield medians and means, and `avg_atk_old_curve`).
-2. Replace `playtest/curve-measurements.json` with that file.
-3. Run `npx tsx playtest/balance-charts.ts` and `npm test` (the byte-compare test verifies the committed SVGs match the new JSON and current engine tables).
-4. Commit `playtest/curve-measurements.json` and the four regenerated SVGs together.
+```sh
+# 1. Ingest new numbered traces into MUTABLE evidence (never touches curve-calibration.json)
+python3 scripts/measure-traces.py <trace-dir> playtest/curve-measurements.json --expected-traces 40
 
-A refresh only replaces the measurement snapshot and re-renders the plots. It does **not** alter tuning inputs: parameters in [`playtest/enemy-curve.ts`](../../playtest/enemy-curve.ts) and the tables in `src/data/enemies.ts` are untouched by regenerating charts. Changing the curve itself is a separate step (see [Adjusting HP vs ATK](#adjusting-hp-vs-atk)).
+# 2. Edit playtest/curve-manifest.json measurements provenance fields for the new run:
+#    source (trace dir), runDate (YYYY-MM-DD), baseSha, testedSha, decisionModel, seeds, settings,
+#    campaigns/victories/medianLevel (must match measurements.run), sampleSizes, scope, labels.
+
+# 3. Regenerate the four SVGs with live engine tables, new measurements and manifest provenance footer
+npx tsx playtest/balance-charts.ts
+
+# 4. Validate record and update manifest hashes, nMin/nMax and engine tablesSha256 (refuses engine drift
+#    unless --acknowledge-gameplay-change is passed; validates BEFORE writing)
+npx tsx playtest/evidence-freshness.ts --update
+
+# 5. Verify freshness and run regression checks
+npx tsx playtest/evidence-freshness.ts
+npm test
+npm run build
+
+# 6. Commit curve-measurements.json, curve-manifest.json, the four regenerated SVGs and README updates together
+```
+
+Rules enforced by `evidence-freshness.ts`:
+
+- **Manifest record validation:** `campaigns`/`victories`/`medianLevel` positive integers with `victories <= campaigns` and `medianLevel <= 100`; strict `YYYY-MM-DD` calendar `runDate` (rejects `"?"`); 40-hex `baseSha` and `testedSha`; non-empty `seeds` and `scope`; non-empty string `labels` array; integer `nMin >= 1` and `nMax <= campaigns`.
+- **Cross-checks:** `manifest.measurements.{campaigns,victories,medianLevel}` must equal `measurements.run` values; every per-level `n` must lie in `[nMin, nMax]` and `nMin`/`nMax` must equal observed min/max `n`; `measurements.sha256` must match file bytes.
+- **Engine drift and `--update`:** when live `engine.tablesSha256` differs from the recorded one, `--update` **refuses** unless `--acknowledge-gameplay-change` is passed. The flag sets `stale = true` and appends `"stale"` to `labels` (which changes the SVG footer status to `stale`, so regenerate charts with that label state before `--update` validation passes). Even with `stale=true` and a `historical`/`stale` label, `verifyEvidence` reports a staleness problem whenever live tables differ from `manifest.engine.tablesSha256`, so drifted tables never yield a clean "Evidence fresh" result.
+- **Charts and footers:** all four committed SVGs must byte-match `renderBalanceCharts(measurements, manifestProvenance)` **and** carry the `Observed overlays: ... | tested <sha> | run <date> | <current|historical|stale>` footer.
+- **Coverage vs reach:** if `measurements.run.perLevelReach` exceeds snapshot `n` at any level and the gap is neither listed in `measurements.coverageGaps` nor covered by a `"partial"` label in `manifest.measurements.labels`, verification reports a problem naming the level and counts.
+- **README anchors:** full-phrase anchors in `manifest.readmeAnchors` (`"6140398"`, `"median level 97, 19 wins"`, `"docs/balance"`) are checked verbatim in root `README.md` (so `"median level 970"` cannot satisfy `"median level 97, 19 wins"`).
 
 ## Reading the charts
 
@@ -32,7 +87,8 @@ A refresh only replaces the measurement snapshot and re-renders the plots. It do
 
 ![Enemy ATK — base hit strength, not damage per turn — plotted against player ATK median from level 1 to 100, showing enemy group ATK sum, strongest single enemy ATK and stage finale ticks](enemy-atk-vs-player.svg)
 
-- **Player ATK median** (black solid) is `hero_atk_med` from the measurements; **enemy group ATK sum** (red solid) and **strongest single enemy ATK** (red dashed) come from `makeEnemy`. L28 and L33 are highlighted reference levels at squad-composition transitions; thin grey ticks mark stage finales (every 5th level).
+- **Player ATK median** (black solid) is `hero_atk_med` from the measurements; **enemy group ATK sum** (red solid) and **strongest single enemy ATK** (red dashed) come from `makeEnemy`. L28 and L33 are highlighted reference levels; thin grey ticks mark stage finales (every 5th level).
+- **Group ATK sum vs skull damage:** summed group ATK drives total ability output (each outlaw's power scales by its own ATK), but enemy **skull hits use the average ATK of living enemies** (`avgAtk` in `src/engine/combat.ts`), not the sum. Summed group ATK is not additive skull damage.
 
 ### 2. Enemy HP vs player damage potential
 
@@ -42,93 +98,96 @@ A refresh only replaces the measurement snapshot and re-renders the plots. It do
 
 ### Glossary of stats
 
-- **ATK (base hit strength) vs damage per turn:** ATK is the base strength of one hit, not damage dealt per turn. Skull-match damage in `calculateSkullHit` (`src/engine/actions.ts`) multiplies ATK by the skull-size multiplier — **×1** for 3 skulls, **×1.45** for 4 skulls, **×1.9** for 5+ skulls — and by the combo multiplier `1 + 0.2 × (combo − 1)` (+0.2 per combo step; e.g. combo 3 → ×1.4). The worst observed single-hit multiplier is about **1.9 × 1.4 ≈ 2.66**, and cascades, extra turns, power casts and enemy turn handoffs move realized damage per turn further away from ATK. Conversely, a group's ATK sum overstates simultaneous pressure because not every outlaw attacks on every handoff; `kappa` captures realized incoming damage per unit of ATK.
-- **Group vs strongest single:** group HP and group ATK are sums over all outlaws in the wave (`n_enemies`); strongest single enemy ATK is the largest single outlaw's ATK and governs worst-single-hit burst. Average ATK per outlaw in the current wave is `group ATK sum ÷ n_enemies`.
-- **Hero `maxHp` (base durability) vs shield and heal (sustain):** `hero_maxhp_med` is the median maximum HP pool entering the encounter. **The default defence reading on these charts is base durability (`maxHp`)** — unmitigated by in-fight shield or healing — and **the curve itself banks a 1.10 sustain allowance**: `playtest/enemy-curve.ts` budgets threats against `hero_maxhp_med × 1.1`. Shield absorbs damage before HP during a fight, and heals restore HP during or after a fight; measured sustain per fight is also recorded in the measurements JSON (`enemy_heal_per_fight_*`, `enemy_shield_per_fight_*`, `hero_heal_per_fight_*`, `hero_shield_per_fight_*` medians and means), which feeds the HP target (enemy heal mean) and attrition cap (`bounty_pct_med`) even where `maxHp` alone omits it.
-- **`abilityMult`:** the caster's power multiplier (`createDuelStats` starts it at 1; Hollow Points adds +0.25 per upgrade). Direct power effects scale by `abilityMult` (`const mult = actor.abilityMult` in `src/data/abilities.ts`), so a direct hit's base damage is `ATK × abilityMult × hitFraction` before target mitigation. Skull hits do not use `abilityMult`.
-- **`bountyHealPct`:** percentage of `maxHp` restored by the post-fight bounty heal (`HEAL_FROM_BOUNTY` → `computeBountyHeal` in `src/engine/stage.ts`: `min(maxHp, hp + round(maxHp × bountyHealPct / 100))`). Base is 15%; Saloon Tonic adds 5 percentage points up to 100%. `bounty_pct_med` is its per-level median and drives the curve's attrition cap.
-- **`kappa`:** measured post-shield incoming damage per turn divided by old-curve average ATK per enemy (`incoming_per_turn_med ÷ avg_atk_old_curve`), i.e. how much damage per turn one point of enemy ATK actually produced in the baseline playtest. In `playtest/enemy-curve.ts` it is averaged over a ±5-level window and clamped to `[0.12, 0.4]` (`kappaSmooth`).
+- **ATK (base hit strength) vs damage per turn:** ATK is the base strength of one hit, not damage dealt per turn. Skull-match damage in `calculateSkullHit` (`src/engine/actions.ts`) multiplies ATK by the skull-size multiplier — **×1** for 3 skulls, **×1.45** for 4 skulls, **×1.9** for 5+ skulls — and by the combo multiplier `1 + 0.2 × (combo − 1)` (+0.2 per combo step; e.g. combo 3 → ×1.4). The `2.66` curve constant is `1.9 × 1.4` (a 5-skull × combo-3 skull hit); it is a design constant, **not** the worst legal hit (see [Burst and attrition targets](#burst-and-attrition-design-targets)).
+- **`kappa` and kappa-basis scoping:** `kappa` is `incoming_per_turn_med ÷ avg_atk_old_curve`, where `avg_atk_old_curve` is the **retired-curve** average ATK per enemy at that level. This is **historical calibration only — not valid for new-curve replays**: on a replay against new-curve ATK, `incoming_per_turn_med` grows with the new ATK while `avg_atk_old_curve` stays fixed, so dividing by the retired denominator would inflate `kappa` and break comparability. In `playtest/enemy-curve.ts`, baseline `kappa` is averaged over a ±5-level window and clamped to `[0.12, 0.4]` (`kappaSmooth`; the clamp does not bind on the current baseline's sampled rows).
+- **Incoming proxy definition:** `incoming_per_turn_med` is a **net effective-HP loss proxy**, not pure HP loss and not post-shield damage in the mitigation sense: between consecutive snapshots of the same level it sums decreases in combined `hp + shield` (`-(Δhp + Δshield)` whenever that sum is negative). Shield expiry is excluded from loss accounting; positive healing within a snapshot interval nets against damage in that interval (gross positive hero HP and shield gains are also tracked separately in `hero_heal_per_fight_*` and `hero_shield_per_fight_*`). `totalDamageTaken` in engine telemetry is HP-only and is a different measure.
+- **Hero `maxHp` (base durability) vs shield and heal (sustain):** `hero_maxhp_med` is median maximum HP entering the encounter. The curve's threat budget multiplies it by a `1.10` sustain allowance (`pool = hero_maxhp_med * 1.1` — **only in threat**, not in burst or attrition); burst and attrition divide by/use raw `hero_maxhp_med`.
+- **`bountyHealPct`:** post-fight bounty heal percent (`computeBountyHeal` in `src/engine/stage.ts`). Base is 15%; Saloon Tonic adds 5 points. Every baseline row has `bounty_pct_med = 15`, so attrition simplifies to `1.35 × 0.15 = 20.25%` of median `maxHp`.
+
+## Burst and attrition design targets
+
+Burst and attrition in `playtest/enemy-curve.ts` are **pre-floor, pre-limiter design targets**, not realized engine invariants. `2.66` is a design constant (5-skull ×1.9 × combo-3 ×1.4), not the worst legal hit:
+
+- `dynamite_t3` captures a 4×4 window dealing **15% ATK per captured skull + 5% ATK per other tile** to each living opponent. With `strength_t3` (`×1.85` next attack), a plausible **8-skull / 8-other** window is `(8×0.15 + 8×0.05) × 1.85 = 1.6 × 1.85 = 2.96× ATK` — already above 2.66. The theoretical 16-skull maximum is `2.4 × 1.85 = 4.44× ATK`.
+- At level 100 (boss ATK `36`), those blasts deal **≈107** and **≈160** damage respectively against a **450** median hero pool — **≈23.7%** and **≈35.5%**, not a guaranteed ≤25% worst case.
+- The burst term scales the cap to the **median** hero pool (`0.25 × hero_maxhp_med`). It is median-scoped: it makes no promise for an under-invested 300-HP pool (where ≈107–160 is ≈36–53%), and per-enemy `Math.round`, three-decimal multipliers and pre-floor placement further relax any exact realized bound.
+- The attrition term targets `1.35 × bounty heal` per fight (`= 20.25%` of median HP at 15% bounty), but the retired ATK floor, six-pass step limiter and `u` ramp can all push realized targets above it (see L100 below).
+
+## Control law: pipeline, worked examples and knobs
+
+Exact ATK pipeline per level (`playtest/enemy-curve.ts`):
+
+1. `rawTarget = min(threat, burst, attr)` where `T = (8 + 0.045 × l) × (boss ? 1.18 : 1)`, `threat = phi × pool / (T × kappa)`, `burst = (0.25 × maxHp / 2.66 / maxSpriteBaseAtk) × avgBaseAtk`, `attr = (1.35 × maxHp × bountyPct/100) / (T × kappa)`.
+2. **Pre-limiter retired floor:** `targetRatio = round3(max(retiredAtk(l), rawTarget / avgBaseAtk))`. The floor applies **before** the limiter, so a retired value above the attrition cap overrides that cap.
+3. **Six-pass step limiter:** `stepLimit(targetRatio, 0.9, 1.12, 6)` — forward and backward clamps each pass propagate values across neighboring levels.
+4. **Ramp blend:** `u(l) = 0` for `l <= 20`, `(l - 20)/25` for `20 < l < 45`, `1` for `l >= 45`; final `atkMult = round3(oldAtk + u × (limitedRatio − oldAtk))`.
+5. **Engine rounding:** `makeEnemy` applies `Math.round(spriteBaseAtk × atkMult)` per outlaw.
+
+Worked examples:
+
+- **L33 (non-boss, `u = 0.52`):** `T = 9.485`, `kappaSmooth ≈ 0.2481`, `maxHp = 270`, `phi = 0.364`. Threat budget incoming is `0.364 × 270 × 1.1 ≈ 108.1` per fight; attrition budget is `1.35 × 270 × 0.15 = 54.675` (attr ratio ≈1.743 vs burst ratio ≈1.813 vs threat ratio ≈3.44). Attrition wins the raw `min`; after floor/limiter and `u = 0.52` blend, shipped ATK mult is **1.281** (group ATK **52**). Raising `phi` cannot tighten L33 while threat stays above attrition.
+- **L55 (non-boss, `u = 1`):** raw attrition ratio is ≈1.35, yet shipped ratio is **1.569** — raised by the step limiter's backward lower bound from L56 (`1.757 / 1.12 = 1.56875`). Local `Math.min` binding alone does not determine the final value once the limiter runs.
+- **L100 (boss, `u = 1`):** attrition budget is `1.35 × 450 × 0.15 = 91.125` (raw attr ratio ≈1.685), but retired ATK floor **2.0** overrides it before limiting. With `kappaSmooth ≈ 0.23917` and boss `T = 14.75`, floor average ATK `46/3 × 2.0 = 30.667` implies **≈108.2** incoming per fight — about **18.7% above** the raw attrition budget. Boss ATK group sum is 92 (boss ATK 36).
+
+| Knob | Location / formula | What it actually does |
+|---|---|---|
+| `phi` (threat share) | `phi = (0.1 + 0.8 × l/100) × (boss ? 1.15 : 1)` | Ineffective for **tightening** stage 6+ output while attrition or burst binds the raw `min` (raising `phi` only raises the non-selected `threat` term). Lowering `phi` loosens only once threat falls below the other terms; early changes can still propagate through the 6-pass limiter. |
+| `u` ramp timing | `l <= 20 ? 0 : min(1, (l - 20)/25)` | Blends from retired ATK into the limited ratio between levels 21 and 45 (`u = 0` through L20, full weight from L45). Shifts when computed targets phase in, but does not move retired-floored levels (`limitedRatio` at retired). |
+| `T` target fight length | `T = (8 + 0.045 × l) × (boss ? 1.18 : 1)` | Higher `T` raises the HP target (`pdmgSmooth × T − enemyHealMean`) and lowers allowed per-turn ATK in `threat`/`attr` (per-fight budgets stay fixed in their formulas). Boss `×1.18` makes finales spongier per unit of time while scaling HP up. |
+| Retired ATK floor | `max(retiredAtk, min(...))` before limiter | Prevents raw targets from cutting below retired ATK at that pre-limiter step, and can override the attrition cap (L100). Not a post-limiter/post-rounding guarantee. |
+| Burst / attrition constants | `0.25`, `2.66`, `1.35` | Pre-floor/pre-limiter design targets only (see above). Changing them reshapes `rawTarget` where that term wins `min`, subject to floor and limiter. |
+| `kappa` smoothing/clamp | ±5-level mean, clamp `[0.12, 0.4]` | Converts ATK to per-turn damage proxy using historical baseline kappa; clamp inactive on current rows. |
+| HP target controls | `T`, running `pdmgSmooth` peak, non-boss `[0.88, 1.20]`, boss `0.9×` floor, boss HP step-limiter exemption | Non-boss HP is clamped step-to-step; boss HP is exempt from the HP step limiter (`hp > prevHp` enforced in tests) and floored at `0.9×` retired group HP (`playtest/difficulty.test.ts` tests all 18 finales within `[0.9×, 1.6×]`). ATK is not boss-step-exempt (its floor is pre-limiter by design). |
 
 ## Pressure panel: definitions and explicit assumptions
 
 ![Estimated turns to clear on the left axis and observed versus kappa-projected hero HP pool at risk per fight on the right axis, with L28 and L33 markers](pressure-turns-risk.svg)
 
-All three series share the same estimated turns-to-clear value per level, computed from current engine group HP and baseline observed damage per turn:
+1. **Estimated turns to clear** (black line, left axis) = `group HP ÷ max(pdmg_per_turn_med, 1)`. Uses live engine group HP and baseline observed damage per turn (floored at 1), not measured `turns_med`.
+2. **Observed at-risk share** (green, right axis, %) = `incoming_per_turn_med × turns ÷ hero_maxhp_med × 100` — multiplies the baseline net effective-HP loss proxy per turn by current-curve estimated turns (assumes per-turn loss rate stays unchanged as fight length changes).
+3. **Projected at-risk share** (orange dashed, right axis, %) = `kappa × (current group ATK sum ÷ n_enemies) × turns ÷ hero_maxhp_med × 100` — **extrapolates baseline kappa (historical retired-ATK basis) to current-curve ATK**: a modeling projection, not a measurement, and valid as a new-curve projection only insofar as kappa transfers. Both shares divide by base `hero_maxhp_med` alone (no sustain or 1.10 pool factor) on a fixed 0–100% axis.
 
-1. **Estimated turns to clear** (black line and small circles, left axis) = `group HP ÷ max(pdmg_per_turn_med, 1)`.
-   - Uses engine group HP, so it moves when HP tables change; uses **observed** `pdmg_per_turn_med`, not the High Noon single-cast hit.
-   - **Floor:** `max(pdmg_per_turn_med, 1)` clamps damage per turn to at least 1 so zero/near-zero damage samples cannot divide by zero or produce near-infinite turns.
-   - This is an estimate from medians, not `turns_med` (the measured median fight length), because median-of-ratios and ratio-of-medians differ and engine HP differs from the old-curve HP those fights were played against.
-2. **Observed at-risk share** (green, right axis, %) = `incoming_per_turn_med × turns ÷ hero_maxhp_med × 100`.
-   - Share of the base HP pool that would be lost over `turns` at the *measured* baseline post-shield incoming rate `incoming_per_turn_med`. Because it multiplies a baseline incoming rate by *current-curve* estimated turns, it already assumes incoming rate per turn stays unchanged while fight length changes.
-3. **Projected at-risk share** (orange dashed, right axis, %) = `kappa × (current group ATK sum ÷ n_enemies) × turns ÷ hero_maxhp_med × 100`.
-   - This **projection extrapolates baseline kappa to the current curve — a modeling assumption, not a measurement**. It assumes damage taken per turn scales linearly with average enemy ATK per outlaw (`current group ATK sum ÷ n_enemies`), that `kappa` measured against old-curve lineups stays constant on new lineups, and that longer fights do not change per-turn damage mix (fewer/more enemy power casts, shields or heals).
-   - Both at-risk shares divide by `hero_maxhp_med` alone (default base-durability reading, no in-fight sustain or 1.10 allowance), and neither caps at 100% mathematically (the axis is fixed at 0–100%; current values stay below ~43%). Compare observed and projected lines to spot where the current curve's ATK outpaces the baseline damage rate per turn.
+**Representative High Noon hit (chart 2, blue dashed)** = `hero_atk_med × hero_mult_med × 1.0` (`high_noon_t2`, `hitFraction: 1.0`, `max: 10` charge, finisher +50% below 50% HP). At `ATK = 60` and `abilityMult = 2.25`, normal hit = `135`, finisher = `202.5`. Plotted line is the non-finisher hit; it requires full charge and excludes skull hits and other powers.
 
-**Representative High Noon hit (chart 2, blue dashed)** = `hero_atk_med × hero_mult_med × 1.0`.
+## Sample sizes, coverage vs reach, and bias
 
-- Card: `high_noon_t2` in `src/data/abilities.ts` (`hitFraction: 1.0`, `max: 10` charge, `finisherBonusFraction: 0.5`, `finisherBelowFraction: 0.5`).
-- Damage rule for a direct Blue hit: `ATK × abilityMult × hitFraction`, with `abilityMult` represented by `hero_mult_med` and `hitFraction = 1.0`.
-- **Verified arithmetic:** at `ATK = 60` and `abilityMult = 2.25`, normal hit = `60 × 2.25 × 1.0 = 135` (screenshot check: **60 × 2.25 = 135**). Below 50% target HP the finisher adds 50% more damage (`amount *= 1 + finisherBonusFraction`), giving `135 × 1.5 = 202.5`.
-- The chart plots the **normal (non-finisher)** hit as representative potential single-target ability damage. It is distinct from observed damage per turn: the card must charge to 10, hits one outlaw once per cast pass, ignores other powers and skull hits, and omits the ×1.5 finisher upside.
+![Bars of snapshot sample coverage n from 39 to 20 overlaid with median hero max HP rising across levels](reach-sample-bias.svg)
 
-## Sample sizes and bias
-
-![Bars of campaigns reaching each level out of 40 from n=39 down to n=20, overlaid with median hero max HP rising across levels](reach-sample-bias.svg)
-
-- `n` per level is the number of campaigns reaching that level, out of the **40 baseline campaigns run at commit `6140398`** (seeds `24230001–24230040`, decision model `perplexity/pplx-decider-flash-v1.3:free`; median level 97, 19 wins). In this snapshot `n` starts at **39** at level 1, fluctuates narrowly around 37–40 in the early levels, and trends down to **20** at level 100 (`n` is the traced count of campaigns with a sample at each specific level, so it can tick up by 1 locally).
-- **Medians are conditioned on reaching the level.** Every `hero_atk_med`, `hero_maxhp_med`, `hero_mult_med`, `bounty_pct_med`, `pdmg_per_turn_med` and `incoming_per_turn_med` value describes only the subset of runs that survived to that level. As `n` falls from ~39 to ~20, **survivor bias grows**: high-level medians over-represent stronger builds, better bounty rolls and luckier runs.
-- Consequence for tuning: rising `hero_atk_med` / `hero_maxhp_med` late in the run partly reflects *selection* of strong runs, not pure power growth of an average run. **Do not read late-level medians as typical new-run outcomes**, and do not treat a higher median HP pool or higher median damage/turn as proof that weaker builds can afford the same incoming pressure.
+- **Snapshot coverage `n` vs terminal reach:** in this 40-campaign baseline (`6140398`, seeds `24230001–24230040`, model `perplexity/pplx-decider-flash-v1.3:free`; median level 97, 19 wins), terminal `levelReached` telemetry shows all **40** campaigns reached levels 1–12, **39** reached level 13, declining to **20** reaching level 96–100. Ingested snapshot `n` is **39 at levels 1–8**, **40 at levels 9–12**, **39 at level 13**, declining to **20 by level 96**.
+- **Why L1–8 snapshot `n` is 39 while reach is 40:** campaign 1's `1.jsonl` starts at level 9 because it resumed a pilot run. Its levels 1–8 snapshots live in pilot artifacts `free/1.checkpoint` and `free/1.pre` (and `1.init` has one L1 snapshot), which ingest deliberately excludes to avoid double-counting the resumed pilot. Terminal `details.levelReached` in `1.jsonl` is 100, so `run.perLevelReach` correctly records 40 at L1–8 while snapshot `n` is 39. `coverageGaps` records all eight of those gaps with `missingTraces: [1]`, and `manifest.coverageNote` documents them; calibration measurements stay frozen.
+- **Never use `n` as a death-rate denominator:** `n` counts campaigns with an ingested snapshot at a level (and misses campaign 1 at L1–8). For reach-conditioned death rates, divide level-`L` deaths from terminal outcomes by `run.perLevelReach[L]` (campaigns that reached level `L` per terminal telemetry), keeping failed/interrupted requests out of death counts and reporting reaching vs clearing a level separately.
+- **Survivor bias:** every median (`hero_atk_med`, `hero_maxhp_med`, `pdmg_per_turn_med`, `incoming_per_turn_med`, etc.) is conditioned on campaigns with an ingested snapshot at that level. As coverage falls from ~40 to 20, high-level medians over-represent stronger surviving builds — not typical new-run outcomes.
 
 ## Spotting cliffs
 
-- **Consecutive-level group-stat step ratios:** compute `groupStat(l) / groupStat(l − 1)` on the group series in charts 1 and 2. Flag steps beyond **HP ×1.20 / ATK ×1.19** (and sharp downward steps too — drops in group HP/ATK make difficulty oscillate even when peaks stay under the ceiling).
-  - Enforced bounds: `playtest/enemy-curve.ts` limits non-boss HP to ×0.88–1.20 and ATK ratios to ×0.90–1.12 above a retired-curve floor. `playtest/difficulty.test.ts` asserts non-boss group HP ratio `≥ 0.87` and `≤ 1.21` (×1.20 target plus rounding tolerance; **boss levels are exempt from the HP step limiter by design — cadence** — and must instead satisfy `hp > prevHp`), and ATK ratio `≥ 0.84` and **`≤ 1.19`** from level 21 onward (levels 1–20 stay on the retired ATK curve).
-  - Because multipliers cancel wave base-stat changes, a wave-composition swap (e.g. rotating into three-outlaw squads at L28 or L33, or boss substitution at multiples of 5) can still cause visible local steps even when the underlying multiplier is smooth.
-- **Sudden at-risk-share jumps:** a level where observed or projected HP-at-risk share in chart 3 jumps well above neighboring levels indicates a fight that got longer, deadlier, or both relative to `hero_maxhp_med` — check which of `group HP`, `pdmg_per_turn_med`, `group ATK` or `kappa` caused it.
-- **Sudden turns-to-clear jumps:** boss spikes in chart 3 that sit far above the surrounding trend (beyond the intended cadence) mean group HP grew faster than observed damage/turn supports.
-- **Conditional death-rate spikes in fresh playtests:** in replay telemetry, compute deaths at level `L` divided by campaigns *reaching* level `L` (conditioned on reach, matching `n`). Spikes in that conditional death rate — especially adjacent to non-boss HP or ATK steps or boss introductions — are the strongest confirmation of a real difficulty cliff. Keep failed requests and interrupted games out of death counts, and report reaching versus clearing a level separately.
+- **Consecutive-level group-stat step ratios:** `groupStat(l) / groupStat(l − 1)` on charts 1–2. Enforced realized bounds in `playtest/difficulty.test.ts`: non-boss group HP `×[0.87, 1.21]`; boss levels are exempt from HP step limiting (`hp > prevHp`, cadence) and additionally bounded `≤ 1.6×` retired group HP and `≥ 0.9×` retired group HP across all 18 finales; group ATK `×[0.84, 1.19]` from L21 up (L1–20 equal retired ATK multipliers). Wave-composition swaps (e.g. L28/L33 or boss substitutions) can still cause local steps. The L19→20 HP step is a local `+47.3%` (`300→442`, vs old `367→491` `+33.8%`), but other boss steps improved (`L29→30 +43.5%` vs old `+59.2%`; `L34→35 +26.3%` vs old `+53.7%`), so L20's spike is local pacing rather than a global regression.
+- **Sudden at-risk-share or turns-to-clear jumps:** check whether `group HP`, `pdmg_per_turn_med`, `group ATK` or `kappa` drove it, keeping historical-kappa projection caveats in mind.
 
-## Adjusting HP vs ATK
+## Retuning HP vs ATK (deliberate reviewed retune only)
 
-**Which panels move when you change a table:**
+Multipliers live in `src/data/enemies.ts` and are generated, not hand-edited. A retune deliberately updates `playtest/curve-calibration.json` (only if replacing the calibration measurement set — evidence refreshes never do) and/or parameters in `playtest/enemy-curve.ts`, then runs `npx tsx playtest/enemy-curve.ts` (which reads `curve-calibration.json`) and pastes the printed arrays into `src/data/enemies.ts`. Run `npm test`, `npm run build` and `npm run smoke`, then run prescribed model-driven Pi playtests per `AGENTS.md` to validate at target skill before claiming balance. Never repin `curve-calibration.json` just to make an evidence refresh pass.
 
-| Change | Immediate effect in charts (before any new measurements) | Downstream effect after a fresh replay |
-|---|---|---|
-| **HP multipliers / HP target** | **Chart 2:** red enemy group HP line moves on the log axis. **Chart 3:** estimated turns to clear rises/falls (group HP is in the numerator), which also moves both at-risk shares through `turns` and moves observed at-risk share even though `incoming_per_turn_med` itself is unchanged. | New `pdmg_per_turn_med`, `incoming_per_turn_med`, `n` and hero medians; only then do observed damage and observed risk respond to longer/shorter fights. |
-| **ATK multipliers / ATK target** | **Chart 1:** red group ATK sum and red dashed strongest single ATK move; player ATK median stays fixed. **Chart 3:** orange projected at-risk share moves directly (proportional to `group ATK sum ÷ n_enemies`); green observed at-risk share does **not** move until measurements are re-run (it uses baseline `incoming_per_turn_med`), though it shifts if turns changed. | New measured `incoming_per_turn_med` and `kappa`, updating green observed at-risk share and the smoothed kappa fed back into the ATK target. |
+## Evidence limits and unrecorded replays
 
-**Where the multipliers live:** `ENEMY_HP_MULTIPLIERS` and `ENEMY_ATK_MULTIPLIERS` in [`src/data/enemies.ts`](../../src/data/enemies.ts). They are per-level arrays (indexed by level clamped to 1–100) applied to each outlaw's base HP and ATK inside `enemyDifficulty` and rounded in `makeEnemy`. They are generated, not hand-tuned entry by entry.
+- **What byte comparison and hashes prove:** `balance-charts.test.ts` pins deterministic regeneration and byte equality between committed SVGs and `renderBalanceCharts(curve-measurements, manifest provenance)`; `evidence-freshness.ts` pins manifest↔measurement consistency, footers, README anchors and engine-table staleness labeling.
+- **What they cannot prove (unrecorded-replay limit):** hashes and byte comparison check only committed artifacts' internal consistency. They cannot prove a trace set was genuinely played by the named model/SHA, and runs that were never ingested or committed (unrecorded external replays, pilot side-artifacts) are invisible to them. Every manifest must name its trace source directory (`measurements.source`) and tested SHA (`testedSha`); unrecorded external runs stay outside verified evidence until ingested with full provenance.
+- **Stale flag behavior:** with `measurements.stale = true` and consistent hashes/charts, the CLI reports `Evidence consistent but stale (measurements.stale=true)` rather than `Evidence fresh`; with drifted engine tables (`engine.tablesSha256` mismatch), `verifyEvidence` always returns a staleness problem.
 
-**Parameters in `playtest/enemy-curve.ts` that control the next retune** (generate tables with `npx tsx playtest/enemy-curve.ts`, which prints both TypeScript arrays to stdout for updating `src/data/enemies.ts`):
+## Incoming per-fight diagnostic (reproducing the ×1.6–2.4 figures)
 
-- **Phi range (threat budget share of hero pool):** `phi = (0.1 + 0.8 * (l / 100)) * (boss ? 1.15 : 1)` — target post-mitigation incoming damage per fight as a fraction of pool, rising from 0.10 at level 1 to 0.90 at level 100 (×1.15 at bosses). Raise/lower `phi` to scale direct HP pressure.
-- **Burst cap:** `burst = ((0.25 * m.hero_maxhp_med) / 2.66 / m.maxSpriteBaseAtk) * avgBaseAtk` — caps the ATK target so a worst-case single hit (2.66 multiplier, scaled by sprite base ATK relative to average ATK) stays ≤ **25%** of median `hero_maxhp_med`. Lower `0.25` (or revisit `2.66`) to tighten worst-hit burst.
-- **Attrition cap:** `attr = (1.35 * m.hero_maxhp_med * (m.bounty_pct_med / 100)) / (T * kappa)` — caps total per-fight incoming at **1.35×** the expected bounty heal (`1.35 × maxHp × bountyHealPct/100`). Adjust `1.35` to tighten or loosen sustain-relative attrition; `threat`, `burst` and `attr` combine by `Math.min`.
-- **Ramp start / length:** `u = l <= 20 ? 0 : Math.min(1, (l - 20) / 25)` — blends from the retired ATK curve (`oldAtk`) into the computed target ratio: no ramp through level 20, ramp starts at level 21 and reaches full weight over 25 levels (level 45). Change the start offset `20` and span `25` to shift where new ATK pressure phases in.
-- **Related HP and smoothing controls:** target turns `T = (8 + 0.045 * l) * (boss ? 1.18 : 1)` and the HP heal deduction (`pdmgSmooth` uses a running peak of `pdmg_per_turn_med`), non-boss HP step limits `0.88`–`1.20`, boss HP floor `0.9 * retiredMult`, ATK `stepLimit` `[0.9, 1.12]`, sustain allowance `1.1` in `pool`, and kappa smoothing/clamp `[0.12, 0.4]`.
-
-After changing parameters and updating `src/data/enemies.ts` tables, run `npm test`, `npm run build` and `npm run smoke` (CI heuristic batches), then run a fresh model-driven Pi playtest per `AGENTS.md` (real `deadeye_new_run` / `deadeye_act` decisions, `DEADEYE_SINGLE_CAMPAIGN=1`, default `deepseek/deepseek-flash` unless specified) to measure actual survival and damage before trusting a retune. Update measurements and regenerate charts when you want the snapshot refreshed.
-
-## Stale charts and reproducibility
-
-[`playtest/balance-charts.test.ts`](../../playtest/balance-charts.test.ts) runs under `npm test` and enforces:
-
-- Exactly the four expected file names, and two consecutive `renderBalanceCharts` calls producing identical strings.
-- **Byte-for-byte equality** between each committed `docs/balance/<name>.svg` and a fresh `renderBalanceCharts` of the committed `playtest/curve-measurements.json` (read from disk via `fs`).
-- Required `<title>`/`<desc>` structure, `viewBox="0 0 900 440"`, font sizes ≥ 10px, axis labels, L28/L33 markers, and absence of `NaN` or `undefined`.
-
-Because chart 1 and chart 2/3 series read `getEncounterWave` and `makeEnemy` live, **the byte-compare test fails whenever measurements or engine tables change until you re-run `npx tsx playtest/balance-charts.ts` and commit the regenerated SVGs.** Do not loosen the assertion or delete SVGs to silence it; regenerate and commit them in the same change as the table or measurement update. Malformed inputs (wrong length, out-of-order `level`, non-finite or negative numeric fields, non-positive `hero_maxhp_med` or `n_enemies`) throw rather than emitting broken SVG.
-
-## Evidence manifest and staleness
-
-[`playtest/curve-manifest.json`](../../playtest/curve-manifest.json) records the provenance, calibration freeze, sample-size range, checksums and staleness state of the measurement snapshot behind these charts, and [`playtest/evidence-freshness.ts`](../../playtest/evidence-freshness.ts) verifies that manifest, measurements, live engine multiplier tables, committed SVGs and root README anchors all agree (including explicit `stale` labeling when engine tables change without new measurements). After any new trace ingest (`python3 scripts/measure-traces.py <trace-dir> playtest/curve-measurements.json`), regenerate the SVGs and update the manifest hashes/n-range with the two commands below, then run `npx tsx playtest/evidence-freshness.ts` and `npm test` to confirm freshness before committing.
+The `REVISION_REPORT.md` incoming-per-fight figures (including the ×1.6–2.4 increases at L33 and L35: L33 29 → 70 = 2.41×, L35 45 → 74 = 1.64×; also L40 51 → 87, L60 73 → 118; smaller at L26 35 → 40 and L100 99 → 120) are reproducible from the committed headless heuristic runner [`playtest/diagnostics/incoming-per-level.ts`](../../playtest/diagnostics/incoming-per-level.ts):
 
 ```sh
-npx tsx playtest/balance-charts.ts
-npx tsx playtest/evidence-freshness.ts --update
+# New-curve side: run in this checkout
+npx tsx playtest/diagnostics/incoming-per-level.ts 777001 50
+
+# Base side: run the same command from a checkout at commit 6140398 (with node_modules available)
+# Optional comparison: save base output to base.json, then in this checkout run:
+npx tsx playtest/diagnostics/incoming-per-level.ts 777001 50 --base-json base.json
 ```
+
+It plays full-100-level heuristic campaigns (`seedCampaign(seed, r)`, `HeadlessPlaytestSession`, `onCombatEffect` accumulation per encounter) and prints JSON `{ seed, runs, wins, deaths, perLevel: { level: { incoming_med, shield_med, heal_med, samples } } }` (`deaths` maps death level → count; `--base-json` adds `ratios` of new/base `incoming_med` for matching levels). `incoming_med` is per-fight HP lost plus absorbed hero damage from engine damage events, which differs slightly from snapshot-interval net EHP deltas.
 
 ## Accessibility
 
-Every SVG root uses `role="img"` with `xmlns="http://www.w3.org/2000/svg"` and ships `<title>` and `<desc>` children describing the chart and its formulas; text labels are ≥ 10px on a white background with high-contrast line colors plus distinct dash patterns (solid, dashed, dotted). The four README image embeds above carry descriptive `alt` text for screen readers and for any viewer that cannot render SVG.
+Every SVG root uses `role="img"` with `xmlns="http://www.w3.org/2000/svg"` and ships `<title>` and `<desc>` children describing the chart and its formulas, plus a 10px provenance footer line (`Observed overlays: ... | tested ... | run ... | ...`). All text labels are ≥ 10px on a white background with high-contrast line colors and distinct dash patterns. The README image embeds carry descriptive `alt` text.

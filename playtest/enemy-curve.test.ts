@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ENEMY_ATK_MULTIPLIERS, ENEMY_HP_MULTIPLIERS, getEncounterWave, makeEnemy } from '../src/data/enemies';
-import { generateEnemyCurve, type CurveMeasurement } from './enemy-curve';
+import { extractCurveRows, generateEnemyCurve } from './enemy-curve';
 
-const measurements = JSON.parse(
-  readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8'),
-) as CurveMeasurement[];
+const measurements = extractCurveRows(
+  JSON.parse(readFileSync(new URL('./curve-calibration.json', import.meta.url), 'utf8')),
+);
 
 const RETIRED_HP_ANCHORS: [number, number][] = [
   [1, 0.75],

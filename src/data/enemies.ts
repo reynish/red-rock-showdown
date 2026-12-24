@@ -98,15 +98,17 @@ export function getEncounterWave(level: number): EnemySpriteType[] {
 
 // Derived from the 40-campaign measured baseline at 6140398 (seeds 24230001–24230040,
 // decision model perplexity/pplx-decider-flash-v1.3:free, median level 97, 19 wins)
-// via playtest/enemy-curve.ts from playtest/curve-measurements.json. Fixed per-level
-// tables, independent of run state. HP target: measured player damage/turn x target
-// encounter length (8 + 0.045*level turns, x1.18 at boss finales); non-boss levels
-// are step-limited (x[0.88,1.20]), while boss cadence is exempt from the step limiter
-// with a 0.9x-old group HP floor. ATK target: threat budget min-of(threat/burst/
-// attrition) via measured kappa (burst capped at 25% of median hero pool, attrition
-// capped at 1.35x bounty heal), ramped in from level 21 over 25 levels above the
-// retired curve and step-limited (x[0.90,1.12]). Multipliers cancel encounter-
-// composition base-stat steps on HP, so they are intentionally non-monotone.
+// via playtest/enemy-curve.ts from playtest/curve-calibration.json (frozen tuning
+// input; curve-measurements.json is mutable evidence only). Fixed per-level tables,
+// independent of run state. HP target: measured player damage/turn x target encounter
+// length (8 + 0.045*level turns, x1.18 at boss finales); non-boss levels are
+// step-limited (x[0.88,1.20]), while boss cadence is exempt from the HP step limiter
+// with a 0.9x-old group HP floor. ATK target: min(threat/burst/attrition) floored at
+// retired ATK BEFORE the six-pass [0.90,1.12] limiter and the L21-45 u ramp (the floor
+// is pre-limiter by design). Burst and attrition are pre-floor design targets, not
+// realized engine caps: 2.66 is a design constant while a buffed 4x4 blast reaches
+// ~2.96x ATK plausibly (4.44x theoretical), and the retired floor/step limiter can push
+// per-fight incoming above the attrition target. Multipliers cancel wave base-HP steps.
 
 export const ENEMY_HP_MULTIPLIERS = [
   0.862, 0.858, 0.530, 0.491, 0.455, 0.681, 0.706, 0.734, 0.723, 0.689,

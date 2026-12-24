@@ -130,11 +130,20 @@ export function generateEnemyCurve(measurements: CurveMeasurement[]): { hp: numb
   return { hp, atk };
 }
 
+export function extractCurveRows(parsed: unknown): CurveMeasurement[] {
+  if (Array.isArray(parsed)) return parsed as CurveMeasurement[];
+  if (typeof parsed === 'object' && parsed !== null) {
+    const levels = (parsed as { levels?: unknown }).levels;
+    if (Array.isArray(levels)) return levels as CurveMeasurement[];
+  }
+  throw new Error('Expected an array of curve measurement rows or an object with a levels array');
+}
+
 const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
-  const measurements = JSON.parse(
-    readFileSync(new URL('./curve-measurements.json', import.meta.url), 'utf8'),
-  ) as CurveMeasurement[];
+  const measurements = extractCurveRows(
+    JSON.parse(readFileSync(new URL('./curve-calibration.json', import.meta.url), 'utf8')),
+  );
   const { hp, atk } = generateEnemyCurve(measurements);
   const format = (name: string, values: number[]) => {
     const rows = [];
